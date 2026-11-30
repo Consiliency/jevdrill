@@ -55,13 +55,22 @@ def last_test_id(text):
 # finished test phase to the file this names. Set for the probe child only.
 CASE_LOG_VARIABLE = "JEVDRILL_HOST_CASE_LOG"
 # A stopped or failed child's record keeps each failed case's text and each output tail, head
-# and tail, within CASE_TEXT_CAP. While the record as written (indented JSON) is longer than
-# RECORD_CAP, that cap is halved and the record rebuilt; halving stops once the cap is below 256
-# characters, and the record is then written as it is, so one with very many failed cases can
-# still exceed RECORD_CAP. The log message's addition is kept within MESSAGE_CAP.
+# and tail, within CASE_TEXT_CAP. While the record's text (indented JSON, counted in characters
+# before the platform's newline translation: on Windows the file has one byte more per line) is
+# longer than RECORD_CAP, that cap is halved and the record rebuilt; halving stops once the cap is
+# below 256 characters, and the record is then written as it is, so one with very many failed
+# cases can still exceed RECORD_CAP. The log message's addition is kept within MESSAGE_CAP.
 CASE_TEXT_CAP = 8_000
 RECORD_CAP = 400_000
 MESSAGE_CAP = 2_000
+# A phase's seconds are added only if they are a number from 0 to a day. Anything else (NaN, an
+# infinity, a string) is not a duration: it is counted and not added. This bounds no run.
+MOST_PHASE_SECONDS = 86_400
+
+
+def escaped(text):
+    """The text, with anything that is not valid UTF-8 (a lone surrogate) kept as escapes."""
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
 
 
 def capped(text, cap):
@@ -69,7 +78,7 @@ def capped(text, cap):
 
     Text that is not valid UTF-8 (a lone surrogate) is kept as escapes.
     """
-    text = text.encode("utf-8", "backslashreplace").decode("utf-8")
+    text = escaped(text)
     if len(text) <= cap:
         return text
     keep = max(cap - 64, 0)
@@ -86,9 +95,13 @@ def read_case_log(path):
     """Each case the reporting hook wrote, in order, and the state of its file.
 
     A case's seconds are the sum of its phases'; it failed if its call failed, and is an error if
-    its setup or teardown failed; with no teardown line and no failure, it is unfinished. A last
-    line with no newline is a torn write: it is used if it reads, and said either way. Lines the
-    hook could not write are summed from the `lost_before` of the lines after them.
+    its setup or teardown failed. It reads as passed only with all three of its phase lines. With
+    no failure and a phase line missing, the last case in the file with no teardown line is
+    unfinished, and any other is incomplete: a line of its own was lost, and its outcome and
+    seconds are those of the lines that were written. A last line with no newline is a torn write:
+    it is used if it reads, and said either way. Lines the hook could not write are summed from
+    the `lost_before` of the lines after them. Seconds that are not a duration are counted and
+    not added. A file that cannot be read is said (`read` false) and is not read again.
     """
     if path is None:
         return [], {"kept": False}
@@ -102,8 +115,10 @@ def read_case_log(path):
         "torn_last_line": lines[-1] != "",
         "unreadable_lines": 0,
         "lost_lines": 0,
+        "invalid_seconds": 0,
     }
     cases = {}
+    last = None
     for line in filter(None, lines):
         try:
             row = json.loads(line)
@@ -114,13 +129,25 @@ def read_case_log(path):
             continue
         if type(row.get("lost_before")) is int:
             state["lost_lines"] += row["lost_before"]
+        last = row["id"]
         case = cases.setdefault(
             row["id"],
-            {"id": row["id"], "outcome": "passed", "seconds": 0.0, "finished": False, "text": []},
+            {
+                "id": row["id"],
+                "outcome": "passed",
+                "seconds": 0.0,
+                "finished": False,
+                "text": [],
+                "phases": [],
+            },
         )
-        if type(row.get("seconds")) in (int, float):
-            case["seconds"] += row["seconds"]
+        seconds = row.get("seconds")
+        if type(seconds) in (int, float) and 0 <= seconds <= MOST_PHASE_SECONDS:
+            case["seconds"] += seconds
+        else:
+            state["invalid_seconds"] += 1
         when, outcome = row.get("when"), row.get("outcome")
+        case["phases"].append(when)
         if outcome == "failed":
             case["outcome"] = "failed" if when == "call" or case["outcome"] == "failed" else "error"
         elif outcome == "skipped" and case["outcome"] == "passed":
@@ -129,9 +156,15 @@ def read_case_log(path):
             case["text"].append(f"[{when}]\n{row['text']}")
         case["finished"] = case["finished"] or when == "teardown"
     for case in cases.values():
-        # A case with no teardown line was in flight: its seconds are its finished phases' only.
-        if not case["finished"] and case["outcome"] == "passed":
+        phases = case.pop("phases")
+        if case["outcome"] != "passed":
+            continue
+        # Only the last case in the file can have been in flight: its seconds are its finished
+        # phases' only. Any other case with a phase line missing lost a line of its own.
+        if not case["finished"] and case["id"] == last:
             case["outcome"] = "unfinished"
+        elif not all(phase in phases for phase in ("setup", "call", "teardown")):
+            case["outcome"] = "incomplete"
     return list(cases.values()), state
 
 
@@ -156,6 +189,12 @@ def failure_record(*, name, ended, timeout, elapsed, exit_code, stdout, stderr, 
     """
     cases, log_state = read_case_log(case_log)
     failed = [case for case in cases if case["outcome"] in ("failed", "error")]
+    # Only a stopped child has a case in flight, and a case whose teardown line was written is
+    # not it: the child was stopped after its last case, or between two.
+    printed = last_test_id(stdout) if exit_code is None else None
+    in_flight = (
+        None if any(case["id"] == printed and case["finished"] for case in cases) else printed
+    )
     cap = CASE_TEXT_CAP
     while True:
         record = {
@@ -165,8 +204,8 @@ def failure_record(*, name, ended, timeout, elapsed, exit_code, stdout, stderr, 
                 "watchdog_seconds": timeout,
                 "elapsed_seconds": elapsed,
                 "exit_code": exit_code,
-                # Only a stopped child has a case in flight.
-                "case_in_flight": last_test_id(stdout) if exit_code is None else None,
+                "last_test_id": printed,
+                "case_in_flight": in_flight,
                 "case_log": log_state,
                 "cases": [
                     {key: case[key] for key in ("id", "outcome", "seconds", "finished")}
@@ -199,6 +238,9 @@ def run_child(command, *, cwd, env, timeout, name, case_log=None, output=None, e
     fail with what the child had printed, its elapsed seconds and each failed case's first line.
     The child runs verbose and unbuffered, so the last test id it printed is the case in flight
     when the watchdog expires. There is no retry and no longer deadline.
+
+    Output that the parent's encoding does not decode is kept as escapes. A child that exits zero
+    with such output fails here, with a record, where it failed before with a decoding error.
     """
     started = time.monotonic()
     try:
@@ -208,6 +250,7 @@ def run_child(command, *, cwd, env, timeout, name, case_log=None, output=None, e
             env=env,
             capture_output=True,
             text=True,
+            errors="surrogateescape",
             timeout=timeout,
             check=False,
         )
@@ -228,11 +271,13 @@ def run_child(command, *, cwd, env, timeout, name, case_log=None, output=None, e
         ended, exit_code = "stopped by its watchdog", None
     else:
         elapsed = time.monotonic() - started
-        if result.returncode == 0:
-            return result, elapsed
         stdout, stderr = result.stdout, result.stderr
+        decoded = escaped(stdout + stderr) == stdout + stderr
+        if result.returncode == 0 and decoded:
+            return result, elapsed
         message = stdout + stderr
-        ended, exit_code = "exited non-zero", result.returncode
+        ended = "exited non-zero" if result.returncode else "exited zero with undecodable output"
+        exit_code = result.returncode
     record, failed = failure_record(
         name=name,
         ended=ended,
@@ -254,7 +299,7 @@ def run_child(command, *, cwd, env, timeout, name, case_log=None, output=None, e
             Path(output).write_text(written(record))
         except OSError as error:
             addition += f"\nfailure record not written: {type(error).__name__}"
-    pytest.fail(message + capped(addition, MESSAGE_CAP))
+    pytest.fail(escaped(message) + capped(addition, MESSAGE_CAP))
 
 
 def case_seconds(*paths):
