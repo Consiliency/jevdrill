@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -379,22 +380,34 @@ def test_installed_usage_persistence(tmp_path, case):
         JEVDRILL_TEST_CLI=cli,
         PYTHONPATH=os.pathsep.join((str(companion / "src"), str(companion / "tests"))),
     )
-    result = subprocess.run(
-        [
-            str(python),
-            str(Path(__file__).resolve()),
-            "--probe",
-            str(tmp_path),
-            case,
-            sys.executable,
-        ],
-        cwd=tmp_path,
-        env=env,
-        text=True,
-        capture_output=True,
-        timeout=USAGE_PROBE_WATCHDOG_SECONDS,
-        check=False,
-    )
+    started = time.monotonic()
+    try:
+        result = subprocess.run(
+            [
+                str(python),
+                str(Path(__file__).resolve()),
+                "--probe",
+                str(tmp_path),
+                case,
+                sys.executable,
+            ],
+            cwd=tmp_path,
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=USAGE_PROBE_WATCHDOG_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as expired:
+        stdout, stderr = (
+            part.decode(errors="replace") if isinstance(part, bytes) else (part or "")
+            for part in (expired.stdout, expired.stderr)
+        )
+        pytest.fail(
+            f"usage probe {case} exceeded its {USAGE_PROBE_WATCHDOG_SECONDS} s watchdog after "
+            f"{time.monotonic() - started:.1f} s\nstdout tail:\n{stdout[-8000:]}"
+            f"\nstderr tail:\n{stderr[-8000:]}"
+        )
     assert result.returncode == 0, result.stdout + result.stderr
     record = json.loads(result.stdout)
     assert record["case"] == case and record["privacy_passed"] is True
