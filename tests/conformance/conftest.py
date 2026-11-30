@@ -54,8 +54,11 @@ def last_test_id(text):
 # The probe child's reporting hook (research/evaluation/host/conftest.py) appends a line per
 # finished test phase to the file this names. Set for the probe child only.
 CASE_LOG_VARIABLE = "JEVDRILL_HOST_CASE_LOG"
-# A stopped or failed child's record keeps each failed case's text, head and tail, within this;
-# the record as a whole is kept within RECORD_CAP; the log message's addition within MESSAGE_CAP.
+# A stopped or failed child's record keeps each failed case's text and each output tail, head
+# and tail, within CASE_TEXT_CAP. While the record as written (indented JSON) is longer than
+# RECORD_CAP, that cap is halved and the record rebuilt; halving stops once the cap is below 256
+# characters, and the record is then written as it is, so one with very many failed cases can
+# still exceed RECORD_CAP. The log message's addition is kept within MESSAGE_CAP.
 CASE_TEXT_CAP = 8_000
 RECORD_CAP = 400_000
 MESSAGE_CAP = 2_000
@@ -83,8 +86,9 @@ def read_case_log(path):
     """Each case the reporting hook wrote, in order, and the state of its file.
 
     A case's seconds are the sum of its phases'; it failed if its call failed, and is an error if
-    its setup or teardown failed; with no teardown line and no failure, it is unfinished. A last line with no newline is a torn write: it is used if it
-    reads, and said either way.
+    its setup or teardown failed; with no teardown line and no failure, it is unfinished. A last
+    line with no newline is a torn write: it is used if it reads, and said either way. Lines the
+    hook could not write are summed from the `lost_before` of the lines after them.
     """
     if path is None:
         return [], {"kept": False}
@@ -92,7 +96,13 @@ def read_case_log(path):
         lines = Path(path).read_bytes().decode("utf-8", errors="replace").split("\n")
     except OSError:
         return [], {"kept": True, "read": False}
-    state = {"kept": True, "read": True, "torn_last_line": lines[-1] != "", "unreadable_lines": 0}
+    state = {
+        "kept": True,
+        "read": True,
+        "torn_last_line": lines[-1] != "",
+        "unreadable_lines": 0,
+        "lost_lines": 0,
+    }
     cases = {}
     for line in filter(None, lines):
         try:
@@ -102,6 +112,8 @@ def read_case_log(path):
         if not isinstance(row, dict) or not isinstance(row.get("id"), str):
             state["unreadable_lines"] += 1
             continue
+        if type(row.get("lost_before")) is int:
+            state["lost_lines"] += row["lost_before"]
         case = cases.setdefault(
             row["id"],
             {"id": row["id"], "outcome": "passed", "seconds": 0.0, "finished": False, "text": []},
@@ -130,6 +142,11 @@ def first_error_line(text):
         if line.startswith("E "):
             return line[1:].strip()
     return lines[-1].strip() if lines else ""
+
+
+def written(record):
+    """The record as the fixture writes it."""
+    return json.dumps(record, sort_keys=True, indent=2) + "\n"
 
 
 def failure_record(*, name, ended, timeout, elapsed, exit_code, stdout, stderr, case_log, earlier):
@@ -170,7 +187,7 @@ def failure_record(*, name, ended, timeout, elapsed, exit_code, stdout, stderr, 
                 "text_cap": cap,
             }
         }
-        if len(json.dumps(record)) <= RECORD_CAP or cap < 256:
+        if len(written(record)) <= RECORD_CAP or cap < 256:
             return record, failed
         cap //= 2
 
@@ -234,7 +251,7 @@ def run_child(command, *, cwd, env, timeout, name, case_log=None, output=None, e
     )
     if output:
         try:
-            Path(output).write_text(json.dumps(record, sort_keys=True, indent=2) + "\n")
+            Path(output).write_text(written(record))
         except OSError as error:
             addition += f"\nfailure record not written: {type(error).__name__}"
     pytest.fail(message + capped(addition, MESSAGE_CAP))

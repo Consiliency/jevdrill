@@ -13,6 +13,7 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -29,7 +30,10 @@ def _load(name, path):
 fixture = _load("host_conformance_fixture", "tests/conformance/conftest.py")
 verifier = _load("host_watchdog_verifier", "scripts/verify_host_phase.py")
 
-WATCHDOG = 3
+# Children that end by themselves get a limit they cannot race; the watchdog test's child
+# outlasts its own limit on purpose.
+SELF_ENDING = 60
+WATCHDOG = 10
 
 
 def child(tmp_path, source, *extra):
@@ -61,7 +65,7 @@ def child(tmp_path, source, *extra):
     return command, directory, env, case_log
 
 
-def run(tmp_path, source, *extra):
+def run(tmp_path, source, *extra, timeout=SELF_ENDING):
     command, directory, env, case_log = child(tmp_path, source, *extra)
     output = tmp_path / "witness.json"
     try:
@@ -69,7 +73,7 @@ def run(tmp_path, source, *extra):
             command,
             cwd=directory,
             env=env,
-            timeout=WATCHDOG,
+            timeout=timeout,
             name="probe child",
             case_log=case_log,
             output=output,
@@ -89,8 +93,9 @@ def test_a_watchdog_stop_keeps_the_failed_case_text_and_the_elapsed_time(tmp_pat
             assert 1 == 2, "FIRST-CASE-SENTINEL"
 
         def test_outlasts_the_watchdog():
-            time.sleep(60)
+            time.sleep(120)
         """,
+        timeout=WATCHDOG,
     )
     failure = record["child_failure"]
     assert failure["ended"] == "stopped by its watchdog" and failure["exit_code"] is None
@@ -109,6 +114,7 @@ def test_a_watchdog_stop_keeps_the_failed_case_text_and_the_elapsed_time(tmp_pat
         "read": True,
         "torn_last_line": False,
         "unreadable_lines": 0,
+        "lost_lines": 0,
     }
     # The log message keeps today's form and adds the elapsed time and each failed case's line.
     assert f"probe child exceeded its {WATCHDOG} s watchdog; last test id: " in message
@@ -171,7 +177,7 @@ def test_a_passing_child_gives_its_time_and_case_seconds_and_writes_no_record(tm
     )
     assert message is None and not output.exists()
     completed, elapsed = result
-    assert completed.returncode == 0 and 0 < elapsed < WATCHDOG
+    assert completed.returncode == 0 and 0 < elapsed < SELF_ENDING
     seconds = fixture.case_seconds(report)
     assert sorted(seconds) == ["test_child::test_one", "test_child::test_two"]
     assert all(isinstance(value, float) and value >= 0 for value in seconds.values())
@@ -182,12 +188,18 @@ def test_a_torn_last_line_is_used_and_said_and_texts_are_capped(tmp_path):
     whole = {"id": "t::a", "when": "call", "outcome": "failed", "seconds": 1.5, "text": "x" * 20000}
     case_log.write_text(json.dumps(whole) + "\n" + '{"id": "t::b", "when": "ca')
     cases, state = fixture.read_case_log(case_log)
-    assert state == {"kept": True, "read": True, "torn_last_line": True, "unreadable_lines": 1}
+    assert state == {
+        "kept": True,
+        "read": True,
+        "torn_last_line": True,
+        "unreadable_lines": 1,
+        "lost_lines": 0,
+    }
     assert [case["id"] for case in cases] == ["t::a"]
     record, _ = fixture.failure_record(
         name="probe child",
         ended="exited non-zero",
-        timeout=WATCHDOG,
+        timeout=SELF_ENDING,
         elapsed=1.0,
         exit_code=1,
         stdout="\udcff" * 10,
@@ -197,7 +209,7 @@ def test_a_torn_last_line_is_used_and_said_and_texts_are_capped(tmp_path):
     )
     text = record["child_failure"]["failed_cases"][0]["text"]
     assert len(text) <= fixture.CASE_TEXT_CAP and "characters left out" in text
-    assert len(json.dumps(record)) <= fixture.RECORD_CAP
+    assert len(fixture.written(record)) <= fixture.RECORD_CAP
     json.dumps(record, ensure_ascii=False).encode("utf-8")
 
 
@@ -209,7 +221,7 @@ def test_a_discovery_failure_keeps_tails_and_the_probe_childs_time(tmp_path):
             command,
             cwd=tmp_path,
             env=dict(os.environ),
-            timeout=WATCHDOG,
+            timeout=SELF_ENDING,
             name="companion discovery child",
             output=output,
             earlier={"probe child": {"elapsed_seconds": 12.5}},
@@ -220,6 +232,62 @@ def test_a_discovery_failure_keeps_tails_and_the_probe_childs_time(tmp_path):
     assert failure["earlier_children"] == {"probe child": {"elapsed_seconds": 12.5}}
 
 
+def finish(command, directory, env):
+    return subprocess.run(
+        command,
+        cwd=directory,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=SELF_ENDING,
+        check=False,
+    )
+
+
+def outcomes(output):
+    """Each case's id and outcome, as a verbose child printed them."""
+    return [line.split()[:2] for line in output.splitlines() if "::" in line.split(" ", 1)[0]]
+
+
+def test_a_case_log_that_cannot_be_opened_leaves_the_childs_exit_and_outcomes_alone(tmp_path):
+    command, directory, env, _ = child(
+        tmp_path,
+        """
+        def test_fails():
+            assert False
+
+        def test_passes():
+            pass
+        """,
+    )
+    env[fixture.CASE_LOG_VARIABLE] = str(tmp_path / "no-such-directory" / "cases.jsonl")
+    refused = finish(command, directory, env)
+    del env[fixture.CASE_LOG_VARIABLE]
+    without = finish(command, directory, env)
+    assert refused.returncode == without.returncode == 1
+    assert outcomes(refused.stdout) == outcomes(without.stdout)
+    assert [outcome for _, outcome in outcomes(without.stdout)] == ["FAILED", "PASSED"]
+
+
+def test_a_refused_append_is_counted_on_the_next_line_written(tmp_path, monkeypatch):
+    hook = _load("host_case_log_hook", "research/evaluation/host/conftest.py")
+    case_log = tmp_path / "cases.jsonl"
+
+    def report(name):
+        return SimpleNamespace(
+            nodeid=f"t::{name}", when="call", outcome="passed", duration=0.5, passed=True
+        )
+
+    monkeypatch.setenv(fixture.CASE_LOG_VARIABLE, str(tmp_path / "no-such-directory" / "x"))
+    hook.pytest_runtest_logreport(report("refused"))
+    monkeypatch.setenv(fixture.CASE_LOG_VARIABLE, str(case_log))
+    hook.pytest_runtest_logreport(report("written"))
+    hook.pytest_runtest_logreport(report("after"))
+    cases, state = fixture.read_case_log(case_log)
+    assert [case["id"] for case in cases] == ["t::written", "t::after"]
+    assert state["lost_lines"] == 1
+
+
 def test_the_hook_does_nothing_and_prints_nothing_without_its_variable(tmp_path):
     command, directory, env, case_log = child(
         tmp_path,
@@ -228,14 +296,10 @@ def test_the_hook_does_nothing_and_prints_nothing_without_its_variable(tmp_path)
             assert False
         """,
     )
-    with_hook = subprocess.run(
-        command, cwd=directory, env=env, capture_output=True, text=True, check=False
-    )
+    with_hook = finish(command, directory, env)
     del env[fixture.CASE_LOG_VARIABLE]
     case_log.unlink()
-    without = subprocess.run(
-        command, cwd=directory, env=env, capture_output=True, text=True, check=False
-    )
+    without = finish(command, directory, env)
     assert not case_log.exists()
     strip = [line for line in with_hook.stdout.splitlines() if " in " not in line]
     assert strip == [line for line in without.stdout.splitlines() if " in " not in line]
