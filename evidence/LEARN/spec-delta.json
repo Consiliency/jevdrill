@@ -1,0 +1,18 @@
+{
+  "schema": "spec_delta_closeout.v1",
+  "phase": "LEARN",
+  "decision": "no_spec_delta",
+  "roadmap_text_amended": false,
+  "target_surfaces": [
+    "learning/retention contracts"
+  ],
+  "evidence_paths": [
+    "evidence/LEARN/spec-delta.json"
+  ],
+  "redaction_posture": "metadata_only",
+  "missing_or_malformed_evidence": {
+    "blocker_class": "contract_bug",
+    "repair": "non_human"
+  },
+  "closeout_status": "verification_pending"
+}
