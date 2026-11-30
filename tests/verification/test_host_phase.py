@@ -1439,8 +1439,9 @@ def test_requirement_3_a_receipt_missing_a_moved_control_is_rejected(evidence, f
     else:
         # A HOST command that never ran leaves every moved control missing.
         host.update(assertions=[], exit_code=125, deadline_expired=True)
-        moved = [n for n, s in runner.CONTROL_SOURCES.items() if s == runner.HOST]
-        moved = [n for n in moved if runner.control_count(n, "Linux")]
+        every = [n for n, s in runner.CONTROL_SOURCES.items() if s == runner.HOST]
+        moved = [n for n in every if runner.control_count(n, "Linux")]
+        assert set(every) - set(moved) == {_LOCAL_CASE}  # item 8 alone is absent off Darwin
     refresh(row)
     errors = runner.receipt_errors(manifests, reference)
     for node in moved:
