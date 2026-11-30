@@ -77,7 +77,7 @@ The verdict lists `IF-0-HOST-1` under `produced_if_gates`. That is what this run
 
 ## The nine clauses
 
-On `main` the verifier requires a control for each of the nine clauses listed in Consiliency/jevdrill#120 (Consiliency/jevdrill#157 and #159). `coverage.json` gives each `"status": "covered"`, which its note defines as "a control is bound and the gate requires it to pass", and the verifier holds the same clauses, controls and counts as constants. That record "states no run and no result". The nine, each with the limit `coverage.json` quotes for it, where it has one:
+On `main` the verifier requires a control for each of the nine clauses listed in Consiliency/jevdrill#120 (Consiliency/jevdrill#157 and #159). `coverage.json` gives each `"status": "covered"`, which its note defines as "a control is bound and the gate requires it to pass", and the verifier holds the same clauses, controls and counts as constants. That record "states no run and no result". The nine, each with the limit `coverage.json` quotes for it, where it has one, as that record reads at `79df1251a`, the commit of the run ([the file at that commit](https://github.com/Consiliency/jevdrill/blob/79df1251acf27fa6f4d3d9bcc52ef5c4359d1ca0/evidence/HOST/coverage.json)):
 
 - EC-HOST-1: "Acceptance failures supply bounded rerouting context: the host half".
 - EC-HOST-1: "Deactivates at task end, reporting host limitations".
