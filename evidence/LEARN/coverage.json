@@ -1,0 +1,1262 @@
+{
+  "schema_version": 2,
+  "phase": "LEARN",
+  "claim_scope": "native_ci_controls_only",
+  "note": "The LEARN plan's clause tables, bound by scripts/verify_learn_phase.py. Nothing here is verified: a verdict is the artifact of the learn.yml run that made it. Scheduler evidence is generated configuration and every key-store state is simulated.",
+  "clauses": {
+    "EC-LEARN-1/versioned-comparable-groups": {
+      "criterion": "EC-LEARN-1",
+      "status": "covered",
+      "controls": [
+        "tests/analysis/test_observations.py::test_incompatible_contexts_never_aggregate_across_domains",
+        "tests/analysis/test_observations.py::test_metric_revisions_units_methods_remain_separate"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-1/batches-and-triggers": {
+      "criterion": "EC-LEARN-1",
+      "status": "covered",
+      "controls": [
+        "tests/application/test_learning.py::test_analysis_batch_interval_objective_history_and_immutable_replay",
+        "tests/application/test_learning.py::test_settings_optout_exclusions_and_disabled_model_analysis_enter_application"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-1/under-existing-policy": {
+      "criterion": "EC-LEARN-1",
+      "status": "covered",
+      "controls": [
+        "tests/application/test_learning.py::test_settings_optout_exclusions_and_disabled_model_analysis_enter_application",
+        "tests/application/test_learning_limits.py::test_analysis_writes_no_policy_record",
+        "tests/application/test_learning_limits.py::test_maintenance_follow_up_analysis_writes_no_policy_record"
+      ],
+      "evidence": "native CI run",
+      "plan_labels": [
+        "D new, SL-3: no policy record written"
+      ]
+    },
+    "EC-LEARN-1/reassessment-without-counterfactuals": {
+      "criterion": "EC-LEARN-1",
+      "status": "covered",
+      "controls": [
+        "tests/application/test_learning.py::test_analysis_batch_interval_objective_history_and_immutable_replay",
+        "tests/analysis/test_observations.py::test_substitution_preference_and_evaluation_are_distinct"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-1/missing-failed-canceled-explicit": {
+      "criterion": "EC-LEARN-1",
+      "status": "covered",
+      "controls": [
+        "tests/analysis/test_observations.py::test_missing_failed_canceled_corrected_and_unknown_observations"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-2/prevents-overlap": {
+      "criterion": "EC-LEARN-2",
+      "status": "covered",
+      "controls": [
+        "tests/maintenance/test_maintenance.py::test_process_owned_nonoverlap_and_exit_release"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-2/resumes-safely": {
+      "criterion": "EC-LEARN-2",
+      "status": "covered",
+      "controls": [
+        "tests/maintenance/test_maintenance.py::test_bounded_resumable_cursor_pause_cancel_and_interactive_contention",
+        "tests/maintenance/test_lifecycle_faults.py::test_the_cursor_survives_a_reopened_store"
+      ],
+      "evidence": "native CI run",
+      "plan_labels": [
+        "D new, SL-2: the store reopened before resume"
+      ]
+    },
+    "EC-LEARN-2/yields-to-interactive-work": {
+      "criterion": "EC-LEARN-2",
+      "status": "covered",
+      "controls": [
+        "tests/maintenance/test_maintenance.py::test_bounded_resumable_cursor_pause_cancel_and_interactive_contention",
+        "tests/maintenance/test_maintenance.py::test_pause_and_interactive_start_are_rechecked_between_production_items",
+        "tests/cli/test_learning.py::test_native_scheduler_argv_enters_installed_maintenance_and_host_contention"
+      ],
+      "evidence": "generated configuration; native CI run",
+      "limits": [
+        {
+          "limit": "The expiry-notice pass is not rechecked for pause, cancel or busy between notices. No clause is contradicted.",
+          "issues": [
+            "Consiliency/jevdrill#136"
+          ]
+        }
+      ]
+    },
+    "EC-LEARN-2/scheduler-pause-cancel-three-platforms": {
+      "criterion": "EC-LEARN-2",
+      "status": "covered",
+      "controls": [
+        "tests/cli/test_learning.py::test_native_scheduler_argv_enters_installed_maintenance_and_host_contention",
+        "tests/maintenance/test_maintenance.py::test_bounded_resumable_cursor_pause_cancel_and_interactive_contention",
+        "tests/maintenance/test_lifecycle_faults.py::test_the_generated_entry_recurs",
+        "tests/maintenance/test_lifecycle_faults.py::test_the_generated_command_imports_nothing_from_the_working_directory"
+      ],
+      "evidence": "generated configuration; native CI run",
+      "plan_labels": [
+        "D new, SL-2: the generated entry recurs",
+        "D new, SL-2: a module planted under a standard-library name in the job's working directory is not imported (Consiliency/jevdrill#52)"
+      ]
+    },
+    "EC-LEARN-2/deterministic-analysis-default": {
+      "criterion": "EC-LEARN-2",
+      "status": "covered",
+      "controls": [
+        "tests/application/test_learning.py::test_settings_optout_exclusions_and_disabled_model_analysis_enter_application"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-2/model-assisted-requires-capability-and-budgets": {
+      "criterion": "EC-LEARN-2",
+      "status": "covered",
+      "controls": [
+        "tests/application/test_learning.py::test_settings_optout_exclusions_and_disabled_model_analysis_enter_application"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-3/clock-and-key-failure-fixtures": {
+      "criterion": "EC-LEARN-3",
+      "status": "covered",
+      "controls": [
+        "tests/retention/test_retention.py::test_clock_rollback_and_corruption_enter_production_retention",
+        "tests/retention/test_retention.py::test_key_failures_keep_pending_active_content_and_notice",
+        "tests/maintenance/test_maintenance.py::test_os_key_store_failure_is_bounded_without_plaintext_fallback"
+      ],
+      "evidence": "simulated; native CI run"
+    },
+    "EC-LEARN-3/active-retention-and-archive-grace": {
+      "criterion": "EC-LEARN-3",
+      "status": "covered",
+      "controls": [
+        "tests/retention/test_retention.py::test_active_grace_encrypted_archive_one_year_expiry_and_measurement_persistence"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-3/encrypted-archival": {
+      "criterion": "EC-LEARN-3",
+      "status": "covered",
+      "controls": [
+        "tests/retention/test_retention.py::test_active_grace_encrypted_archive_one_year_expiry_and_measurement_persistence",
+        "tests/retention/test_retention.py::test_key_failures_keep_pending_active_content_and_notice",
+        "tests/retention/test_retention.py::test_archive_crash_retry_keeps_source_until_durable_verification",
+        "tests/retention/test_retention.py::test_archive_tamper_cannot_restore"
+      ],
+      "evidence": "simulated; native CI run"
+    },
+    "EC-LEARN-3/one-year-expiry-notices": {
+      "criterion": "EC-LEARN-3",
+      "status": "covered",
+      "controls": [
+        "tests/retention/test_retention.py::test_active_grace_encrypted_archive_one_year_expiry_and_measurement_persistence",
+        "tests/maintenance/test_lifecycle_faults.py::test_a_failing_item_is_reported_and_retried_without_stopping_the_others",
+        "tests/maintenance/test_lifecycle_faults.py::test_a_healthy_item_is_reached_within_the_bound_however_many_fail",
+        "tests/maintenance/test_lifecycle_faults.py::test_from_a_cursor_left_part_way_the_bound_is_one_run_more",
+        "tests/maintenance/test_lifecycle_faults.py::test_the_expiry_notice_says_re_archived_content_keeps_its_first_expiry",
+        "tests/maintenance/test_lifecycle_faults.py::test_125_restored_copy_archived_after_its_archive_expired_is_kept",
+        "tests/maintenance/test_lifecycle_faults.py::test_125_copy_and_archive_reached_in_different_runs",
+        "tests/maintenance/test_lifecycle_faults.py::test_125_a_run_exactly_at_the_archive_deadline",
+        "tests/maintenance/test_lifecycle_faults.py::test_125_copy_archived_again_before_the_archive_expires_keeps_its_expiry",
+        "tests/maintenance/test_lifecycle_faults.py::test_125_copy_kept_when_its_new_archive_fails_durable_verification",
+        "tests/maintenance/test_lifecycle_faults.py::test_128_archive_outside_the_page_is_announced_by_the_first_run_in_its_last_week",
+        "tests/maintenance/test_lifecycle_faults.py::test_128_a_run_that_yields_part_way_has_written_the_notices",
+        "tests/maintenance/test_lifecycle_faults.py::test_128_a_run_that_does_nothing_writes_none_and_the_next_run_does",
+        "tests/maintenance/test_lifecycle_faults.py::test_128_the_notice_is_written_by_the_first_eligible_run_not_the_second",
+        "tests/maintenance/test_lifecycle_faults.py::test_128_an_expired_archive_with_no_notice_is_retired_by_the_run_that_reaches_it",
+        "tests/maintenance/test_lifecycle_faults.py::test_128_no_notice_for_an_archive_the_run_does_not_admit",
+        "tests/maintenance/test_lifecycle_faults.py::test_128_a_wave_of_25_archives_is_announced_in_one_run",
+        "tests/maintenance/test_lifecycle_faults.py::test_128_a_wave_cut_off_part_way_keeps_its_notices_and_the_next_run_finishes",
+        "tests/maintenance/test_lifecycle_faults.py::test_128_no_notice_for_an_archive_erased_after_the_wave_was_read"
+      ],
+      "evidence": "native CI run",
+      "plan_labels": [
+        "D new, SL-2: a failing item leaves the others on time (Consiliency/jevdrill#45)",
+        "D new, SL-2: re-archived content expires and is announced one year after its first archival (#46)",
+        "D new, SL-8"
+      ],
+      "limits": [
+        {
+          "limit": "A run cut off by time in an archive's last seven days, with no later run before the expiry, leaves that archive unannounced.",
+          "issues": [
+            "Consiliency/jevdrill#139"
+          ]
+        }
+      ]
+    },
+    "EC-LEARN-3/restoration": {
+      "criterion": "EC-LEARN-3",
+      "status": "covered",
+      "controls": [
+        "tests/maintenance/test_recovery.py::test_native_archive_restore_and_portable_archive_export",
+        "tests/retention/test_retention.py::test_archive_tamper_cannot_restore",
+        "tests/application/test_learning_limits.py::test_restored_bytes_equal_the_original"
+      ],
+      "evidence": "native CI run",
+      "plan_labels": [
+        "D new, SL-3: restored bytes equal the original"
+      ]
+    },
+    "EC-LEARN-3/deletion-propagation": {
+      "criterion": "EC-LEARN-3",
+      "status": "covered",
+      "controls": [
+        "tests/retention/test_retention.py::test_active_grace_encrypted_archive_one_year_expiry_and_measurement_persistence",
+        "tests/maintenance/test_recovery.py::test_native_archive_restore_and_portable_archive_export",
+        "tests/analysis/test_observations.py::test_source_digest_recheck_prevents_deleted_analysis_commit",
+        "tests/storage/test_learning.py::test_deletion_preserves_unrelated_project_evidence_and_objective_history",
+        "tests/storage/test_wal_erasure.py::test_deletion_is_not_reported_finished_while_a_reader_holds_the_log",
+        "tests/storage/test_wal_erasure.py::test_the_repeated_request_finishes_the_erasure_once_the_reader_closes",
+        "tests/storage/test_wal_erasure.py::test_an_archived_copy_is_gone_after_the_task_is_deleted",
+        "tests/storage/test_wal_erasure.py::test_with_no_other_reader_deletion_finishes_at_once",
+        "tests/storage/test_wal_erasure.py::test_the_command_line_answers_a_storage_failure_then_deleted",
+        "tests/storage/test_discovery_erasure.py::test_1_requested_deletion_erases_metadata_and_notices",
+        "tests/storage/test_discovery_erasure.py::test_2_imported_deletion_erases_metadata_and_notices",
+        "tests/storage/test_discovery_erasure.py::test_1_and_2_finished_deletion_leaves_no_digest_of_the_discovery_record",
+        "tests/storage/test_discovery_erasure.py::test_1_and_2_every_discovery_of_the_objective_is_erased",
+        "tests/storage/test_discovery_erasure.py::test_a_repeat_of_a_deleted_discovery_request_under_its_key_is_refused",
+        "tests/storage/test_discovery_erasure.py::test_3_requested_deletion_is_unfinished_while_a_reader_holds_the_log",
+        "tests/storage/test_discovery_erasure.py::test_3_import_applying_a_deletion_record_is_unfinished_while_a_reader_holds_the_log",
+        "tests/storage/test_discovery_erasure.py::test_3_import_applying_none_answers_as_on_main_while_a_reader_holds_the_log",
+        "tests/storage/test_discovery_erasure.py::test_3_import_repeated_under_the_same_reader_is_still_unfinished",
+        "tests/storage/test_discovery_erasure.py::test_3_backup_with_an_applied_deletion_record_answers_imported_with_no_reader",
+        "tests/storage/test_discovery_erasure.py::test_3_backup_with_an_applied_deletion_record_is_unfinished_while_a_reader_holds_the_log",
+        "tests/storage/test_discovery_erasure.py::test_3_import_erasing_what_an_applied_tombstone_left_is_unfinished_while_a_reader_holds_the_log",
+        "tests/storage/test_discovery_erasure.py::test_3_import_newly_tombstoning_a_discovery_is_unfinished_while_a_reader_holds_the_log",
+        "tests/storage/test_discovery_erasure.py::test_4_delete_discovery_command_answers_a_storage_failure_then_deleted",
+        "tests/storage/test_discovery_erasure.py::test_4_recovery_import_command_answers_a_storage_failure_then_imported",
+        "tests/storage/test_discovery_erasure.py::test_5_nothing_else_goes",
+        "tests/storage/test_discovery_erasure.py::test_6_no_notice_is_written_for_a_discovery_deleted_while_an_archive_key_is_pending",
+        "tests/storage/test_discovery_erasure.py::test_7_a_replayed_export_does_not_restore_a_deleted_discoverys_item"
+      ],
+      "evidence": "native CI run",
+      "plan_labels": [
+        "D new, SL-2: deletion while another connection reads (Consiliency/jevdrill#21)",
+        "D new, SL-2: an archived copy's file gone after task deletion",
+        "D new, SL-9"
+      ],
+      "limits": [
+        {
+          "limit": "The residues of Consiliency/jevdrill#154: discovery_content_artifacts digests, the maintenance cursor, and SL-9's stated limits.",
+          "issues": [
+            "Consiliency/jevdrill#154"
+          ]
+        },
+        {
+          "limit": "The restore half of Consiliency/jevdrill#21.",
+          "issues": [
+            "Consiliency/jevdrill#21"
+          ]
+        }
+      ]
+    },
+    "EC-LEARN-3/missing-credentials-keep-content-pending": {
+      "criterion": "EC-LEARN-3",
+      "status": "covered",
+      "controls": [
+        "tests/retention/test_retention.py::test_key_failures_keep_pending_active_content_and_notice"
+      ],
+      "evidence": "simulated; native CI run"
+    },
+    "EC-LEARN-3/export-import-backup-integrity": {
+      "criterion": "EC-LEARN-3",
+      "status": "covered",
+      "controls": [
+        "tests/maintenance/test_recovery.py::test_portable_export_backup_import_preserves_lineage_and_deletion_precedes_sources",
+        "tests/maintenance/test_recovery.py::test_malformed_or_conflicting_import_rejects_transactionally"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-3/deletion-records-before-analysis": {
+      "criterion": "EC-LEARN-3",
+      "status": "covered",
+      "controls": [
+        "tests/maintenance/test_recovery.py::test_portable_export_backup_import_preserves_lineage_and_deletion_precedes_sources",
+        "tests/maintenance/test_recovery.py::test_imported_optout_never_reenables_analysis_or_policy_validation",
+        "tests/application/test_learning_limits.py::test_backup_deletion_records_are_honoured_in_a_fresh_store"
+      ],
+      "evidence": "native CI run",
+      "plan_labels": [
+        "D new, SL-3: a backup's own deletion records honoured in a fresh store"
+      ]
+    },
+    "EC-LEARN-3/redacted-measurements-persist-until-deletion": {
+      "criterion": "EC-LEARN-3",
+      "status": "covered",
+      "controls": [
+        "tests/retention/test_retention.py::test_active_grace_encrypted_archive_one_year_expiry_and_measurement_persistence",
+        "tests/privacy/test_round41_learning.py::test_report_sensitive_map_key_rejects_before_persistence"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-3/policy-validation-stale-without-rollback": {
+      "criterion": "EC-LEARN-3",
+      "status": "covered",
+      "controls": [
+        "tests/maintenance/test_recovery.py::test_imported_optout_never_reenables_analysis_or_policy_validation",
+        "tests/promotion/test_lifecycle.py::test_deleted_supporting_data_invalidates_active_policy",
+        "tests/application/test_learning_limits.py::test_deleted_supporting_data_restores_no_earlier_verified_policy"
+      ],
+      "evidence": "native CI run",
+      "plan_labels": [
+        "D new, SL-3: with an earlier verified policy, none restored"
+      ]
+    },
+    "EC-LEARN-4/persistent-local-notices": {
+      "criterion": "EC-LEARN-4",
+      "status": "covered",
+      "controls": [
+        "tests/retention/test_retention.py::test_key_failures_keep_pending_active_content_and_notice",
+        "tests/maintenance/test_lifecycle_faults.py::test_notices_survive_a_reopened_store"
+      ],
+      "evidence": "simulated; native CI run",
+      "plan_labels": [
+        "D new, SL-2: read again after reopening it"
+      ]
+    },
+    "EC-LEARN-4/opt-out-and-exclusion": {
+      "criterion": "EC-LEARN-4",
+      "status": "covered",
+      "controls": [
+        "tests/application/test_learning.py::test_settings_optout_exclusions_and_disabled_model_analysis_enter_application",
+        "tests/privacy/test_learning.py::test_default_workspace_scope_and_explicit_redacted_user_wide_consent",
+        "tests/storage/test_learning.py::test_restart_migration_evidence_history_and_optout"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-4/project-scoped-sharing-by-default": {
+      "criterion": "EC-LEARN-4",
+      "status": "covered",
+      "controls": [
+        "tests/privacy/test_learning.py::test_default_workspace_scope_and_explicit_redacted_user_wide_consent"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-4/user-wide-learning-redacted": {
+      "criterion": "EC-LEARN-4",
+      "status": "covered",
+      "controls": [
+        "tests/privacy/test_shared_records.py::test_user_wide_source_names_no_producer_identity",
+        "tests/privacy/test_shared_records.py::test_values_differ_from_main_and_from_another_store_with_the_same_inputs",
+        "tests/privacy/test_shared_records.py::test_two_requesters_receive_different_values",
+        "tests/privacy/test_shared_records.py::test_a_requester_keeps_its_values_across_analyses_and_reopening",
+        "tests/privacy/test_shared_records.py::test_one_discovery_shares_a_group_and_the_batch_counts_new_references",
+        "tests/privacy/test_shared_records.py::test_local_observations_are_unchanged",
+        "tests/privacy/test_shared_records.py::test_an_exported_bundle_does_not_contain_the_key",
+        "tests/privacy/test_shared_records.py::test_revisions_value_needs_the_store_key",
+        "tests/privacy/test_shared_records.py::test_revisions_value_differs_between_requesters_and_stores",
+        "tests/privacy/test_shared_records.py::test_revisions_value_is_stable_for_a_requester",
+        "tests/privacy/test_shared_records.py::test_equal_revisions_get_equal_values_and_unequal_ones_differ",
+        "tests/privacy/test_shared_records.py::test_one_discovery_still_shares_a_group_with_all_three_values_keyed",
+        "tests/privacy/test_shared_records.py::test_local_revisions_values_are_unchanged"
+      ],
+      "evidence": "native CI run",
+      "plan_labels": [
+        "D new, SL-1 and SL-7"
+      ]
+    },
+    "EC-LEARN-4/assessments-retain-source-metrics-and-history": {
+      "criterion": "EC-LEARN-4",
+      "status": "covered",
+      "controls": [
+        "tests/analysis/test_observations.py::test_metric_revisions_units_methods_remain_separate",
+        "tests/analysis/test_observations.py::test_missing_failed_canceled_corrected_and_unknown_observations",
+        "tests/application/test_learning.py::test_analysis_batch_interval_objective_history_and_immutable_replay",
+        "tests/storage/test_learning.py::test_deletion_preserves_unrelated_project_evidence_and_objective_history"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-5/observations-link-choices-to-outcomes": {
+      "criterion": "EC-LEARN-5",
+      "status": "covered",
+      "controls": [
+        "tests/analysis/test_observations.py::test_terminal_applied_ids_corrections_and_unrelated_runs_remain_authoritative",
+        "tests/analysis/test_observations.py::test_no_guidance_discoveries_keep_authoritative_boundaries_despite_forged_family_labels",
+        "tests/storage/test_learning_lineage.py::test_forged_learning_link_enters_storage_and_is_rejected",
+        "tests/storage/test_learning_lineage.py::test_cross_producer_objective_tombstone_suppresses_analysis_but_keeps_task_reports",
+        "tests/application/test_learning.py::test_installed_discovery_host_tasks_reports_analysis_and_entered_denials"
+      ],
+      "evidence": "native CI run; needs the host integration"
+    },
+    "EC-LEARN-5/evidence-informs-later-discovery-and-selection": {
+      "criterion": "EC-LEARN-5",
+      "status": "not_covered",
+      "controls": [],
+      "evidence": "needs an owner input",
+      "reason": "Not covered, as the plan says: no path carries LEARN evidence into DiscoveryInputs or into selection, no test sends it either way, and no contract change is planned. It blocks IF-0-LEARN-1 until the owner decides."
+    },
+    "EC-LEARN-5/missing-preference-substitution-failure-distinct": {
+      "criterion": "EC-LEARN-5",
+      "status": "covered",
+      "controls": [
+        "tests/analysis/test_observations.py::test_substitution_preference_and_evaluation_are_distinct",
+        "tests/analysis/test_observations.py::test_missing_failed_canceled_corrected_and_unknown_observations"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-5/reclassification-preserves-measurements": {
+      "criterion": "EC-LEARN-5",
+      "status": "covered",
+      "controls": [
+        "tests/application/test_learning.py::test_analysis_batch_interval_objective_history_and_immutable_replay"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-5/no-whole-skill-or-cross-domain-claims": {
+      "criterion": "EC-LEARN-5",
+      "status": "covered",
+      "controls": [
+        "tests/analysis/test_observations.py::test_incompatible_contexts_never_aggregate_across_domains",
+        "tests/analysis/test_observations.py::test_substitution_preference_and_evaluation_are_distinct",
+        "tests/cli/test_learning.py::test_installed_cli_analyze_notices_recovery_and_reject_unknown_claims"
+      ],
+      "evidence": "native CI run"
+    },
+    "EC-LEARN-5/policy-writes-limited-no-learned-navigation": {
+      "criterion": "EC-LEARN-5",
+      "status": "covered",
+      "controls": [
+        "tests/application/test_learning_limits.py::test_identical_inputs_give_the_same_later_discovery_and_route",
+        "tests/application/test_learning_limits.py::test_analysis_writes_no_policy_record",
+        "tests/application/test_learning_limits.py::test_maintenance_follow_up_analysis_writes_no_policy_record"
+      ],
+      "evidence": "native CI run",
+      "plan_labels": [
+        "D new, SL-3: on identical inputs, analysis changes no later discovery or route result"
+      ]
+    }
+  },
+  "controls": {
+    "tests/analysis/test_observations.py::test_incompatible_contexts_never_aggregate_across_domains": {
+      "source": "host_call",
+      "counts": {
+        "Linux": 6,
+        "Darwin": 6,
+        "Windows": 6
+      }
+    },
+    "tests/analysis/test_observations.py::test_metric_revisions_units_methods_remain_separate": {
+      "source": "host_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/analysis/test_observations.py::test_substitution_preference_and_evaluation_are_distinct": {
+      "source": "host_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/analysis/test_observations.py::test_missing_failed_canceled_corrected_and_unknown_observations": {
+      "source": "host_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/analysis/test_observations.py::test_source_digest_recheck_prevents_deleted_analysis_commit": {
+      "source": "host_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/analysis/test_observations.py::test_terminal_applied_ids_corrections_and_unrelated_runs_remain_authoritative": {
+      "source": "host_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/analysis/test_observations.py::test_no_guidance_discoveries_keep_authoritative_boundaries_despite_forged_family_labels": {
+      "source": "host_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/application/test_learning.py::test_analysis_batch_interval_objective_history_and_immutable_replay": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/application/test_learning.py::test_settings_optout_exclusions_and_disabled_model_analysis_enter_application": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/application/test_learning.py::test_installed_discovery_host_tasks_reports_analysis_and_entered_denials": {
+      "source": "installed",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_maintenance.py::test_process_owned_nonoverlap_and_exit_release": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_maintenance.py::test_bounded_resumable_cursor_pause_cancel_and_interactive_contention": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_maintenance.py::test_pause_and_interactive_start_are_rechecked_between_production_items": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_maintenance.py::test_os_key_store_failure_is_bounded_without_plaintext_fallback": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/cli/test_learning.py::test_native_scheduler_argv_enters_installed_maintenance_and_host_contention": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/cli/test_learning.py::test_installed_cli_analyze_notices_recovery_and_reject_unknown_claims": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/retention/test_retention.py::test_clock_rollback_and_corruption_enter_production_retention": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/retention/test_retention.py::test_key_failures_keep_pending_active_content_and_notice": {
+      "source": "learn",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/retention/test_retention.py::test_active_grace_encrypted_archive_one_year_expiry_and_measurement_persistence": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/retention/test_retention.py::test_archive_crash_retry_keeps_source_until_durable_verification": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/retention/test_retention.py::test_archive_tamper_cannot_restore": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_recovery.py::test_native_archive_restore_and_portable_archive_export": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_recovery.py::test_portable_export_backup_import_preserves_lineage_and_deletion_precedes_sources": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_recovery.py::test_malformed_or_conflicting_import_rejects_transactionally": {
+      "source": "learn",
+      "counts": {
+        "Linux": 6,
+        "Darwin": 6,
+        "Windows": 6
+      }
+    },
+    "tests/maintenance/test_recovery.py::test_imported_optout_never_reenables_analysis_or_policy_validation": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_learning.py::test_deletion_preserves_unrelated_project_evidence_and_objective_history": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_learning.py::test_restart_migration_evidence_history_and_optout": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_learning_lineage.py::test_forged_learning_link_enters_storage_and_is_rejected": {
+      "source": "learn",
+      "counts": {
+        "Linux": 4,
+        "Darwin": 4,
+        "Windows": 4
+      }
+    },
+    "tests/storage/test_learning_lineage.py::test_cross_producer_objective_tombstone_suppresses_analysis_but_keeps_task_reports": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_learning.py::test_default_workspace_scope_and_explicit_redacted_user_wide_consent": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_round41_learning.py::test_report_sensitive_map_key_rejects_before_persistence": {
+      "source": "host_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/promotion/test_lifecycle.py::test_deleted_supporting_data_invalidates_active_policy": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/application/test_learning_limits.py::test_analysis_writes_no_policy_record": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/application/test_learning_limits.py::test_maintenance_follow_up_analysis_writes_no_policy_record": {
+      "source": "learn",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_the_cursor_survives_a_reopened_store": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_the_generated_entry_recurs": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_the_generated_command_imports_nothing_from_the_working_directory": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_a_failing_item_is_reported_and_retried_without_stopping_the_others": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_a_healthy_item_is_reached_within_the_bound_however_many_fail": {
+      "source": "learn",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_from_a_cursor_left_part_way_the_bound_is_one_run_more": {
+      "source": "learn",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_the_expiry_notice_says_re_archived_content_keeps_its_first_expiry": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_125_restored_copy_archived_after_its_archive_expired_is_kept": {
+      "source": "learn",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_125_copy_and_archive_reached_in_different_runs": {
+      "source": "learn",
+      "counts": {
+        "Linux": 4,
+        "Darwin": 4,
+        "Windows": 4
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_125_a_run_exactly_at_the_archive_deadline": {
+      "source": "learn",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_125_copy_archived_again_before_the_archive_expires_keeps_its_expiry": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_125_copy_kept_when_its_new_archive_fails_durable_verification": {
+      "source": "learn",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_128_archive_outside_the_page_is_announced_by_the_first_run_in_its_last_week": {
+      "source": "learn",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_128_a_run_that_yields_part_way_has_written_the_notices": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_128_a_run_that_does_nothing_writes_none_and_the_next_run_does": {
+      "source": "learn",
+      "counts": {
+        "Linux": 5,
+        "Darwin": 5,
+        "Windows": 5
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_128_the_notice_is_written_by_the_first_eligible_run_not_the_second": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_128_an_expired_archive_with_no_notice_is_retired_by_the_run_that_reaches_it": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_128_no_notice_for_an_archive_the_run_does_not_admit": {
+      "source": "learn",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_128_a_wave_of_25_archives_is_announced_in_one_run": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_128_a_wave_cut_off_part_way_keeps_its_notices_and_the_next_run_finishes": {
+      "source": "learn",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_128_no_notice_for_an_archive_erased_after_the_wave_was_read": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_wal_erasure.py::test_deletion_is_not_reported_finished_while_a_reader_holds_the_log": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_wal_erasure.py::test_the_repeated_request_finishes_the_erasure_once_the_reader_closes": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_wal_erasure.py::test_an_archived_copy_is_gone_after_the_task_is_deleted": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_wal_erasure.py::test_with_no_other_reader_deletion_finishes_at_once": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_wal_erasure.py::test_the_command_line_answers_a_storage_failure_then_deleted": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_1_requested_deletion_erases_metadata_and_notices": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_2_imported_deletion_erases_metadata_and_notices": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_1_and_2_finished_deletion_leaves_no_digest_of_the_discovery_record": {
+      "source": "learn",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_1_and_2_every_discovery_of_the_objective_is_erased": {
+      "source": "learn",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_a_repeat_of_a_deleted_discovery_request_under_its_key_is_refused": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_3_requested_deletion_is_unfinished_while_a_reader_holds_the_log": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_3_import_applying_a_deletion_record_is_unfinished_while_a_reader_holds_the_log": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_3_import_applying_none_answers_as_on_main_while_a_reader_holds_the_log": {
+      "source": "learn",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_3_import_repeated_under_the_same_reader_is_still_unfinished": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_3_backup_with_an_applied_deletion_record_answers_imported_with_no_reader": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_3_backup_with_an_applied_deletion_record_is_unfinished_while_a_reader_holds_the_log": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_3_import_erasing_what_an_applied_tombstone_left_is_unfinished_while_a_reader_holds_the_log": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_3_import_newly_tombstoning_a_discovery_is_unfinished_while_a_reader_holds_the_log": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_4_delete_discovery_command_answers_a_storage_failure_then_deleted": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_4_recovery_import_command_answers_a_storage_failure_then_imported": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_5_nothing_else_goes": {
+      "source": "learn",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_6_no_notice_is_written_for_a_discovery_deleted_while_an_archive_key_is_pending": {
+      "source": "learn",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/storage/test_discovery_erasure.py::test_7_a_replayed_export_does_not_restore_a_deleted_discoverys_item": {
+      "source": "learn",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/application/test_learning_limits.py::test_restored_bytes_equal_the_original": {
+      "source": "learn",
+      "counts": {
+        "Linux": 9,
+        "Darwin": 9,
+        "Windows": 9
+      }
+    },
+    "tests/application/test_learning_limits.py::test_backup_deletion_records_are_honoured_in_a_fresh_store": {
+      "source": "learn",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/application/test_learning_limits.py::test_deleted_supporting_data_restores_no_earlier_verified_policy": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/application/test_learning_limits.py::test_identical_inputs_give_the_same_later_discovery_and_route": {
+      "source": "learn",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/maintenance/test_lifecycle_faults.py::test_notices_survive_a_reopened_store": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_shared_records.py::test_user_wide_source_names_no_producer_identity": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_shared_records.py::test_values_differ_from_main_and_from_another_store_with_the_same_inputs": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_shared_records.py::test_two_requesters_receive_different_values": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_shared_records.py::test_a_requester_keeps_its_values_across_analyses_and_reopening": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_shared_records.py::test_one_discovery_shares_a_group_and_the_batch_counts_new_references": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_shared_records.py::test_local_observations_are_unchanged": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_shared_records.py::test_an_exported_bundle_does_not_contain_the_key": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_shared_records.py::test_revisions_value_needs_the_store_key": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_shared_records.py::test_revisions_value_differs_between_requesters_and_stores": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_shared_records.py::test_revisions_value_is_stable_for_a_requester": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_shared_records.py::test_equal_revisions_get_equal_values_and_unequal_ones_differ": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_shared_records.py::test_one_discovery_still_shares_a_group_with_all_three_values_keyed": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/privacy/test_shared_records.py::test_local_revisions_values_are_unchanged": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/verification/test_learn_phase.py::test_reducer_rejects_missing_stale_wrong_origin_and_boolean_substitutes": {
+      "source": "learn",
+      "counts": {
+        "Linux": 40,
+        "Darwin": 40,
+        "Windows": 40
+      }
+    },
+    "tests/verification/test_learn_phase.py::test_reducer_accepts_complete_synthetic_input": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/verification/test_learn_phase.py::test_reducer_binds_sorted_groups_and_applied_alternatives_to_authoritative_runs": {
+      "source": "learn",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/verification/test_learn_phase.py::test_windows_extra_command_requires_process_and_storage_controls": {
+      "source": "learn",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/verification/test_learn_phase.py::test_reducer_rejects_missing_inherited_route_parameter": {
+      "source": "learn",
+      "counts": {
+        "Linux": 8,
+        "Darwin": 8,
+        "Windows": 8
+      }
+    }
+  },
+  "gate_controls": [
+    "tests/verification/test_learn_phase.py::test_reducer_rejects_missing_stale_wrong_origin_and_boolean_substitutes",
+    "tests/verification/test_learn_phase.py::test_reducer_accepts_complete_synthetic_input",
+    "tests/verification/test_learn_phase.py::test_reducer_binds_sorted_groups_and_applied_alternatives_to_authoritative_runs",
+    "tests/verification/test_learn_phase.py::test_windows_extra_command_requires_process_and_storage_controls",
+    "tests/verification/test_learn_phase.py::test_reducer_rejects_missing_inherited_route_parameter"
+  ],
+  "extras": {
+    "files": [
+      "tests/test_windows_locking.py",
+      "tests/test_launcher_liveness.py"
+    ],
+    "windows_files": [
+      "tests/test_windows_processes.py",
+      "tests/test_windows_storage.py"
+    ],
+    "lists": "evidence/HOST/companion/extra-<platform>.json"
+  }
+}
