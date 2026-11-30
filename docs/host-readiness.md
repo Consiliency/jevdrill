@@ -20,30 +20,30 @@ The workflow runs only when dispatched. Its one input, `companion_ref`, is requi
 
 ## The run
 
-[Run 46458433433](https://github.com/Consiliency/jevdrill/actions/runs/46458433433) was dispatched on 2026-11-30 (UTC) on `main` at `79df1251acf27fa6f4d3d9bcc52ef5c4359d1ca0`, with the handoff's commit, source commit `992594861` (in-tree version 0.7.48). It is attempt 1. Its conclusion is `success`.
+[Run 46477551406](https://github.com/Consiliency/jevdrill/actions/runs/46477551406) was dispatched on 2026-11-30 (UTC) on `main` at `113d1030982bac5caf5dce0a19a3261f912fd67d`, with the handoff's commit, source commit `992594861` (in-tree version 0.7.48). It is attempt 1. Its conclusion is `success`.
 
 | Job | Result as recorded |
 | --- | --- |
-| [native (ubuntu-latest, Linux)](https://github.com/Consiliency/jevdrill/actions/runs/46458433433/job/141987728539) | `success` |
-| [native (macos-latest, Darwin)](https://github.com/Consiliency/jevdrill/actions/runs/46458433433/job/141987729052) | `success` |
-| [native (windows-latest, Windows)](https://github.com/Consiliency/jevdrill/actions/runs/46458433433/job/141987729140) | `success` |
-| [reduce](https://github.com/Consiliency/jevdrill/actions/runs/46458433433/job/141996862523) | `success` |
+| [native (ubuntu-latest, Linux)](https://github.com/Consiliency/jevdrill/actions/runs/46477551406/job/142055703210) | `success` |
+| [native (macos-latest, Darwin)](https://github.com/Consiliency/jevdrill/actions/runs/46477551406/job/142055702545) | `success` |
+| [native (windows-latest, Windows)](https://github.com/Consiliency/jevdrill/actions/runs/46477551406/job/142055703713) | `success` |
+| [reduce](https://github.com/Consiliency/jevdrill/actions/runs/46477551406/job/142063650346) | `success` |
 
-The three receipts name jevdrill at `79df1251a` and the host integration at `992594861`, each with a clean checkout before and after, and all three name run 46458433433, attempt 1. JEV Drill ran on Python 3.14.10 on all three platforms. Each native job's own check reported no error (`"local_errors": []` in each job's log).
+The three receipts name jevdrill at `113d10309` and the host integration at `992594861`, each with a clean checkout before and after, and all three name run 46477551406, attempt 1. JEV Drill ran on Python 3.14.10 on all three platforms. Each native job's own check reported no error (`"local_errors": []` in each job's log).
 
 Each receipt records every row of its commands as `passed`, with no skip:
 
 | Rows recorded `passed` | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | Inherited command (ROUTE's) | 1,235 | 1,235 | 1,234 |
-| HOST's command | 559 | 560 | 559 |
+| HOST's command | 571 | 572 | 571 |
 | The companion's tests | 332 | 196 | 196 |
 | The discovery child | 14 | 14 | 14 |
 | The probes | 50 | 51 | 50 |
 
 ## The verdict
 
-The reduce job uploaded the verdict as the run's `host-verification` artifact (digest `sha256:3090a95d511efbffcf72a0d002ef90debea8e1ee9719759420d29597f0eaf1f8`; it expires on 2027-02-28). Its fields, quoted:
+The reduce job uploaded the verdict as the run's `host-verification` artifact (digest `sha256:f4e164c9c396b4b48cd5eb9e7d1ca77f9f4e02320d30317d3db11acdea4a1810`; it expires on 2027-02-28). Its fields, quoted:
 
 - `"status": "passed"`
 - `"controls_passed": true`
@@ -52,7 +52,7 @@ The reduce job uploaded the verdict as the run's `host-verification` artifact (d
 - `"outside_reading": ["EC-HOST-3/live-evaluation"]`
 - `"produced_if_gates": ["IF-0-HOST-1"]`
 - `"proof_cost_over_five_minutes": ["Darwin", "Linux", "Windows"]`
-- `jevdrill.commit` `79df1251acf27fa6f4d3d9bcc52ef5c4359d1ca0`; `companion.commit` `99259486185ef57ca20acecfea20135fbdc42ba2`; `run.run_id` `"46458433433"`, `run.run_attempt` `"1"`
+- `jevdrill.commit` `113d1030982bac5caf5dce0a19a3261f912fd67d`; `companion.commit` `99259486185ef57ca20acecfea20135fbdc42ba2`; `run.run_id` `"46477551406"`, `run.run_attempt` `"1"`
 
 ### What `"status": "passed"` means here
 
@@ -77,7 +77,7 @@ The verdict lists `IF-0-HOST-1` under `produced_if_gates`. That is what this run
 
 ## The nine clauses
 
-On `main` the verifier requires a control for each of the nine clauses listed in Consiliency/jevdrill#120 (Consiliency/jevdrill#157 and #159). `coverage.json` gives each `"status": "covered"`, which its note defines as "a control is bound and the gate requires it to pass", and the verifier holds the same clauses, controls and counts as constants. That record "states no run and no result". The nine, each with the limit `coverage.json` quotes for it, where it has one, as that record reads at `79df1251a`, the commit of the run ([the file at that commit](https://github.com/Consiliency/jevdrill/blob/79df1251acf27fa6f4d3d9bcc52ef5c4359d1ca0/evidence/HOST/coverage.json)):
+On `main` the verifier requires a control for each of the nine clauses listed in Consiliency/jevdrill#120 (Consiliency/jevdrill#157, #159 and #165). `coverage.json` gives each `"status": "covered"`, which its note defines as "a control is bound and the gate requires it to pass", and the verifier holds the same clauses, controls and counts as constants. That record "states no run and no result". The nine, each with the limit `coverage.json` quotes for it, where it has one, as that record reads at `113d10309`, the commit of the run ([the file at that commit](https://github.com/Consiliency/jevdrill/blob/113d1030982bac5caf5dce0a19a3261f912fd67d/evidence/HOST/coverage.json)):
 
 - EC-HOST-1: "Acceptance failures supply bounded rerouting context: the host half".
 - EC-HOST-1: "Deactivates at task end, reporting host limitations".
@@ -96,10 +96,10 @@ On `main` the verifier requires a control for each of the nine clauses listed in
   - durability beyond "committed and readable by another process"
 - EC-HOST-2: "Disconnects include supported resolution advice".
 - EC-HOST-4: "The harness may retain its current model: a launch spec that keeps it".
-- Scope note: "the readiness recheck before launch". Limit: "unlinked launches only".
+- Scope note: "the readiness recheck before launch". This clause has no `limit` field in `coverage.json`. The control added by Consiliency/jevdrill#164 has two cases, each launching a task linked to a discovery with the clock patched: readiness expires in one during the launch-time `inspect-discovery` recheck and in the other during the `started` write, and each launch is refused with the executor not entered and no attempt charged. These two cases exercise no other moment of a linked launch.
 - Scope note: "the budget passed after host spawn time". Limit: "a start outrunning the reserve tells the child it has more time than it has; the host's deadline ends the call; repeated flags pass".
 - Scope note: "ordinary macOS execution staying local". Limits: "That the item 8 peer is the requested command line. The control shows that the rendezvous peer, by the kernel's report of its pid, is a process on this machine that descends from the probe, is or descends from the process the launcher reports having started, and held the one-time value written only in the requested executor's file. A launcher that starts another local process, hands it the executor's rendezvous code and reports it as the command would pass."; "that the child's own work stays local"; "leased launches".
-- Scope note: "the absence of silent forwarding". Limit: "a forward beside JD-084's refusal is unobserved".
+- Scope note: "the absence of silent forwarding". This clause has no `limit` field in `coverage.json`. The control added by Consiliency/jevdrill#164 observes only the refusal of a leased launch with the platform read as macOS, at four entry points. It watches process, fork and thread starts and the `socket.`, `http.client.`, `urllib.`, `ftplib.` and `smtplib.` audit events, and only during the launcher call. On Linux and Windows the platform is set, not native. A forward by another means, such as a file or pipe written for another process to send, or one made by a caller after the refusal returns, is not observed.
 
 ## EC-HOST-3
 
@@ -111,9 +111,9 @@ The collection has two bounds: the inherited part within ROUTE's own 600 seconds
 
 | Receipt | Inherited part | HOST's part | Total |
 | --- | --- | --- | --- |
-| Linux | 75.33 | 311.97 | 387.29 |
-| macOS | 146.77 | 603.32 | 750.09 |
-| Windows | 87.35 | 623.66 | 711.01 |
+| Linux | 100.27 | 469.20 | 569.47 |
+| macOS | 129.54 | 570.27 | 699.80 |
+| Windows | 85.05 | 609.38 | 694.43 |
 
 Each part is inside its bound. No deadline or watchdog expired: each receipt records `"deadline_expired": false` for the inherited call, HOST's command and the companion's tests, and the probes ran to their end on each platform. All three totals are over the five-minute flag, each receipt carries `proof_cost_target_exceeded: true`, and the verdict lists all three platforms under `proof_cost_over_five_minutes`.
 
@@ -135,10 +135,10 @@ Receipts (`host-native-Linux`, `host-native-Darwin`, `host-native-Windows`) and 
 
 | Artifact | Digest |
 | --- | --- |
-| `host-native-Linux` | `sha256:51996f6b108c66c0f29891630f2ca29869f462a246d4e0ff9b423f15e653c317` |
-| `host-native-Darwin` | `sha256:8ee5981d2d7a7b68079590bbdbe3301ef4fa3cd5b5216a0513c501ea78df6386` |
-| `host-native-Windows` | `sha256:efc9070a2f7a68f3f2aff2d783a73b69840c3e03fa2840e5c0c4bf92abdc071c` |
-| `host-verification` | `sha256:3090a95d511efbffcf72a0d002ef90debea8e1ee9719759420d29597f0eaf1f8` |
+| `host-native-Linux` | `sha256:519ce207fbbbc75c5272dc0ff07172fb0b472046d8117a161547e7d4745f8e97` |
+| `host-native-Darwin` | `sha256:bcba7e61504e5790cb047065fea200a47b481b2fd184c67f5a3a9c8b72070a2f` |
+| `host-native-Windows` | `sha256:744aa87de07b82b202d0dabeff9f5b095cbbac3011d004a851a3f576daf85499` |
+| `host-verification` | `sha256:f4e164c9c396b4b48cd5eb9e7d1ca77f9f4e02320d30317d3db11acdea4a1810` |
 
 The verifier's outputs under `evidence/HOST/` are ignored by git, and a verdict is never committed. A receipt's digests show that its content is consistent with itself and with the two checkouts; that it came from this run rests on the workflow's artifact boundary, not on the digests. A receipt is not an independent attestation: the code under test ran in the job that wrote it.
 
