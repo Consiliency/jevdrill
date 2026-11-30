@@ -8,7 +8,7 @@
 - **Its tests,** `tests/verification/test_host_phase.py`.
 - **The workflow,** `.github/workflows/host.yml` (`HOST verification`): one native job on each of hosted Linux, macOS and Windows, then a reduce job.
 - **The conformance tests and probes:** `tests/conformance/` (a fixture module, seven test files and one fixture) and `research/evaluation/host/test_bridge_probe.py` and `test_baseline_probe.py`, beside the synthetic protocol `research/evaluation/host/protocol.json`. The conformance tests are among the verifier's controls, and the conformance fixture runs the two probes in a child process.
-- **The records:** [`evidence/HOST/coverage.json`](../evidence/HOST/coverage.json), each clause of the plan's tables with its status and controls; [`evidence/HOST/spec-delta.json`](../evidence/HOST/spec-delta.json), the closeout record, whose `closeout_status` is `verification_pending`; and [`evidence/HOST/adapter-handoff.json`](../evidence/HOST/adapter-handoff.json), which names the pinned host-integration commit, its package version and the digests of five modules. It names Consiliency/agent-harness source commit `3a588dd19a52a28e4e5b2cd786e2799f381cdd15` (in-tree version 0.7.42), the commit of the run this page reports.
+- **The records:** [`evidence/HOST/coverage.json`](../evidence/HOST/coverage.json), each clause of the plan's tables with its status and controls; [`evidence/HOST/spec-delta.json`](../evidence/HOST/spec-delta.json), the closeout record, whose `closeout_status` is `verification_pending`; and [`evidence/HOST/adapter-handoff.json`](../evidence/HOST/adapter-handoff.json), which names the pinned host-integration commit, its package version and the digests of five modules. It names Consiliency/agent-harness source commit `99259486185ef57ca20acecfea20135fbdc42ba2` (in-tree version 0.7.48). The run this page reports was made at `3a588dd19` (in-tree version 0.7.42), the commit it named at the time.
 
 ## How a run is made
 
@@ -20,7 +20,7 @@ The workflow runs only when dispatched. Its one input, `companion_ref`, is requi
 
 ## The run
 
-[Run 46392345387](https://github.com/Consiliency/jevdrill/actions/runs/46392345387) was dispatched on 2026-11-30 (UTC) on `main` at `7b8d03d4d786061092e7f424f59570bf7a133f54`, with the handoff's commit, source commit `3a588dd19` (in-tree version 0.7.42). Its conclusion is `failure`.
+[Run 46392345387](https://github.com/Consiliency/jevdrill/actions/runs/46392345387) was dispatched on 2026-11-30 (UTC) on `main` at `7b8d03d4d786061092e7f424f59570bf7a133f54`, with the handoff's commit at the time, source commit `3a588dd19` (in-tree version 0.7.42). Its conclusion is `failure`.
 
 | Job | Result as recorded |
 | --- | --- |
@@ -41,7 +41,7 @@ The check reported nine errors (`"local_errors"` in the job's log): `"Windows: c
 - `test_a_raising_observer_leaves_the_reconciled_state_and_logs_one_event`, cases `success_is_passed` and `zero_exit_failing_gate_is_quality`;
 - `test_a_raising_observer_never_rolls_back_a_newer_ledger_event`.
 
-On Windows the companion's command ran 185 tests; 178 recorded `passed` and these 7 `failed`. Of the 185, 32 are in that file. This is the first HOST run whose companion command includes that file. The failure has been reported to that repository. HOST waits for a new commit of the host integration and a new pin of it.
+On Windows the companion's command ran 185 tests; 178 recorded `passed` and these 7 `failed`. Of the 185, 32 are in that file. This is the first HOST run whose companion command includes that file. The failure has been reported to that repository. The handoff now pins a later commit of the host integration, and no run has been made there.
 
 The Linux and macOS jobs each ran the verifier's own check on their own receipt alone, and that check reported no error (`"local_errors": []` in each job's log). Each wrote and uploaded its receipt. No reduction examined either receipt, and nothing is verified from them. A reduction counts only receipts of its own run and attempt, so neither enters a later run's reduction.
 
@@ -64,7 +64,7 @@ This run has no verdict, so it lists nothing under `produced_if_gates`. No gate 
 
 ## Time
 
-The collection has two bounds: the inherited part within ROUTE's own 600 seconds, and HOST's part within 900 seconds. A receipt with a part over its bound is rejected. The roadmap says: "Flag proof-cost limits when single-node evaluation exceeds roughly five minutes or cannot report multiple failures" ([roadmap](../specs/phase-plans-v1.md), line 354), and the verifier flags a collection over 300 seconds. The receipts give these times, in seconds:
+At the time of this run the collection had two bounds: the inherited part within ROUTE's own 600 seconds, and HOST's part within 900 seconds. A receipt with a part over its bound is rejected. HOST's bound is now 1,080 seconds, and no run has been made under it. The roadmap says: "Flag proof-cost limits when single-node evaluation exceeds roughly five minutes or cannot report multiple failures" ([roadmap](../specs/phase-plans-v1.md), line 354), and the verifier flags a collection over 300 seconds. The receipts give these times, in seconds:
 
 | Receipt | Inherited part | HOST's part | Total |
 | --- | --- | --- | --- |
