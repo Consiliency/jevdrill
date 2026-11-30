@@ -11,8 +11,8 @@ roadmap_sha256: 4ecbf27188b634d6ea5346cd67d61ab36d50d3ad0416a9a6d0d2602bb2698ab8
 > with three seats (correctness; security and privacy; alternate vendor).
 > Rounds: one, and a confirmation of its fixes. Pull request:
 > Consiliency/jevdrill#89; amended by Consiliency/jevdrill#111,
-> Consiliency/jevdrill#132, Consiliency/jevdrill#150 and
-> Consiliency/jevdrill#161, one round each.
+> Consiliency/jevdrill#132, Consiliency/jevdrill#150,
+> Consiliency/jevdrill#161 and Consiliency/jevdrill#164, one round each.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -152,10 +152,10 @@ below is verified.
 | JD-083: estimated cost with no ceiling; ceilings need verified whole-run limits | `jevdrill_adapter.py:873-881`; JEV side `application.py:583` | main `test_route_integration.py::test_builtin_task_judgment_keeps_verified_spending_bounds`; HI `test_jevdrill_adapter.py::test_requested_ceiling_rejects_unproven_executor_limits`, `::test_override_staleness_and_final_token_enforcement`, `::test_no_requested_ceiling_does_not_require_token_enforcement` | A ceiling accepted without enforcement, or a route with no ceiling refused | native CI run; needs the host integration |
 | IF-0-HOST-1 | The four criteria | D `test_installed_discovery_harness_planning_two_independent_tasks`; reducer `produced_if_gates` only when every clause of the four criteria is covered and its controls pass where they run, in three receipts of one run | A gate produced with a clause not covered, a criterion failing or a platform missing | native CI run, no model called; needs the host integration |
 | IF-0-VC-2 | D `scripts/verify_host_phase.py` | D `tests/verification/test_host_phase.py::test_reducer_rejects_invalid_receipts` (19 cases at the tag, plus one per new rejection, each asserting its own error), `::test_missing_companion_configuration_is_failure`, D new `::test_reducer_accepts_valid_receipts` | A forged, skipped or foreign receipt passes, or a valid one is rejected | native CI run |
-| Readiness rechecked before launch | `jevdrill_adapter.py:885-890` | HI `test_jevdrill_host_gaps.py::test_readiness_expiring_in_a_final_callback_refuses_launch`, `::test_readiness_expiring_during_the_started_write_refuses_launch` (1 case each), `::test_lock_wait_cannot_outlive_readiness` (2 cases), three platforms; unlinked launches only | A launch after readiness expired | needs the host integration |
+| Readiness rechecked before launch | `jevdrill_adapter.py:885-890` | HI `test_jevdrill_host_gaps.py::test_readiness_expiring_in_a_final_callback_refuses_launch`, `::test_readiness_expiring_during_the_started_write_refuses_launch` (1 case each), `::test_lock_wait_cannot_outlive_readiness`, `::test_readiness_expiring_before_discovery_linked_launch_refuses_launch` (2 cases each), three platforms | A launch after readiness expired | needs the host integration |
 | Budget passed after host spawn time | Reserve `jevdrill_adapter.py:53`, `:170-175`; child clock `src/jevdrill/cli.py:5`, `:112` | HI `test_jevdrill_host_gaps.py::test_budget_reserves_spawn_time`, `::test_over_reserve_spawn_is_bounded_by_the_parent_deadline` (1 case each, controlled clock), three platforms. Limit: a start outrunning the reserve tells the child it has more time than it has; the host's deadline ends the call; repeated flags pass. Basis, Linux only: 30 starts, CPython 3.14.4; cold 79.9 ms; warm median 72.4, p95 94.2, maximum 100.9 ms (`docs/jevdrill-integration.md:216-220`) | A budget passed without the 250 ms reserve, or a child outliving the host's deadline | needs the host integration |
 | Ordinary macOS execution stays local | `launcher.py:3154-3161` refuses only leased Darwin launches | D new, SL-7; macOS only, required in the Darwin receipt; Linux does not stand in | An ordinary macOS launch refused, forwarded or not local | native CI run; needs the host integration |
-| No silent forwarding | `jevdrill_adapter.py:487-496`; no check without `.jevdrill/harnesses.yaml` (`docs/jevdrill-integration.md:126`); routed launches execute locally (`launcher.py:3154-3161`) | HI `test_jevdrill_host_gaps.py::test_undeclared_identity_makes_no_cli_request` (3 cases), `::test_declared_identity_and_absent_file_still_route` (1 case), three platforms. Limit: a forward beside JD-084's refusal is unobserved | A CLI request for a pair a present declaration omits, or a declared pair refused | needs the host integration |
+| No silent forwarding | `jevdrill_adapter.py:487-496`; no check without `.jevdrill/harnesses.yaml` (`docs/jevdrill-integration.md:126`); routed launches execute locally (`launcher.py:3154-3161`) | HI `test_jevdrill_host_gaps.py::test_undeclared_identity_makes_no_cli_request` (3 cases), `::test_declared_identity_and_absent_file_still_route` (1 case), `::test_macos_leased_launch_refusal_starts_no_process_and_opens_no_connection` (4 cases), three platforms | A CLI request for a pair a present declaration omits, a declared pair refused, or a process or connection started beside JD-084's refusal | needs the host integration |
 
 Other scope notes (`specs/phase-plans-v1.md:193`, `:195`): the last four rows.
 At Consiliency/agent-harness `99259486185ef57ca20acecfea20135fbdc42ba2`, its own
@@ -237,7 +237,7 @@ has accepted. The conditions of the pin:
   to that repository and HOST waits for a new accepted commit.
 - **R4 — No private dependency.** No selected test needs `Consiliency/dotfiles`,
   another private repository or a secret. jevdrill deselects exactly
-  `dotfiles_integration` and tolerates no other skip; none of the 37
+  `dotfiles_integration` and tolerates no other skip; none of the 39
   companion controls and none of the four LEARN files carries that marker.
 - **R5 — Names kept, or the change declared:** `launcher`, `runner`, `models`,
   `jevdrill_adapter.JevDrillTransport`, `JevDrillUnavailable`,
