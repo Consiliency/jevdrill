@@ -362,6 +362,8 @@ _COMPANION = {
             ("test_over_reserve_spawn_is_bounded_by_the_parent_deadline", 1),
             ("test_undeclared_identity_makes_no_cli_request", 3),
             ("test_declared_identity_and_absent_file_still_route", 1),
+            ("test_readiness_expiring_before_discovery_linked_launch_refuses_launch", 2),
+            ("test_macos_leased_launch_refusal_starts_no_process_and_opens_no_connection", 4),
         )
     },
     "tests/test_host_integration.py::test_disconnect_advice_is_exact_per_operation": (1, _ALL),
@@ -693,6 +695,7 @@ CLAUSES = {
             _G + "test_readiness_expiring_in_a_final_callback_refuses_launch",
             _G + "test_readiness_expiring_during_the_started_write_refuses_launch",
             _G + "test_lock_wait_cannot_outlive_readiness",
+            _G + "test_readiness_expiring_before_discovery_linked_launch_refuses_launch",
         ),
     ),
     "scope/budget-after-host-spawn": (
@@ -710,6 +713,7 @@ CLAUSES = {
         (
             _G + "test_undeclared_identity_makes_no_cli_request",
             _G + "test_declared_identity_and_absent_file_still_route",
+            _G + "test_macos_leased_launch_refusal_starts_no_process_and_opens_no_connection",
         ),
     ),
 }
