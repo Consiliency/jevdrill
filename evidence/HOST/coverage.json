@@ -2,7 +2,7 @@
   "schema_version": 2,
   "phase": "HOST",
   "claim_scope": "synthetic_conformance_only",
-  "note": "Each clause of the HOST plan's tables. A clause whose status is not_covered blocks the gate. scripts/verify_host_phase.py holds the same clauses, controls and counts as constants and rejects a record that disagrees.",
+  "note": "Each clause of the HOST plan's tables. A clause whose status is not_covered blocks the gate; covered means a control is bound and the gate requires it to pass. scripts/verify_host_phase.py holds the same clauses, controls and counts as constants and rejects a record that disagrees. A limit is quoted word for word from the plan's row or from the body of Consiliency/jevdrill#157. This record states no run and no result.",
   "clauses": {
     "EC-HOST-1/validated-plans": {
       "criterion": "EC-HOST-1",
@@ -51,9 +51,13 @@
     "EC-HOST-1/rerouting-context-host": {
       "criterion": "EC-HOST-1",
       "clause": "Acceptance failures supply bounded rerouting context: the host half",
-      "status": "not_covered",
-      "controls": [],
-      "reason": "The plan records that the host integration builds no retry_context; it only forwards one."
+      "status": "covered",
+      "controls": [
+        "tests/test_jevdrill_host_gaps.py::test_acceptance_failure_builds_bounded_retry_context",
+        "tests/test_jevdrill_host_gaps.py::test_supplied_retry_context_cannot_widen_or_bypass",
+        "tests/test_jevdrill_host_gaps.py::test_unrecorded_supplied_context_never_launches",
+        "tests/test_host_integration_runner.py::test_acceptance_verdicts_reach_the_observer"
+      ]
     },
     "EC-HOST-1/guidance-once": {
       "criterion": "EC-HOST-1",
@@ -74,9 +78,13 @@
     "EC-HOST-1/host-limitations": {
       "criterion": "EC-HOST-1",
       "clause": "Deactivates at task end, reporting host limitations",
-      "status": "not_covered",
-      "controls": [],
-      "reason": "The plan records that the host integration sends every lifecycle reason as null."
+      "status": "covered",
+      "controls": [
+        "tests/test_jevdrill_host_gaps.py::test_deactivation_reports_the_host_limitation"
+      ],
+      "limit": [
+        "none timed-out or stalled"
+      ]
     },
     "EC-HOST-1/dry-run-ordering": {
       "criterion": "EC-HOST-1",
@@ -109,9 +117,20 @@
     "EC-HOST-2/explicit-reports-same-queue": {
       "criterion": "EC-HOST-2",
       "clause": "That explicit reports enter the same queue",
-      "status": "not_covered",
-      "controls": [],
-      "reason": "No control shows it (plan, EC-HOST-2)."
+      "status": "covered",
+      "controls": [
+        "tests/conformance/test_explicit_reports.py::test_accepted_report_is_queued_in_sequence_and_counted",
+        "tests/conformance/test_explicit_reports.py::test_report_stays_with_its_run",
+        "tests/conformance/test_explicit_reports.py::test_loss_is_counted"
+      ],
+      "limit": [
+        "delivery order unconstrained, later losses counted queue-wide",
+        "Row 114's limb \"not accepted without its caller being told\": every call returns `queued`.",
+        "Any later loss other than deletion; expiry and overflow are not provoked.",
+        "Isolation between two runs of one task; A and B are of different tasks.",
+        "A report sent while an executor process is alive; E1 and E3 are sent while the run's handle is active, before the launcher starts the process.",
+        "A write that completes between the hook's return and the read that follows it; that read is made by a new process."
+      ]
     },
     "EC-HOST-2/redaction": {
       "criterion": "EC-HOST-2",
@@ -146,9 +165,12 @@
     "EC-HOST-2/disconnect-advice": {
       "criterion": "EC-HOST-2",
       "clause": "Disconnects include supported resolution advice",
-      "status": "not_covered",
-      "controls": [],
-      "reason": "The plan records that the host integration's outage test asserts a disposition only."
+      "status": "covered",
+      "controls": [
+        "tests/test_jevdrill_host_gaps.py::test_route_disconnect_carries_advice",
+        "tests/test_jevdrill_host_gaps.py::test_report_disconnect_keeps_backoff_and_advises",
+        "tests/test_host_integration.py::test_disconnect_advice_is_exact_per_operation"
+      ]
     },
     "EC-HOST-2/host-choices": {
       "criterion": "EC-HOST-2",
@@ -293,10 +315,11 @@
     },
     "EC-HOST-4/retain-model-launch": {
       "criterion": "EC-HOST-4",
-      "clause": "The harness may retain its current model: a launch that keeps it",
-      "status": "not_covered",
-      "controls": [],
-      "reason": "No control shows a launch that keeps an operator-set model (plan, EC-HOST-4)."
+      "clause": "The harness may retain its current model: a launch spec that keeps it",
+      "status": "covered",
+      "controls": [
+        "tests/test_jevdrill_host_gaps.py::test_operator_model_is_kept_through_launch"
+      ]
     },
     "EC-HOST-4/decline": {
       "criterion": "EC-HOST-4",
@@ -376,30 +399,50 @@
     "scope/readiness-recheck-before-launch": {
       "criterion": "scope",
       "clause": "Scope note: the readiness recheck before launch",
-      "status": "not_covered",
-      "controls": [],
-      "reason": "Untested (plan, \"Other scope notes\")."
+      "status": "covered",
+      "controls": [
+        "tests/test_jevdrill_host_gaps.py::test_readiness_expiring_in_a_final_callback_refuses_launch",
+        "tests/test_jevdrill_host_gaps.py::test_readiness_expiring_during_the_started_write_refuses_launch",
+        "tests/test_jevdrill_host_gaps.py::test_lock_wait_cannot_outlive_readiness"
+      ],
+      "limit": [
+        "unlinked launches only"
+      ]
     },
     "scope/budget-after-host-spawn": {
       "criterion": "scope",
       "clause": "Scope note: the budget passed after host spawn time",
-      "status": "not_covered",
-      "controls": [],
-      "reason": "The plan records that the host integration computes it before the spawn."
+      "status": "covered",
+      "controls": [
+        "tests/test_jevdrill_host_gaps.py::test_budget_reserves_spawn_time",
+        "tests/test_jevdrill_host_gaps.py::test_over_reserve_spawn_is_bounded_by_the_parent_deadline"
+      ],
+      "limit": [
+        "a start outrunning the reserve tells the child it has more time than it has; the host's deadline ends the call; repeated flags pass"
+      ]
     },
     "scope/ordinary-macos-execution-local": {
       "criterion": "scope",
       "clause": "Scope note: ordinary macOS execution staying local",
-      "status": "not_covered",
-      "controls": [],
-      "reason": "No control (plan, \"Other scope notes\")."
+      "status": "covered",
+      "controls": [
+        "tests/conformance/test_local_execution.py::test_ordinary_macos_launch_stays_local"
+      ],
+      "limit": [
+        "That the item 8 peer is the requested command line. The control shows that the rendezvous peer, by the kernel's report of its pid, is a process on this machine that descends from the probe, is or descends from the process the launcher reports having started, and held the one-time value written only in the requested executor's file. A launcher that starts another local process, hands it the executor's rendezvous code and reports it as the command would pass."
+      ]
     },
     "scope/no-silent-forwarding": {
       "criterion": "scope",
       "clause": "Scope note: the absence of silent forwarding",
-      "status": "not_covered",
-      "controls": [],
-      "reason": "No control (plan, \"Other scope notes\")."
+      "status": "covered",
+      "controls": [
+        "tests/test_jevdrill_host_gaps.py::test_undeclared_identity_makes_no_cli_request",
+        "tests/test_jevdrill_host_gaps.py::test_declared_identity_and_absent_file_still_route"
+      ],
+      "limit": [
+        "a forward beside JD-084's refusal is unobserved"
+      ]
     }
   },
   "controls": {
@@ -662,9 +705,39 @@
     "tests/verification/test_host_phase.py::test_reducer_rejects_invalid_receipts": {
       "suite": "jevdrill",
       "counts": {
-        "Linux": 64,
-        "Darwin": 64,
-        "Windows": 64
+        "Linux": 76,
+        "Darwin": 76,
+        "Windows": 76
+      }
+    },
+    "tests/conformance/test_explicit_reports.py::test_accepted_report_is_queued_in_sequence_and_counted": {
+      "suite": "jevdrill",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/conformance/test_explicit_reports.py::test_report_stays_with_its_run": {
+      "suite": "jevdrill",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/conformance/test_explicit_reports.py::test_loss_is_counted": {
+      "suite": "jevdrill",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/conformance/test_local_execution.py::test_ordinary_macos_launch_stays_local": {
+      "suite": "jevdrill",
+      "counts": {
+        "Darwin": 1
       }
     },
     "tests/test_jevdrill_adapter.py::test_dry_run_and_recursion_bypass_do_not_route": {
@@ -793,6 +866,134 @@
         "Windows": 1
       }
     },
+    "tests/test_jevdrill_host_gaps.py::test_acceptance_failure_builds_bounded_retry_context": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_supplied_retry_context_cannot_widen_or_bypass": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_unrecorded_supplied_context_never_launches": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_deactivation_reports_the_host_limitation": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 5,
+        "Darwin": 5,
+        "Windows": 5
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_route_disconnect_carries_advice": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_report_disconnect_keeps_backoff_and_advises": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_operator_model_is_kept_through_launch": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_readiness_expiring_in_a_final_callback_refuses_launch": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_readiness_expiring_during_the_started_write_refuses_launch": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_lock_wait_cannot_outlive_readiness": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_budget_reserves_spawn_time": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_over_reserve_spawn_is_bounded_by_the_parent_deadline": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_undeclared_identity_makes_no_cli_request": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_declared_identity_and_absent_file_still_route": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/test_host_integration.py::test_disconnect_advice_is_exact_per_operation": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/test_host_integration_runner.py::test_acceptance_verdicts_reach_the_observer": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 21,
+        "Darwin": 21,
+        "Windows": 21
+      }
+    },
     "tests/test_jevdrill_discovery.py::test_entered_discovery_requires_harness_decomposition": {
       "suite": "companion_discovery",
       "counts": {
@@ -875,6 +1076,7 @@
     "marker": "dotfiles_integration",
     "class": "tests/test_phase_loop_launcher.py::PhaseLoopLauncherTest",
     "count": 53,
+    "runner_test": "tests/test_host_integration_runner.py::test_acceptance_verdicts_reach_the_observer_reduction_blocker_reports_nothing",
     "not_exercised": "Launcher skill and adoption bundle building, and the execute path that resolves a dotfiles skill source and profile overlay. HOST's evidence says nothing about them."
   }
 }
