@@ -103,7 +103,7 @@ On `main` the verifier requires a control for each of the nine clauses listed in
 
 ## EC-HOST-3
 
-The plan reads EC-HOST-3 this way: "Covered by the three-platform contract suites and the frozen synthetic protocol run through the routed path. Every performance claim is recorded as `insufficient_evidence` and the evaluation is labelled synthetic. A live evaluation is outside this reading." ([HOST plan](../plans/phase-plan-v1-HOST.md#readings-and-points-settled)). Each receipt's witness records `"claim_scope": "synthetic_conformance_only"`, `"performance_claims": "insufficient_evidence"` and `"holdouts_opened": false`. The clause "A live development or validation evaluation" is outside that reading: no live evaluation was run, and the verdict lists it under `outside_reading`.
+The plan's reading of EC-HOST-3 says what evidence it counts, not that the criterion is closed: "Covered by the three-platform contract suites and the frozen synthetic protocol run through the routed path. Every performance claim is recorded as `insufficient_evidence` and the evaluation is labelled synthetic. A live evaluation is outside this reading." ([HOST plan](../plans/phase-plan-v1-HOST.md#readings-and-points-settled)). Each receipt's witness records `"claim_scope": "synthetic_conformance_only"`, `"performance_claims": "insufficient_evidence"` and `"holdouts_opened": false`. The clause "A live development or validation evaluation" is outside that reading: no live evaluation was run, and the verdict lists it under `outside_reading`.
 
 ## Time
 
@@ -148,6 +148,6 @@ The verifier's outputs under `evidence/HOST/` are ignored by git, and a verdict 
 - The live evaluation outside the plan's reading.
 - Anything beyond synthetic software conformance; the plan's ["This plan may not claim"](../plans/phase-plan-v1-HOST.md#this-plan-may-not-claim) applies in full.
 - A check of the receipts by anything other than the run that wrote them.
-- Any other commit of either repository, or what a later run, at this pin or another, will record.
+- Any other commit of either repository, or any later run.
 - The host integration installed from a release: the workflow syncs it from a source checkout at the pinned commit.
 - An observed exit-4 deletion answer, on any platform: no receipt of this run holds a deletion answered with exit code 4.
