@@ -1185,7 +1185,8 @@ def _command_errors(record, kind, expected):
     ids = [row["node_id"] for row in rows]
     if len(set(ids)) != len(ids):
         errors.append(f"an id appears twice in LEARN's {kind} command")
-    if kind != "extras" and any(not host._TEST_ID.fullmatch(i) for i in ids):
+    shape = _list_id if kind == "extras" else host._TEST_ID.fullmatch
+    if any(not shape(i) for i in ids):
         errors.append(f"malformed id in LEARN's {kind} command")
     errors.extend(
         f"failed or skipped test in LEARN's {kind} command: " + row["node_id"]

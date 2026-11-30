@@ -639,6 +639,25 @@ def test_a_list_binds_the_extras_ids_and_a_missing_one_is_no_error(evidence, mon
         )
 
 
+@pytest.mark.parametrize(
+    ("node_id", "expected"),
+    [
+        ("/abs/tests/test_windows_locking.py::test_a", ["malformed id in LEARN's extras command"]),
+        ("tests/test_windows_locking.py::test_a[]", []),
+    ],
+    ids=["wrong_shape", "empty_parameter"],
+)
+def test_the_extras_ids_are_checked_for_the_shape_the_list_reader_accepts(
+    evidence, monkeypatch, node_id, expected
+):
+    receipts, reference, _ = evidence
+    monkeypatch.setattr(verifier, "extra_list_or_error", lambda _root, _name: "missing")
+    manifest = linux(receipts)
+    manifest["companion_extras"]["assertions"].append({"node_id": node_id, "outcome": "passed"})
+    refresh(manifest)
+    assert errors_of(receipts, reference) == [f"Linux: {e}" for e in expected]
+
+
 def test_a_list_must_name_the_handoffs_repository_commit_and_platform(tmp_path):
     (tmp_path / "evidence/HOST/companion").mkdir(parents=True)
     (tmp_path / "evidence/HOST/adapter-handoff.json").write_text(json.dumps(HANDOFF))
