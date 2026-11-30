@@ -1128,3 +1128,44 @@ def test_the_host_calls_interval_is_its_own_and_learn_children_get_learns_remain
     assert timeouts["extras"] == verifier.LEARN_BOUND_SECONDS - 352.0
     assert timeouts["probe"] == min(30, verifier.LEARN_BOUND_SECONDS - 397.0)
     assert manifest["proof_cost_target_exceeded"] is True
+
+
+def test_the_native_jobs_timeout_holds_hosts_call_learns_part_and_the_other_steps():
+    """LEARN SL-4 scope note, section 5: from the bounds both verifiers load, never from a
+    measured time. A HOST pin step that raises a bound past this fails here, in its own CI."""
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/learn.yml").read_text())
+    timeout = workflow["jobs"]["native"]["timeout-minutes"]
+    # Twice the largest time a hosted job has spent outside its collection (59 s), rounded up.
+    other_steps = 120
+    needed = (
+        host.TOTAL_LIMIT_SECONDS
+        + verifier.HOST_CALL_WATCHDOG_GRACE_SECONDS
+        + verifier.LEARN_BOUND_SECONDS
+        + host.KILLED_CHILD_WAIT_SECONDS
+        + other_steps
+    )
+    assert timeout * 60 >= needed, (timeout, needed)
+    assert timeout == 45 and workflow["jobs"]["reduce"]["timeout-minutes"] == 15
+
+
+def test_learn_yml_is_host_yml_with_only_the_declared_differences():
+    """Requirement 9: the same steps and action commits; only the name, the comments, the
+    verifier, the artifact names and paths, and the native job's timeout differ."""
+    import yaml
+
+    host_text = (ROOT / ".github/workflows/host.yml").read_text()
+    learn = yaml.safe_load((ROOT / ".github/workflows/learn.yml").read_text())
+    for old, new in (
+        ("verify_host_phase.py", "verify_learn_phase.py"),
+        ("host-native-", "learn-native-"),
+        ("evidence/HOST/platforms", "evidence/LEARN/platforms"),
+        ("host-verification", "learn-verification"),
+        ("evidence/HOST/verification.json", "evidence/LEARN/verification.json"),
+    ):
+        host_text = host_text.replace(old, new)
+    expected = yaml.safe_load(host_text)
+    expected["name"] = "LEARN verification"
+    expected["jobs"]["native"]["timeout-minutes"] = 45
+    assert learn == expected

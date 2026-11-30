@@ -114,7 +114,7 @@ def evidence_root(tmp_path):
     return tmp_path
 
 
-@pytest.mark.parametrize("phase", ["route", "contracts", "host"])
+@pytest.mark.parametrize("phase", ["route", "contracts", "host", "learn"])
 def test_native_download_excludes_prior_reduction_reports(phase):
     workflow = yaml.safe_load((ROOT / ".github/workflows" / f"{phase}.yml").read_text())
     jobs = workflow["jobs"]
@@ -215,6 +215,7 @@ def test_windows_command_leaves_out_only_the_listed_inapplicable_tests(tmp_path)
         ("route", "native", "NATIVE_RESULT"),
         ("contracts", "platform", "PLATFORM_RESULT"),
         ("host", "native", "NATIVE_RESULT"),
+        ("learn", "native", "NATIVE_RESULT"),
     ],
 )
 def test_reduction_runs_only_after_every_native_job_succeeded(phase, native, variable):
