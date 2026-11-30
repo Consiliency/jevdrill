@@ -1863,6 +1863,8 @@ def _explicit_errors(record):
         )
         or None in rows
         or not all(isinstance(status, dict) for status in statuses)
+        or not all(isinstance(status.get("dispositions"), dict) for status in statuses)
+        or not all(isinstance(row.get("task_id"), str) for read in rows for row in read)
     ):
         return ["malformed explicit_reports record"]
     errors = []
@@ -1870,6 +1872,9 @@ def _explicit_errors(record):
         r.get("answer") != "queued" for r in sent
     ):
         errors.append("explicit reports are not E1 to E4, each queued")
+    contents = [r.get("content") for r in sent if isinstance(r.get("content"), str)]
+    if len(set(contents)) != len(contents):
+        errors.append("explicit reports: two reports share one content")
     for report in sent:
         content, run = report.get("content"), runs["B" if report.get("label") == "E4" else "A"]
         found = [
@@ -1886,12 +1891,14 @@ def _explicit_errors(record):
     ):
         errors.append("explicit reports: a read's rows differ from its status's records")
     task = record["deleted_task"]
-    deleted = [_dict(status.get("dispositions")).get("deleted", 0) for status in statuses]
+    deleted = [status["dispositions"].get("deleted", 0) for status in statuses]
+    lost = sum(row["task_id"] == task for row in rows[0])
     if (
         not isinstance(task, str)
         or not all(_number(count) for count in deleted)
-        or any(row.get("task_id") == task for row in rows[1])
-        or deleted[1] - deleted[0] != sum(row.get("task_id") == task for row in rows[0])
+        or any(row["task_id"] == task for row in rows[1])
+        or lost < 1
+        or deleted[1] - deleted[0] != lost
     ):
         errors.append("explicit reports: the deleted task's rows kept or their loss not counted")
     if any(read.get("host_importable") is not False for read in reads):

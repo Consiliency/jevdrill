@@ -129,7 +129,13 @@
         "Any later loss other than deletion; expiry and overflow are not provoked.",
         "Isolation between two runs of one task; A and B are of different tasks.",
         "A report sent while an executor process is alive; E1 and E3 are sent while the run's handle is active, before the launcher starts the process.",
-        "A write that completes between the hook's return and the read that follows it; that read is made by a new process."
+        "A write that completes between the hook's return and the read that follows it; that read is made by a new process.",
+        "who may call the hook",
+        "isolation beyond retained handles in one adapter and process, past 256 handles or across a restart",
+        "concurrent calls",
+        "delivery or its order",
+        "what refusals or storage errors leave",
+        "durability beyond \"committed and readable by another process\""
       ]
     },
     "EC-HOST-2/redaction": {
@@ -429,7 +435,9 @@
         "tests/conformance/test_local_execution.py::test_ordinary_macos_launch_stays_local"
       ],
       "limit": [
-        "That the item 8 peer is the requested command line. The control shows that the rendezvous peer, by the kernel's report of its pid, is a process on this machine that descends from the probe, is or descends from the process the launcher reports having started, and held the one-time value written only in the requested executor's file. A launcher that starts another local process, hands it the executor's rendezvous code and reports it as the command would pass."
+        "That the item 8 peer is the requested command line. The control shows that the rendezvous peer, by the kernel's report of its pid, is a process on this machine that descends from the probe, is or descends from the process the launcher reports having started, and held the one-time value written only in the requested executor's file. A launcher that starts another local process, hands it the executor's rendezvous code and reports it as the command would pass.",
+        "that the child's own work stays local",
+        "leased launches"
       ]
     },
     "scope/no-silent-forwarding": {

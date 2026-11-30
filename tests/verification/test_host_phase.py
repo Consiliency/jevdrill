@@ -542,6 +542,7 @@ def mutate(manifests, fault, tmp_path):
 
 
 _LOCAL_CASE = "tests/conformance/test_local_execution.py::test_ordinary_macos_launch_stays_local"
+_DRAIN = "tests/test_jevdrill_usage.py::test_incomplete_drain_is_unknown_and_bounded"
 _LOCAL_PROBE = (
     "research/evaluation/host/test_bridge_probe.py::test_ordinary_macos_launch_stays_local"
 )
@@ -667,7 +668,7 @@ def test_reducer_rejects_invalid_receipts(evidence, tmp_path, fault, error):
     assert any(error in item for item in errors), errors
 
 
-def test_reducer_accepts_valid_receipts(evidence, monkeypatch):
+def test_reducer_accepts_valid_receipts(evidence):
     manifests, reference = evidence
     assert runner.receipt_errors(manifests, reference) == []
     # Property 7, with the nine clauses covered (HOST SL-8): nothing stands uncovered, so the
@@ -2937,6 +2938,10 @@ def test_sl8_the_nine_clauses_bind_the_plans_ids_and_counts():
     assert bound_as(rows, record["controls"]) == NINE
     assert runner.COMPANION_TOTALS == {"Linux": 321, "Darwin": 185, "Windows": 185}
     assert runner.PROBE_TOTALS == {"Linux": 36, "Darwin": 37, "Windows": 36}
+    # A control narrowed to fewer platforms, the verifier and the record agreeing: found too.
+    for table in (runner.expected_control_table(), record["controls"]):
+        partial = {n: sorted(r["counts"]) for n, r in table.items() if len(r["counts"]) != 3}
+        assert partial == {_LOCAL_CASE: ["Darwin"], _DRAIN: ["Linux"]}
     # A replaced id: the verifier and the record agree on another collected, passing node with
     # the same count. The difference is found all the same.
     other = ("tests/test_jevdrill_queue.py::test_acknowledgment_loss_replays_exact_report",)
@@ -3035,6 +3040,14 @@ _X, _L = "witnesses records -2 explicit_reports ", "witnesses records -1 local_e
 _A_ROW = {"execution_run_id": "run-a", "task_id": "task-A", "content": None}
 _TRUE_PEER = {**LOCAL, "pid_peer": True, "pid_sent": 1, "pid_found": 1, "ancestry": [1, 100]}
 _NO_DIGESTS = {**LOCAL, "child_digest": "", "parent_digest": ""}
+_ONE_RUN = lambda r: json.loads(json.dumps(r).replace("run-b", "run-a"))
+_PEERS = ("pid_sent", "pid_found", "pid_peer")
+_AS_PROBE = {**LOCAL, **dict.fromkeys(_PEERS, 100), "ancestry": [100, 200, 100]}
+_NEGATIVE = {**LOCAL, **dict.fromkeys(_PEERS, -3), "ancestry": [-3, 200, 100]}
+_UNMOVED = {"records": 2, "dispositions": {"deleted": 1}}
+_NONE_GONE = {"deleted_task": "task-C", "status_second": _UNMOVED}
+_UNTYPED = _appended({**_A_ROW, "task_id": []})
+_BAD_X, _REFUSED = "malformed explicit_reports record", "launch refused, unavailable or failed"
 _PROBE_ROW = {"id": "research.evaluation.host.test_bridge_probe::test_added", "outcome": "passed"}
 _TOTAL, _IN = "companion test count not exact", "deselected companion test in the selection: "
 _ENTERED = "failed, skipped or inexact entered assertions"
@@ -3064,6 +3077,24 @@ RECORD_BREAKS = {
     "local-launcher-null": (_L + "launcher_pid", None, "launcher's process is not in the child's"),
     "local-digests-empty": ("witnesses records -1 local_execution", _NO_DIGESTS, "digest is not"),
     "local-child-on-linux": (_L + "child_platform", "linux", "is not on darwin"),
+    "explicit-one-run": (_X[:-1], _ONE_RUN, "another run"),
+    "explicit-not-queued": (_X + "sent 0 answer", "raised OSError", "not E1 to E4, each queued"),
+    "explicit-row-twice": (_X + "sent 0 read_after", lambda r: [*r, r[-1]], "not in exactly one"),
+    "explicit-first-records-off": (_X + "status_first records", 7, "rows differ from its status's"),
+    "explicit-first-importable": (_X + "first_read host_importable", True, "was importable"),
+    "local-sent-is-probe": (_L[:-1], _AS_PROBE, "peer pids not one"),
+    "local-launcher-is-probe": (_L + "launcher_pid", 100, "launcher's process is not in the"),
+    "local-pids-negative": (_L[:-1], _NEGATIVE, "peer pids not one"),
+    "explicit-dispositions-list": (_X + "status_first dispositions", [], _BAD_X),
+    "explicit-task-untyped": (_X + "second_read rows", _UNTYPED, _BAD_X),
+    "explicit-nothing-deleted": (_X[:-1], lambda r: {**r, **_NONE_GONE}, "rows kept or their loss"),
+    "explicit-shared-content": (_X + "sent 1 content", "E1", "two reports share one content"),
+    "local-digests-differ": (_L + "parent_digest", "f" * 64, "digest is not"),
+    "local-probe-not-ancestor": (_L + "ancestry", [300, 200], "does not descend from"),
+    "local-returncode": (_L + "returncode", 1, _REFUSED),
+    "local-not-connected": (_L + "connected", False, _REFUSED),
+    "local-not-available": (_L + "available", False, _REFUSED),
+    "local-unavailable-reason": (_L + "unavailable_reason", "x", _REFUSED),
 }
 # Each the only error: a total off by one, the deselected test passing, item 8's record off Darwin.
 ALONE = {
