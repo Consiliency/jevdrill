@@ -1,6 +1,6 @@
 # HOST readiness
 
-"Readiness" is this file's name, not a claim. This page says what HOST has on `main`, how a run is made, what one run shows and what it does not show. No HOST criterion is verified and no gate exists. The plan is the [HOST plan](../plans/phase-plan-v1-HOST.md); the host integration's interfaces are in [HOST interfaces](host-interfaces.md).
+"Readiness" is this file's name, not a claim. This page says what HOST has on `main`, how a run is made, what one run shows and what it does not show. A run does not close a gate or a criterion: closing is the owner's decision, and this page records none. The plan is the [HOST plan](../plans/phase-plan-v1-HOST.md); the host integration's interfaces are in [HOST interfaces](host-interfaces.md).
 
 ## On `main`
 
@@ -8,7 +8,7 @@
 - **Its tests,** `tests/verification/test_host_phase.py`.
 - **The workflow,** `.github/workflows/host.yml` (`HOST verification`): one native job on each of hosted Linux, macOS and Windows, then a reduce job.
 - **The conformance tests and probes:** `tests/conformance/` (a fixture module, seven test files and one fixture) and `research/evaluation/host/test_bridge_probe.py` and `test_baseline_probe.py`, beside the synthetic protocol `research/evaluation/host/protocol.json`. The conformance tests are among the verifier's controls, and the conformance fixture runs the two probes in a child process.
-- **The records:** [`evidence/HOST/coverage.json`](../evidence/HOST/coverage.json), each clause of the plan's tables with its status and controls; [`evidence/HOST/spec-delta.json`](../evidence/HOST/spec-delta.json), the closeout record, whose `closeout_status` is `verification_pending`; and [`evidence/HOST/adapter-handoff.json`](../evidence/HOST/adapter-handoff.json), which names the pinned host-integration commit, its package version and the digests of five modules. It names Consiliency/agent-harness source commit `99259486185ef57ca20acecfea20135fbdc42ba2` (in-tree version 0.7.48). The run this page reports was made at `3a588dd19` (in-tree version 0.7.42), the commit it named at the time.
+- **The records:** [`evidence/HOST/coverage.json`](../evidence/HOST/coverage.json), each clause of the plan's tables with its status and controls; [`evidence/HOST/spec-delta.json`](../evidence/HOST/spec-delta.json), the closeout record, whose `closeout_status` is `verification_pending`; and [`evidence/HOST/adapter-handoff.json`](../evidence/HOST/adapter-handoff.json), which names the pinned host-integration commit, its package version and the digests of five modules. It names Consiliency/agent-harness source commit `99259486185ef57ca20acecfea20135fbdc42ba2` (in-tree version 0.7.48). The run this page reports was made at that commit.
 
 ## How a run is made
 
@@ -20,91 +20,134 @@ The workflow runs only when dispatched. Its one input, `companion_ref`, is requi
 
 ## The run
 
-[Run 46392345387](https://github.com/Consiliency/jevdrill/actions/runs/46392345387) was dispatched on 2026-11-30 (UTC) on `main` at `7b8d03d4d786061092e7f424f59570bf7a133f54`, with the handoff's commit at the time, source commit `3a588dd19` (in-tree version 0.7.42). Its conclusion is `failure`.
+[Run 46458433433](https://github.com/Consiliency/jevdrill/actions/runs/46458433433) was dispatched on 2026-11-30 (UTC) on `main` at `79df1251acf27fa6f4d3d9bcc52ef5c4359d1ca0`, with the handoff's commit, source commit `992594861` (in-tree version 0.7.48). It is attempt 1. Its conclusion is `success`.
 
 | Job | Result as recorded |
 | --- | --- |
-| [native (ubuntu-latest, Linux)](https://github.com/Consiliency/jevdrill/actions/runs/46392345387/job/141757670640) | `success` |
-| [native (macos-latest, Darwin)](https://github.com/Consiliency/jevdrill/actions/runs/46392345387/job/141757670997) | `success` |
-| [native (windows-latest, Windows)](https://github.com/Consiliency/jevdrill/actions/runs/46392345387/job/141757670998) | `failure`, at the step that runs `verify_host_phase.py --local-only`; the next step uploaded its receipt |
-| [reduce](https://github.com/Consiliency/jevdrill/actions/runs/46392345387/job/141765730453) | `failure`, at its step "Require successful native jobs"; every later step of `host.yml` was skipped |
+| [native (ubuntu-latest, Linux)](https://github.com/Consiliency/jevdrill/actions/runs/46458433433/job/141987728539) | `success` |
+| [native (macos-latest, Darwin)](https://github.com/Consiliency/jevdrill/actions/runs/46458433433/job/141987729052) | `success` |
+| [native (windows-latest, Windows)](https://github.com/Consiliency/jevdrill/actions/runs/46458433433/job/141987729140) | `success` |
+| [reduce](https://github.com/Consiliency/jevdrill/actions/runs/46458433433/job/141996862523) | `success` |
 
-The three receipts name jevdrill at `7b8d03d4d` and the host integration at `3a588dd19`, each with a clean checkout, and all three name run 46392345387, attempt 1.
+The three receipts name jevdrill at `79df1251a` and the host integration at `992594861`, each with a clean checkout before and after, and all three name run 46458433433, attempt 1. JEV Drill ran on Python 3.14.10 on all three platforms. Each native job's own check reported no error (`"local_errors": []` in each job's log).
 
-## Why there is no verdict
+Each receipt records every row of its commands as `passed`, with no skip:
 
-The Windows job's own check rejected its receipt, so that job failed, the reduce job stopped at its first check, and no reduction ran. There is no `host-verification` artifact and no verdict.
+| Rows recorded `passed` | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Inherited command (ROUTE's) | 1,235 | 1,235 | 1,234 |
+| HOST's command | 559 | 560 | 559 |
+| The companion's tests | 332 | 196 | 196 |
+| The discovery child | 14 | 14 | 14 |
+| The probes | 50 | 51 | 50 |
 
-The check reported nine errors (`"local_errors"` in the job's log): `"Windows: companion tests failed"`; one line naming each of seven failed tests; and `"Windows: companion control count not exact"` for `tests/test_host_integration_runner.py::test_acceptance_verdicts_reach_the_observer`, four of whose cases are among the seven. All seven are in one file of the host integration's own tests, `phase-loop-runtime/tests/test_host_integration_runner.py`:
+## The verdict
 
-- `test_acceptance_verdicts_reach_the_observer`, cases `trusted_closeout_keeps_exit_8_as_infrastructure`, `zero_exit_failing_gate_is_quality`, `failed_verification_beats_a_complete_closeout` and `success_is_passed`;
-- `test_a_raising_observer_leaves_the_reconciled_state_and_logs_one_event`, cases `success_is_passed` and `zero_exit_failing_gate_is_quality`;
-- `test_a_raising_observer_never_rolls_back_a_newer_ledger_event`.
+The reduce job uploaded the verdict as the run's `host-verification` artifact (digest `sha256:3090a95d511efbffcf72a0d002ef90debea8e1ee9719759420d29597f0eaf1f8`; it expires on 2027-02-28). Its fields, quoted:
 
-On Windows the companion's command ran 185 tests; 178 recorded `passed` and these 7 `failed`. Of the 185, 32 are in that file. This is the first HOST run whose companion command includes that file. The failure has been reported to that repository. The handoff now pins a later commit of the host integration, and no run has been made there.
+- `"status": "passed"`
+- `"controls_passed": true`
+- `"errors": []`
+- `"not_covered": []`
+- `"outside_reading": ["EC-HOST-3/live-evaluation"]`
+- `"produced_if_gates": ["IF-0-HOST-1"]`
+- `"proof_cost_over_five_minutes": ["Darwin", "Linux", "Windows"]`
+- `jevdrill.commit` `79df1251acf27fa6f4d3d9bcc52ef5c4359d1ca0`; `companion.commit` `99259486185ef57ca20acecfea20135fbdc42ba2`; `run.run_id` `"46458433433"`, `run.run_attempt` `"1"`
 
-The Linux and macOS jobs each ran the verifier's own check on their own receipt alone, and that check reported no error (`"local_errors": []` in each job's log). Each wrote and uploaded its receipt. No reduction examined either receipt, and nothing is verified from them. A reduction counts only receipts of its own run and attempt, so neither enters a later run's reduction.
+### What `"status": "passed"` means here
+
+In this run, at these two commits, the reduction found:
+
+- three receipts of its own run and attempt, one per platform;
+- every control the verifier binds, with its exact count, recorded as `passed` on each platform where it runs;
+- the companion at the handoff's commit, clean before and after, with no selected test failed or skipped, and its contract copies equal to jevdrill's;
+- each part inside its bound;
+- no clause of `coverage.json` with the status `not_covered`.
+
+It means no more than that. Its limits:
+
+- The evidence is synthetic software conformance, and no model was called. Each receipt records `"claim_scope": "synthetic_conformance_only"` and `"promotion_eligible": false`.
+- The reduction examines receipts written by the job that ran the code under test.
+- It is one run, at one commit of each repository.
+- The clauses carry the limits listed below.
+
+## The gate
+
+The verdict lists `IF-0-HOST-1` under `produced_if_gates`. That is what this run's artifact says. A run does not close a gate or a criterion: closing is the owner's decision, and this page records none.
 
 ## The nine clauses
 
-On `main` the verifier requires a control for each of the nine clauses listed in Consiliency/jevdrill#120 (Consiliency/jevdrill#157 and #159). `coverage.json` gives each `"status": "covered"`, which its note defines as "a control is bound and the gate requires it to pass", and the verifier holds the same clauses, controls and counts as constants. That record "states no run and no result". No run has been reduced with these controls. The nine:
+On `main` the verifier requires a control for each of the nine clauses listed in Consiliency/jevdrill#120 (Consiliency/jevdrill#157 and #159). `coverage.json` gives each `"status": "covered"`, which its note defines as "a control is bound and the gate requires it to pass", and the verifier holds the same clauses, controls and counts as constants. That record "states no run and no result". The nine, each with the limit `coverage.json` quotes for it, where it has one:
 
 - EC-HOST-1: "Acceptance failures supply bounded rerouting context: the host half".
 - EC-HOST-1: "Deactivates at task end, reporting host limitations".
-- EC-HOST-2: "That explicit reports enter the same queue".
+- EC-HOST-2: "That explicit reports enter the same queue". Its twelve limits, word for word:
+  - delivery order unconstrained, later losses counted queue-wide
+  - Row 114's limb "not accepted without its caller being told": every call returns `queued`.
+  - Any later loss other than deletion; expiry and overflow are not provoked.
+  - Isolation between two runs of one task; A and B are of different tasks.
+  - A report sent while an executor process is alive; E1 and E3 are sent while the run's handle is active, before the launcher starts the process.
+  - A write that completes between the hook's return and the read that follows it; that read is made by a new process.
+  - who may call the hook
+  - isolation beyond retained handles in one adapter and process, past 256 handles or across a restart
+  - concurrent calls
+  - delivery or its order
+  - what refusals or storage errors leave
+  - durability beyond "committed and readable by another process"
 - EC-HOST-2: "Disconnects include supported resolution advice".
 - EC-HOST-4: "The harness may retain its current model: a launch spec that keeps it".
-- Scope notes: "the readiness recheck before launch"; "the budget passed after host spawn time"; "ordinary macOS execution staying local"; "the absence of silent forwarding".
+- Scope note: "the readiness recheck before launch". Limit: "unlinked launches only".
+- Scope note: "the budget passed after host spawn time". Limit: "a start outrunning the reserve tells the child it has more time than it has; the host's deadline ends the call; repeated flags pass".
+- Scope note: "ordinary macOS execution staying local". Limits: "That the item 8 peer is the requested command line. The control shows that the rendezvous peer, by the kernel's report of its pid, is a process on this machine that descends from the probe, is or descends from the process the launcher reports having started, and held the one-time value written only in the requested executor's file. A launcher that starts another local process, hands it the executor's rendezvous code and reports it as the command would pass."; "that the child's own work stays local"; "leased launches".
+- Scope note: "the absence of silent forwarding". Limit: "a forward beside JD-084's refusal is unobserved".
 
-One more clause, EC-HOST-3's "A live development or validation evaluation", is outside the plan's reading. It does not block, and a verdict lists it under `outside_reading`.
+## EC-HOST-3
 
-## No gate
-
-This run has no verdict, so it lists nothing under `produced_if_gates`. No gate exists, and no HOST criterion is closed; a run does not close one.
+The plan reads EC-HOST-3 this way: "Covered by the three-platform contract suites and the frozen synthetic protocol run through the routed path. Every performance claim is recorded as `insufficient_evidence` and the evaluation is labelled synthetic. A live evaluation is outside this reading." ([HOST plan](../plans/phase-plan-v1-HOST.md#readings-and-points-settled)). Each receipt's witness records `"claim_scope": "synthetic_conformance_only"`, `"performance_claims": "insufficient_evidence"` and `"holdouts_opened": false`. The clause "A live development or validation evaluation" is outside that reading: no live evaluation was run, and the verdict lists it under `outside_reading`.
 
 ## Time
 
-At the time of this run the collection had two bounds: the inherited part within ROUTE's own 600 seconds, and HOST's part within 900 seconds. A receipt with a part over its bound is rejected. HOST's bound is now 1,080 seconds, and no run has been made under it. The roadmap says: "Flag proof-cost limits when single-node evaluation exceeds roughly five minutes or cannot report multiple failures" ([roadmap](../specs/phase-plans-v1.md), line 354), and the verifier flags a collection over 300 seconds. The receipts give these times, in seconds:
+The collection has two bounds: the inherited part within ROUTE's own 600 seconds, and HOST's part within 1,080 seconds. A receipt with a part over its bound is rejected. The roadmap says: "Flag proof-cost limits when single-node evaluation exceeds roughly five minutes or cannot report multiple failures" ([roadmap](../specs/phase-plans-v1.md), line 354), and the verifier flags a collection over 300 seconds. The receipts give these times, in seconds:
 
 | Receipt | Inherited part | HOST's part | Total |
 | --- | --- | --- | --- |
-| Linux | 92.2 | 407.2 | 499.4 |
-| macOS | 145.8 | 625.3 | 771.1 |
-| Windows | 101.7 | 753.3 | 855.0 |
+| Linux | 75.33 | 311.97 | 387.29 |
+| macOS | 146.77 | 603.32 | 750.09 |
+| Windows | 87.35 | 623.66 | 711.01 |
 
-Each part is inside its bound. No deadline or watchdog expired: each receipt records `"deadline_expired": false` for the inherited call, HOST's command and the companion's tests, and the probes ran to their end on each platform. All three totals are over the five-minute flag, and each receipt carries `proof_cost_target_exceeded: true`.
+Each part is inside its bound. No deadline or watchdog expired: each receipt records `"deadline_expired": false` for the inherited call, HOST's command and the companion's tests, and the probes ran to their end on each platform. All three totals are over the five-minute flag, each receipt carries `proof_cost_target_exceeded: true`, and the verdict lists all three platforms under `proof_cost_over_five_minutes`.
 
 ## Red and green
 
-A run is green only if every job succeeds. The reduce job's reduction step succeeds only if the verdict's `status` is `"passed"`, which needs no receipt error and no clause not covered; only such a verdict lists `IF-0-HOST-1` under `produced_if_gates`.
+A run is green only if every job succeeds. The reduce job's reduction step succeeds only if the verdict's `status` is `"passed"`, which needs no receipt error and no clause not covered; only such a verdict lists `IF-0-HOST-1` under `produced_if_gates`. This run is green in that sense: each of its four jobs records `success`.
 
 A run can be red in three ways:
 
 - **A collection stops with an error.** Its receipt holds only that error, its native job fails, and the reduce job stops at its first check.
-- **A receipt is rejected by its job's own check,** as when a control fails or a part runs past its bound. Its native job fails, and the reduce job stops at its first check. This run is red this way.
+- **A receipt is rejected by its job's own check,** as when a control fails or a part runs past its bound. Its native job fails, and the reduce job stops at its first check.
 - **The reduction runs to its end and the verdict is `"blocked"`.** Every native job succeeds; the reduction writes the verdict, the reduce step fails, and the next step uploads the verdict as the run's artifact. Its `controls_passed` says whether the reduction found any error other than the clauses not covered.
 
 Any step can also fail or be cancelled, and then there may be no verdict.
 
 ## Artifacts
 
-Receipts (`host-native-Linux`, `host-native-Darwin`, `host-native-Windows`) and the verdict (`host-verification`) are artifacts of the run that made them, and GitHub deletes them under its artifact retention. This run has the three receipts and no verdict; they expire on 2027-02-28. GitHub records these digests for them:
+Receipts (`host-native-Linux`, `host-native-Darwin`, `host-native-Windows`) and the verdict (`host-verification`) are artifacts of the run that made them, and GitHub deletes them under its artifact retention. This run's four expire on 2027-02-28. GitHub records these digests for them:
 
 | Artifact | Digest |
 | --- | --- |
-| `host-native-Linux` | `sha256:974e90970f6684e059338aaec6daf605f9771d8ce3a1f46af4654ce981bbb261` |
-| `host-native-Darwin` | `sha256:1062a60c6be3a03850b00f0b48577242a48202bcae18af25ce6855eb4950c347` |
-| `host-native-Windows` | `sha256:7643a1940cec5e41ac271a6b642a33e03a0720506077ef1a1134d81b2112014f` |
+| `host-native-Linux` | `sha256:51996f6b108c66c0f29891630f2ca29869f462a246d4e0ff9b423f15e653c317` |
+| `host-native-Darwin` | `sha256:8ee5981d2d7a7b68079590bbdbe3301ef4fa3cd5b5216a0513c501ea78df6386` |
+| `host-native-Windows` | `sha256:efc9070a2f7a68f3f2aff2d783a73b69840c3e03fa2840e5c0c4bf92abdc071c` |
+| `host-verification` | `sha256:3090a95d511efbffcf72a0d002ef90debea8e1ee9719759420d29597f0eaf1f8` |
 
 The verifier's outputs under `evidence/HOST/` are ignored by git, and a verdict is never committed. A receipt's digests show that its content is consistent with itself and with the two checkouts; that it came from this run rests on the workflow's artifact boundary, not on the digests. A receipt is not an independent attestation: the code under test ran in the job that wrote it.
 
 ## Not shown
 
-- Any criterion: EC-HOST-1 to 4, IF-0-HOST-1 or IF-0-VC-2.
-- The gate.
-- Any reduction of this run's receipts, and so any result for a control or a clause on any platform.
+- Any quality, performance, cost or savings.
 - The live evaluation outside the plan's reading.
 - Anything beyond synthetic software conformance; the plan's ["This plan may not claim"](../plans/phase-plan-v1-HOST.md#this-plan-may-not-claim) applies in full.
-- An observed exit-4 deletion answer, on any platform: no receipt of this run holds a deletion answered with exit code 4.
-- What a later run, at this pin or another, will record.
 - A check of the receipts by anything other than the run that wrote them.
+- Any other commit of either repository, or what a later run, at this pin or another, will record.
+- The host integration installed from a release: the workflow syncs it from a source checkout at the pinned commit.
+- An observed exit-4 deletion answer, on any platform: no receipt of this run holds a deletion answered with exit code 4.
