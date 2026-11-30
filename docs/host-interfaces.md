@@ -74,10 +74,10 @@ A host can add its own reports to a routed run's stream, through the adapter's s
 ## The companion's environment
 
 - **Sync:** `uv sync --project .host/companion/phase-loop-runtime --group test --extra visual --locked --python 3.12`, in `host.yml`. The host integration's own workflow at that commit uses the same options.
-- **Python:** the receipts of [run 46458433433](https://github.com/Consiliency/jevdrill/actions/runs/46458433433) record JEV Drill on 3.14.10 on all three platforms, and the host integration on 3.12.16 on Linux and 3.12.10 on macOS and Windows.
+- **Python:** the receipts of [run 46477551406](https://github.com/Consiliency/jevdrill/actions/runs/46477551406) record JEV Drill on 3.14.10 on all three platforms, and the host integration on 3.12.16 on Linux and 3.12.10 on macOS and Windows.
 - **The interpreter** reaches the collector as `JEVDRILL_AGENT_HARNESS_PYTHON`, and the collector refuses to collect without it.
 - **Variables (the HOST verifier's test configuration):** the host integration's test command is given only these. `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TEMP`, `TMP`, `SYSTEMROOT`, `SystemRoot`, `WINDIR`, `COMSPEC` and `PATHEXT`, where set. `HOME` and `USERPROFILE`, pointing at an empty temporary home. `NO_PROXY` and `no_proxy`, set to `127.0.0.1,localhost`. `PYTHONPATH`, the checkout's `src` and `tests`. `JEVDRILL_TEST_CLI` and `JEVDRILL_TEST_PYTHON`, the installed JEV Drill command and its Python. `PHASE_LOOP_TDD_EXPECT_SCHED=1`.
-- **Command (the HOST verifier's test configuration):** pytest with `-m "not dotfiles_integration"` over the ten test files `COMPANION_FILES` names in `scripts/verify_host_phase.py` on Linux. On macOS and Windows, `test_jevdrill_input.py`, `test_jevdrill_usage.py` and `test_jevdrill_diagnostics.py` are left out. The receipts of run 46458433433 record this command on each platform.
+- **Command (the HOST verifier's test configuration):** pytest with `-m "not dotfiles_integration"` over the ten test files `COMPANION_FILES` names in `scripts/verify_host_phase.py` on Linux. On macOS and Windows, `test_jevdrill_input.py`, `test_jevdrill_usage.py` and `test_jevdrill_diagnostics.py` are left out. The receipts of run 46477551406 record this command on each platform.
 
 ## Dry runs
 
