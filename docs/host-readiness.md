@@ -27,7 +27,7 @@ The workflow runs only when dispatched. Its one input, `companion_ref`, is requi
 | [native (ubuntu-latest, Linux)](https://github.com/Consiliency/jevdrill/actions/runs/46392345387/job/141757670640) | `success` |
 | [native (macos-latest, Darwin)](https://github.com/Consiliency/jevdrill/actions/runs/46392345387/job/141757670997) | `success` |
 | [native (windows-latest, Windows)](https://github.com/Consiliency/jevdrill/actions/runs/46392345387/job/141757670998) | `failure`, at the step that runs `verify_host_phase.py --local-only`; the next step uploaded its receipt |
-| [reduce](https://github.com/Consiliency/jevdrill/actions/runs/46392345387/job/141765730453) | `failure`, at its step "Require successful native jobs"; every later step was skipped |
+| [reduce](https://github.com/Consiliency/jevdrill/actions/runs/46392345387/job/141765730453) | `failure`, at its step "Require successful native jobs"; every later step of `host.yml` was skipped |
 
 The three receipts name jevdrill at `7b8d03d4d` and the host integration at `3a588dd19`, each with a clean checkout, and all three name run 46392345387, attempt 1.
 
@@ -41,7 +41,7 @@ The check reported nine errors (`"local_errors"` in the job's log): `"Windows: c
 - `test_a_raising_observer_leaves_the_reconciled_state_and_logs_one_event`, cases `success_is_passed` and `zero_exit_failing_gate_is_quality`;
 - `test_a_raising_observer_never_rolls_back_a_newer_ledger_event`.
 
-On Windows the companion's command collected 185 tests; 178 recorded `passed` and these 7 `failed`. The other 25 tests of that file recorded `passed`. This is the first HOST run whose companion command includes that file. The failure has been reported to that repository. HOST waits for a new commit of the host integration and a new pin of it.
+On Windows the companion's command ran 185 tests; 178 recorded `passed` and these 7 `failed`. Of the 185, 32 are in that file. This is the first HOST run whose companion command includes that file. The failure has been reported to that repository. HOST waits for a new commit of the host integration and a new pin of it.
 
 The Linux and macOS jobs each ran the verifier's own check on their own receipt alone, and that check reported no error (`"local_errors": []` in each job's log). Each wrote and uploaded its receipt. No reduction examined either receipt, and nothing is verified from them. A reduction counts only receipts of its own run and attempt, so neither enters a later run's reduction.
 
@@ -53,7 +53,7 @@ On `main` the verifier requires a control for each of the nine clauses listed in
 - EC-HOST-1: "Deactivates at task end, reporting host limitations".
 - EC-HOST-2: "That explicit reports enter the same queue".
 - EC-HOST-2: "Disconnects include supported resolution advice".
-- EC-HOST-4: "The harness may retain its current model: a launch that keeps it".
+- EC-HOST-4: "The harness may retain its current model: a launch spec that keeps it".
 - Scope notes: "the readiness recheck before launch"; "the budget passed after host spawn time"; "ordinary macOS execution staying local"; "the absence of silent forwarding".
 
 One more clause, EC-HOST-3's "A live development or validation evaluation", is outside the plan's reading. It does not block, and a verdict lists it under `outside_reading`.
