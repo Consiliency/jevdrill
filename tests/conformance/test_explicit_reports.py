@@ -31,20 +31,23 @@ def test_accepted_report_is_queued_in_sequence_and_counted(host_conformance):
     for report in record["sent"]:
         assert report["answer"] == "queued"
         (row,) = [r for r in rows if r["content"] == report["content"]]
+        assert [r for r in report["read_after"] if r["content"] == report["content"]] == [row]
         labels[report["content"]] = report["label"]
         assert row["source_sequence"] == report["sequence_before"]
         before, after = report["counts_before"], report["counts_after"]
         assert after["queued"] == before["queued"] + 1
         assert after["losses"] == before["losses"]
     for run_id in runs.values():
-        sequences = [r["source_sequence"] for r in rows if r["execution_run_id"] == run_id]
+        of_run = [r for r in rows if r["execution_run_id"] == run_id]
+        sequences = [r["source_sequence"] for r in of_run]
         assert len(sequences) == len(set(sequences))
+        source = started_row(rows, run_id)["source_id"]
+        assert all(r["source_id"] == source for r in of_run if r["content"])
     started = started_row(rows, runs["A"])
     of_a = sorted(
         (r for r in rows if r["execution_run_id"] == runs["A"]),
         key=lambda r: r["source_sequence"],
     )
-    assert all(r["source_id"] == started["source_id"] for r in of_a if r["content"])
     order = [
         "started" if r is started else labels.get(r["content"], "host" if not r["content"] else "?")
         for r in of_a

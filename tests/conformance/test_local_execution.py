@@ -19,6 +19,9 @@ if sys.platform == "darwin":
         assert record["connected"] is True
         pid = record["pid_sent"]
         assert pid != record["parent_pid"] and record["pid_found"] == pid
+        assert record["pid_peer"] == pid
+        assert record["launcher_pid"] in record["ancestry"]
+        assert record["launcher_pid"] != record["parent_pid"]
         assert record["ancestry"][0] == pid and record["parent_pid"] in record["ancestry"][1:]
         assert record["child_digest"] is not None
         assert record["child_digest"] == record["parent_digest"]

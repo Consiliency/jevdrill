@@ -588,6 +588,7 @@ def test_explicit_reports_share_the_run_queue(tmp_path, monkeypatch):
             answer = adapter.enqueue_run_event(run_id, report)
         except (KeyError, ValueError, RuntimeError, OSError, sqlite3.Error) as error:
             answer = "raised " + type(error).__name__
+        read_after = read_queue(adapter.queue.path)["rows"]
         sent.append(
             {
                 "label": label,
@@ -598,6 +599,7 @@ def test_explicit_reports_share_the_run_queue(tmp_path, monkeypatch):
                 "counts_before": counts,
                 "counts_after": adapter.run_report_counts(run_id),
                 "other_sequences": [other_before, sequences()],
+                "read_after": read_after,
             }
         )
 
@@ -652,6 +654,9 @@ if sys.platform == "darwin":
     # record holds only digests of it salted with a one-time value.
     MACHINE_IDENTITY = ("/usr/sbin/sysctl", "-n", "kern.bootsessionuuid")
     RENDEZVOUS_SECONDS = 20
+    # The kernel's report of a Unix-domain peer's pid; Python's socket module does not name these
+    # (macOS <sys/un.h>: SOL_LOCAL 0, LOCAL_PEERPID 0x002).
+    PEER_PID_OPTION = (0, 0x002)
     # Appended to the synthetic executor by synthetic_spec: after its protocol lines, the child
     # connects to the rendezvous, sends its pid, platform and digest, and waits to be released.
     LOCAL_CHILD = """
@@ -693,6 +698,11 @@ client.close()
         except OSError:
             return
         with connection:
+            try:
+                peer = connection.getsockopt(*PEER_PID_OPTION, 4)
+                observed["pid_peer"] = int.from_bytes(peer, sys.byteorder, signed=True)
+            except OSError:
+                observed["pid_peer"] = None
             connection.settimeout(RENDEZVOUS_SECONDS)
             message = json.loads(connection.makefile("rb").readline())
             observed.update(
@@ -754,6 +764,7 @@ client.close()
             available=result.available if result else None,
             unavailable_reason=result.unavailable_reason if result else None,
             refusal=refusal,
+            launcher_pid=result.process_pid if result else None,
         )
         (Path(os.environ["JEVDRILL_TEST_ARTIFACTS"]) / "local-execution.json").write_text(
             json.dumps({"local_execution": observed})
