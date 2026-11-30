@@ -1203,9 +1203,9 @@
     "tests/verification/test_learn_phase.py::test_reducer_rejects_missing_stale_wrong_origin_and_boolean_substitutes": {
       "source": "learn",
       "counts": {
-        "Linux": 40,
-        "Darwin": 40,
-        "Windows": 40
+        "Linux": 44,
+        "Darwin": 44,
+        "Windows": 44
       }
     },
     "tests/verification/test_learn_phase.py::test_reducer_accepts_complete_synthetic_input": {

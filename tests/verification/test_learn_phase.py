@@ -403,6 +403,27 @@ def _unsupported_unknown(witness):
     group["applied_unknown_count"] = 1
 
 
+def _learn_time_in_the_host_call(manifest):
+    # 100 seconds of LEARN's time reported inside the HOST call: the parts still sum, each is
+    # within its bound, and the HOST receipt's own collection (555 s) is as it was.
+    _part(host_call_seconds=660.0)(manifest)
+    manifest["duration_seconds"] = 800.0
+
+
+def _under_the_other_command(manifest):
+    # One case of a control HOST's command selects, recorded under the ROUTE collector's.
+    inherited = manifest["inherited_host"]
+    rows = inherited["host_controls"]["assertions"]
+    row = next(r for r in rows if r["node_id"].startswith(verifier._INCOMPATIBLE + "["))
+    rows.remove(row)
+    inherited["route_regressions"]["assertions"].append(row)
+
+
+def _extras_file_uncollected(manifest):
+    rows = manifest["companion_extras"]["assertions"]
+    rows[:] = [r for r in rows if not r["node_id"].startswith(verifier.EXTRA_FILES[1] + "::")]
+
+
 # (fault, change, the error it must raise). The first 21 are the held instrument's, re-made for
 # this receipt; each later one is a rejection this re-cut adds.
 FAULTS = [
@@ -535,6 +556,33 @@ FAULTS = [
         lambda m: m.update(collection_error="the companion checkout is missing"),
         "Linux: collection failed: the companion checkout is missing",
     ),
+    # LEARN SL-4 round 1: three receipts the vendor seat bent, and the pre-round condition 3.
+    (
+        "learn_time_in_the_host_call",
+        _learn_time_in_the_host_call,
+        (
+            "the HOST call outlasts the HOST receipt's own collection by more than "
+            f"{verifier.HOST_CALL_OVERHEAD_SECONDS} seconds"
+        ),
+    ),
+    (
+        "under_the_other_command",
+        _under_the_other_command,
+        "HOST-call control recorded under the command that does not select its file: "
+        + verifier._INCOMPATIBLE,
+    ),
+    (
+        "extras_file_uncollected",
+        _extras_file_uncollected,
+        "the extras collected no test from " + verifier.EXTRA_FILES[1],
+    ),
+    (
+        "extras_given_the_key_store_name",
+        _set(
+            ["companion_extras", "environment"], [*names("extras"), *verifier.KEY_STORE_VARIABLES]
+        ),
+        "extras: child saw a name outside the allowlist and its named values",
+    ),
 ]
 
 
@@ -656,6 +704,23 @@ def test_the_extras_ids_are_checked_for_the_shape_the_list_reader_accepts(
     manifest["companion_extras"]["assertions"].append({"node_id": node_id, "outcome": "passed"})
     refresh(manifest)
     assert errors_of(receipts, reference) == [f"Linux: {e}" for e in expected]
+
+
+def test_a_windows_receipt_must_collect_from_each_of_its_four_extras_files(evidence):
+    receipts, reference, _ = evidence
+    manifest = next(r for r in receipts if r["os"] == "Windows")
+    files = verifier.extra_files("Windows")
+    assert len(files) == 4
+    manifest["companion_extras"]["assertions"] = [
+        {
+            "node_id": files[0] + "::test_contention_preserves_bytes_and_offset[]",
+            "outcome": "passed",
+        }
+    ]
+    refresh(manifest)
+    assert errors_of(receipts, reference) == [
+        f"Windows: the extras collected no test from {name}" for name in files[1:]
+    ]
 
 
 def test_a_list_must_name_the_handoffs_repository_commit_and_platform(tmp_path):
@@ -958,6 +1023,8 @@ def collection(tmp_path, monkeypatch):
     step = {
         "PATH": "/usr/bin",
         "HOME": str(tmp_path / "runner-home"),
+        # Path.home() reads this one on Windows, where a runner's step always has it.
+        "USERPROFILE": str(tmp_path / "runner-home"),
         "GITHUB_RUN_ID": "2002",
         "GITHUB_RUN_ATTEMPT": "1",
         "GITHUB_REPOSITORY": RUN["repository"],
@@ -1043,13 +1110,21 @@ def test_the_host_calls_interval_is_its_own_and_learn_children_get_learns_remain
     children = Children(tmp_path, seconds, clock)
     monkeypatch.setattr(host, "_run", children)
     monkeypatch.setattr(verifier, "_now", clock)
+
+    def read(root, env, expected_config=None):
+        # Each git read takes a second of LEARN's part: two before the HOST call, two after it.
+        # A timer started before the first two, or stopped after the last, is not the call's.
+        clock.now += 1.0
+        return {"repository": "r", "commit": "c" * 40, "clean": True, "git_config_sha256": "d" * 64}
+
+    monkeypatch.setattr(host, "checkout_state", read)
     manifest = verifier.collect(ROOT, companion)
     parts = manifest["parts"]
     assert parts["host_call_seconds"] == manifest["host_call"]["seconds"] == 700.0
-    assert parts["learn_seconds"] == manifest["duration_seconds"] - 700.0 == 395.0
+    assert parts["learn_seconds"] == manifest["duration_seconds"] - 700.0 == 399.0
     timeouts = {c["kind"]: c["timeout"] for c in children.calls}
-    assert timeouts["learn"] == verifier.LEARN_BOUND_SECONDS
-    assert timeouts["installed"] == verifier.LEARN_BOUND_SECONDS - 300.0
-    assert timeouts["extras"] == verifier.LEARN_BOUND_SECONDS - 350.0
-    assert timeouts["probe"] == min(30, verifier.LEARN_BOUND_SECONDS - 395.0)
+    assert timeouts["learn"] == verifier.LEARN_BOUND_SECONDS - 2.0
+    assert timeouts["installed"] == verifier.LEARN_BOUND_SECONDS - 302.0
+    assert timeouts["extras"] == verifier.LEARN_BOUND_SECONDS - 352.0
+    assert timeouts["probe"] == min(30, verifier.LEARN_BOUND_SECONDS - 397.0)
     assert manifest["proof_cost_target_exceeded"] is True

@@ -49,6 +49,12 @@ HOST_CALL_WATCHDOG_GRACE_SECONDS = (
 )
 # The president's cap on that grace (LEARN SL-4 scope note, section 5).
 MAX_HOST_CALL_WATCHDOG_GRACE_SECONDS = 120
+# How much longer than the HOST receipt's own collection a HOST call may be: its interpreter's
+# start, loading the HOST and ROUTE verifiers, writing the receipt and stopping the call's
+# process tree. It is LEARN's own allowance, never measured on a hosted runner, and no HOST
+# figure. The reducer rejects a longer call, so that no more of LEARN's time than this can be
+# reported inside the HOST call (LEARN SL-4 round 1, vendor blocker 1).
+HOST_CALL_OVERHEAD_SECONDS = 60
 
 # The one value every LEARN child gets by name besides HOST's allowlist and an empty home: it
 # makes `keyring` load its fail backend, which `archive_key` does not allow, so a child that
@@ -479,7 +485,7 @@ CLAUSE_STATUSES = (COVERED, NOT_COVERED)
 # counted from LEARN's command. The counts are those of tests/verification/test_learn_phase.py,
 # which a test there checks against its own parameter lists.
 GATE_CONTROL_COUNTS = {
-    _V + "test_reducer_rejects_missing_stale_wrong_origin_and_boolean_substitutes": 40,
+    _V + "test_reducer_rejects_missing_stale_wrong_origin_and_boolean_substitutes": 44,
     _V + "test_reducer_accepts_complete_synthetic_input": 1,
     _V + "test_reducer_binds_sorted_groups_and_applied_alternatives_to_authoritative_runs": 3,
     _V + "test_windows_extra_command_requires_process_and_storage_controls": 1,
@@ -490,13 +496,16 @@ ALL_CONTROL_COUNTS = {**CONTROL_COUNTS, **GATE_CONTROL_COUNTS}
 HOST_CALL, LEARN, INSTALLED = "host_call", "learn", "installed"
 
 
-def host_call_paths():
-    """Every path the HOST call's commands select: the ROUTE collector's test command (on any
-    platform its paths are the same) and HOST's own command."""
+def route_call_paths():
+    """Every path the ROUTE collector's test command selects (the same on any platform)."""
     command = route.commands_for("<python>", Path("<temporary>"), "Linux")["tests"]
-    return tuple(
-        sorted({part for part in command if part.startswith("tests/")} | set(host.HOST_TEST_PATHS))
-    )
+    return tuple(sorted({part for part in command if part.startswith("tests/")}))
+
+
+def host_call_paths():
+    """Every path the HOST call's commands select: the ROUTE collector's test command and
+    HOST's own command."""
+    return tuple(sorted({*route_call_paths(), *host.HOST_TEST_PATHS}))
 
 
 def _selected(file, paths):
@@ -517,6 +526,11 @@ def learn_test_paths():
     return tuple(
         sorted({n.split("::")[0] for n in ALL_CONTROL_COUNTS if control_source(n) == LEARN})
     )
+
+
+def extra_files(os_name):
+    """The files the extras command names on `os_name`, in the command's order."""
+    return (*EXTRA_FILES, *(WINDOWS_EXTRA_FILES if os_name == "Windows" else ()))
 
 
 def extra_arguments(os_name):
@@ -1218,6 +1232,24 @@ def _source_errors(sources, os_name):
     return errors
 
 
+def _host_call_command_errors(route_rows, host_rows):
+    """Inside the HOST call a control is counted from the one command that selects its file, the
+    ROUTE collector's or HOST's own. A row of it under the other command is rejected, whatever
+    the two commands together count."""
+    paths = route_call_paths()
+    errors = []
+    for node in ALL_CONTROL_COUNTS:
+        if control_source(node) != HOST_CALL:
+            continue
+        other = host_rows if _selected(node.split("::")[0], paths) else route_rows
+        if _matching(other, node):
+            errors.append(
+                "HOST-call control recorded under the command that does not select its file: "
+                + node
+            )
+    return errors
+
+
 def _time_errors(manifest, inherited):
     """The total, the HOST call's interval and LEARN's part, on the collection's one clock."""
     errors = []
@@ -1250,6 +1282,11 @@ def _time_errors(manifest, inherited):
     inner = _dict(inherited).get("duration_seconds")
     if not _seconds(inner) or call < inner:
         errors.append("HOST call shorter than the HOST receipt's own collection")
+    elif call - inner > HOST_CALL_OVERHEAD_SECONDS:
+        errors.append(
+            "the HOST call outlasts the HOST receipt's own collection by more than "
+            f"{HOST_CALL_OVERHEAD_SECONDS} seconds"
+        )
     children = [parts[k] for k in ("learn_command_seconds", "installed_seconds", "extras_seconds")]
     for key, record in (
         ("learn_command_seconds", "learn_controls"),
@@ -1348,9 +1385,10 @@ def _platform_errors(manifest, identity, root, reference, handoff):
         inherited = {}
     elif (inherited.get("os"), inherited.get("python_minor")) != identity:
         errors.append("inherited HOST receipt is of another platform")
+    route_rows, _ = _rows(_dict(inherited.get("route_regressions")).get("assertions"), "node_id")
+    host_rows, _ = _rows(_dict(inherited.get("host_controls")).get("assertions"), "node_id")
     sources = {
-        HOST_CALL: _rows(_dict(inherited.get("route_regressions")).get("assertions"), "node_id")[0]
-        + _rows(_dict(inherited.get("host_controls")).get("assertions"), "node_id")[0],
+        HOST_CALL: route_rows + host_rows,
         LEARN: _rows(_dict(manifest.get("learn_controls")).get("assertions"), "node_id")[0],
         INSTALLED: _rows(_dict(manifest.get("installed_control")).get("assertions"), "node_id")[0],
     }
@@ -1358,6 +1396,7 @@ def _platform_errors(manifest, identity, root, reference, handoff):
     for kind, key in (("learn", "learn_controls"), ("installed", "installed_control")):
         errors.extend(_command_errors(manifest.get(key), kind, commands[kind]))
     errors.extend(_source_errors(sources, os_name))
+    errors.extend(_host_call_command_errors(route_rows, host_rows))
     if [row["node_id"] for row in sources[INSTALLED]] != [INSTALLED_CONTROL]:
         errors.append("the installed command ran other than the installed control")
     if manifest.get("witness_sha256") != host.digest_value(manifest.get("witness")):
@@ -1366,8 +1405,13 @@ def _platform_errors(manifest, identity, root, reference, handoff):
     extras = manifest.get("companion_extras")
     errors.extend(_command_errors(extras, "extras", commands["extras"]))
     extra_rows, _ = _rows(_dict(extras).get("assertions"), "node_id")
-    if not extra_rows:
-        errors.append("the extras collected no test")
+    # With or without a list: each file the command names gave at least one collected id.
+    collected = {row["node_id"].split("::")[0] for row in extra_rows}
+    errors.extend(
+        "the extras collected no test from " + name
+        for name in extra_files(os_name)
+        if name not in collected
+    )
     listed = extra_list_or_error(root, os_name)
     if listed == "malformed":
         errors.append("malformed expected-test list")
