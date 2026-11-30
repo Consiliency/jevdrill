@@ -25,7 +25,7 @@ The schemas are in [`schemas/`](../schemas/); the host integration carries copie
 
 ## The 5-second allowance
 
-A call's deadline is 5 seconds after the `started_at` it is given, or after the call begins when it is given none. A call whose allowance is spent before the spawn is refused; a call that outlives it is killed and raises `TimeoutError`. Calls given one `started_at` share one allowance:
+A call's deadline is 5 seconds after the `started_at` it is given, or after the call begins when it is given none. The transport refuses an expired allowance before the spawn and raises `TimeoutError` on deadline expiry. Cleanup kills any still-running child and can extend past the deadline. Calls given one `started_at` share one allowance:
 
 | Logical operation | Calls that share one allowance |
 | --- | --- |
@@ -57,17 +57,17 @@ The same sink receives the adapter's own notices:
 - **Enqueue** returns `queued`, `duplicate` (same event, same content), `conflict` (same event, different content), `deleted` (the task has a tombstone) or `overflow`. Conflicts, deletions, overflows and expiries are counted. Enqueue can also raise.
 - **Delivery** takes the oldest pending report whose retry time has come. A delivery removes the report only when the acknowledgment names the same event, has status `accepted` or `duplicate`, and has `durable` true. An acknowledgment that names the same event with status `conflict` or `rejected` and `durable` false marks the report and is counted. Any other acknowledgment, or an `OSError`, `TimeoutError` or `ValueError` from the call, schedules a retry after min(300, 2^min(attempts, 9)) seconds; any other exception, such as a response that fails its schema, leaves the queue unchanged and propagates. Expiry and task deletion also remove reports.
 - **`flush`** attempts at most one delivery per call, of the oldest eligible report, which need not be the current run's. The routed launch path calls it once, after offering the run's terminal, usage and any deactivation reports; if an exception escapes that step before it, `flush` is not called; an invalid usage receipt is handled inside the step and does not stop it.
-- **Deletion:** deleting a task writes a tombstone and removes the task's queued reports, before JEV Drill is called. Deleting an objective writes an objective tombstone and removes its bindings, before JEV Drill is called.
+- **Deletion:** deleting a task writes a tombstone and removes the task's queued reports, before JEV Drill is called. Deleting an objective writes an objective tombstone and removes its discovery bindings, before JEV Drill is called; task-binding rows stay.
 - **Corruption:** a failed integrity check or a corrupt database writes a marker file, and the marker blocks every later use of the queue. Nothing in the module removes it.
 
 ## Explicit reports
 
 A host can add its own reports to a routed run's stream, through the adapter's sanitizer and queue.
 
-- **The run's id.** During a run, `active_execution_run_ids(task_id)` returns the ids of that task's runs that are still active. A run leaves that set when its executor returns, before its terminal, usage and deactivation reports are offered. After `launch` returns, the id is `LaunchResult.jevdrill_execution_run["execution_run_id"]`.
+- **The run's id.** During a run, `active_execution_run_ids(task_id)` returns a snapshot of that task's retained active run ids. A run leaves that set when its executor returns, before its terminal, usage and deactivation reports are offered. After `launch` returns, the id is `LaunchResult.jevdrill_execution_run["execution_run_id"]`.
 - **The handle.** The adapter keeps the handles of its 256 most recently launched runs in memory; they do not survive a restart. The three methods below raise `KeyError` for a run it does not hold.
-- **`run_event_identity(execution_run_id)`** returns the run's `task_id`, `routing_decision_id` and `execution_run_id`, its `source_id`, and the next `source_sequence` it would assign.
-- **`enqueue_run_event(execution_run_id, payload)`** assigns the envelope, the event id, `source_id` and the next `source_sequence`, and enqueues under the same lock as the adapter's lifecycle reports, so on one run its reports and the adapter's enter the queue in sequence order. It raises `ValueError` for a lifecycle payload or one that is not a mapping; a payload the report schema refuses also raises. It returns the queue's disposition, as under "Enqueue" above. A storage error propagates to the caller after the sequence number is spent; the report may have been stored all the same, and may be delivered.
+- **`run_event_identity(execution_run_id)`** returns `task_id`, `routing_decision_id`, `execution_run_id`, `source_id` (hashed before storage), and `next_source_sequence`.
+- **`enqueue_run_event(execution_run_id, payload)`** assigns the envelope, the event id, `source_id` and the next `source_sequence`, and enqueues under the same lock as the adapter's lifecycle reports, so on one run its reports and the adapter's enter the queue in sequence order. It raises `ValueError` for a lifecycle payload or one that is not a `dict`; a payload the report schema refuses also raises. It returns the queue's disposition, as under "Enqueue" above. A storage error propagates to the caller after the sequence number is spent; the report may have been stored all the same, and may be delivered.
 - **`run_report_counts(execution_run_id)`** returns the run's `queued` count and its `losses` by disposition, as returned at enqueue. A raised exception changes neither.
 - **`queue.status()`** counts later losses (expiry, a delivered `conflict` or `rejected`) for the whole queue, not by run. Delivery can be out of order: a report waiting for a retry can be delivered after a later one.
 
