@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -50,14 +51,141 @@ def last_test_id(text):
     return ids[-1] if ids else None
 
 
-def run_child(command, *, cwd, env, timeout, name):
-    """Run one pytest child; on watchdog expiry, fail with what it had printed.
+# The probe child's reporting hook (research/evaluation/host/conftest.py) appends a line per
+# finished test phase to the file this names. Set for the probe child only.
+CASE_LOG_VARIABLE = "JEVDRILL_HOST_CASE_LOG"
+# A stopped or failed child's record keeps each failed case's text, head and tail, within this;
+# the record as a whole is kept within RECORD_CAP; the log message's addition within MESSAGE_CAP.
+CASE_TEXT_CAP = 8_000
+RECORD_CAP = 400_000
+MESSAGE_CAP = 2_000
 
-    The child runs verbose and unbuffered, so the last test id it printed is the case in
-    flight when the watchdog expires. There is no retry and no longer deadline.
+
+def capped(text, cap):
+    """The text whole if it fits; otherwise its head and tail around a count of what was left out.
+
+    Text that is not valid UTF-8 (a lone surrogate) is kept as escapes.
     """
+    text = text.encode("utf-8", "backslashreplace").decode("utf-8")
+    if len(text) <= cap:
+        return text
+    keep = max(cap - 64, 0)
+    head = keep // 2
+    left_out = len(text) - keep
+    return (
+        text[:head]
+        + f"\n[... {left_out} characters left out ...]\n"
+        + text[len(text) - keep + head :]
+    )
+
+
+def read_case_log(path):
+    """Each case the reporting hook wrote, in order, and the state of its file.
+
+    A case's seconds are the sum of its phases'; it failed if its call failed, and is an error if
+    its setup or teardown failed; with no teardown line and no failure, it is unfinished. A last line with no newline is a torn write: it is used if it
+    reads, and said either way.
+    """
+    if path is None:
+        return [], {"kept": False}
     try:
-        return subprocess.run(
+        lines = Path(path).read_bytes().decode("utf-8", errors="replace").split("\n")
+    except OSError:
+        return [], {"kept": True, "read": False}
+    state = {"kept": True, "read": True, "torn_last_line": lines[-1] != "", "unreadable_lines": 0}
+    cases = {}
+    for line in filter(None, lines):
+        try:
+            row = json.loads(line)
+        except ValueError:
+            row = None
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+            state["unreadable_lines"] += 1
+            continue
+        case = cases.setdefault(
+            row["id"],
+            {"id": row["id"], "outcome": "passed", "seconds": 0.0, "finished": False, "text": []},
+        )
+        if type(row.get("seconds")) in (int, float):
+            case["seconds"] += row["seconds"]
+        when, outcome = row.get("when"), row.get("outcome")
+        if outcome == "failed":
+            case["outcome"] = "failed" if when == "call" or case["outcome"] == "failed" else "error"
+        elif outcome == "skipped" and case["outcome"] == "passed":
+            case["outcome"] = "skipped"
+        if outcome == "failed" and isinstance(row.get("text"), str):
+            case["text"].append(f"[{when}]\n{row['text']}")
+        case["finished"] = case["finished"] or when == "teardown"
+    for case in cases.values():
+        # A case with no teardown line was in flight: its seconds are its finished phases' only.
+        if not case["finished"] and case["outcome"] == "passed":
+            case["outcome"] = "unfinished"
+    return list(cases.values()), state
+
+
+def first_error_line(text):
+    """pytest's first `E` line in a failure text, or its last line if it has none."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    for line in lines:
+        if line.startswith("E "):
+            return line[1:].strip()
+    return lines[-1].strip() if lines else ""
+
+
+def failure_record(*, name, ended, timeout, elapsed, exit_code, stdout, stderr, case_log, earlier):
+    """What the fixture writes where its witness would be when a child is stopped or fails.
+
+    It has no `records`, `assertions` or `companion_discovery`, so it reduces as a missing witness.
+    """
+    cases, log_state = read_case_log(case_log)
+    failed = [case for case in cases if case["outcome"] in ("failed", "error")]
+    cap = CASE_TEXT_CAP
+    while True:
+        record = {
+            "child_failure": {
+                "child": name,
+                "ended": ended,
+                "watchdog_seconds": timeout,
+                "elapsed_seconds": elapsed,
+                "exit_code": exit_code,
+                # Only a stopped child has a case in flight.
+                "case_in_flight": last_test_id(stdout) if exit_code is None else None,
+                "case_log": log_state,
+                "cases": [
+                    {key: case[key] for key in ("id", "outcome", "seconds", "finished")}
+                    for case in cases
+                ],
+                "failed_cases": [
+                    {
+                        "id": case["id"],
+                        "outcome": case["outcome"],
+                        "seconds": case["seconds"],
+                        "text": capped("\n".join(case["text"]), cap),
+                    }
+                    for case in failed
+                ],
+                "stdout_tail": capped(stdout[-CASE_TEXT_CAP:], cap),
+                "stderr_tail": capped(stderr[-CASE_TEXT_CAP:], cap),
+                "earlier_children": earlier or {},
+                "text_cap": cap,
+            }
+        }
+        if len(json.dumps(record)) <= RECORD_CAP or cap < 256:
+            return record, failed
+        cap //= 2
+
+
+def run_child(command, *, cwd, env, timeout, name, case_log=None, output=None, earlier=None):
+    """Run one pytest child and return it with its elapsed seconds.
+
+    On watchdog expiry or a non-zero exit, write a failure record to `output` (when named) and
+    fail with what the child had printed, its elapsed seconds and each failed case's first line.
+    The child runs verbose and unbuffered, so the last test id it printed is the case in flight
+    when the watchdog expires. There is no retry and no longer deadline.
+    """
+    started = time.monotonic()
+    try:
+        result = subprocess.run(
             command,
             cwd=cwd,
             env=env,
@@ -67,18 +195,58 @@ def run_child(command, *, cwd, env, timeout, name):
             check=False,
         )
     except subprocess.TimeoutExpired as expired:
+        elapsed = time.monotonic() - started
         stdout, stderr = (
             part.decode(errors="replace") if isinstance(part, bytes) else (part or "")
             for part in (expired.stdout, expired.stderr)
         )
         in_flight = last_test_id(stdout) or "none printed (collection or setup)"
-        pytest.fail(
+        message = (
             f"{name} exceeded its {timeout} s watchdog; last test id: {in_flight}\n"
             + "stdout tail:\n"
             + "\n".join(stdout.splitlines()[-30:])
             + "\nstderr tail:\n"
             + "\n".join(stderr.splitlines()[-30:])
         )
+        ended, exit_code = "stopped by its watchdog", None
+    else:
+        elapsed = time.monotonic() - started
+        if result.returncode == 0:
+            return result, elapsed
+        stdout, stderr = result.stdout, result.stderr
+        message = stdout + stderr
+        ended, exit_code = "exited non-zero", result.returncode
+    record, failed = failure_record(
+        name=name,
+        ended=ended,
+        timeout=timeout,
+        elapsed=elapsed,
+        exit_code=exit_code,
+        stdout=stdout,
+        stderr=stderr,
+        case_log=case_log,
+        earlier=earlier,
+    )
+    addition = f"\n{name} elapsed: {elapsed:.1f} s" + "".join(
+        f"\n{case['id']} {case['outcome']} ({case['seconds']:.1f} s): "
+        + first_error_line("\n".join(case["text"]))
+        for case in failed
+    )
+    if output:
+        try:
+            Path(output).write_text(json.dumps(record, sort_keys=True, indent=2) + "\n")
+        except OSError as error:
+            addition += f"\nfailure record not written: {type(error).__name__}"
+    pytest.fail(message + capped(addition, MESSAGE_CAP))
+
+
+def case_seconds(*paths):
+    """Each JUnit case's seconds, by the id the witness's assertions use (information only)."""
+    return {
+        case.get("classname") + "::" + case.get("name"): float(case.get("time") or 0)
+        for path in paths
+        for case in ET.parse(path).getroot().iter("testcase")
+    }
 
 
 @pytest.fixture(scope="session")
@@ -112,8 +280,11 @@ def host_conformance(tmp_path_factory):
         PYTHONPATH=os.pathsep.join([str(companion / "src"), str(companion / "tests")]),
         PYTHONUNBUFFERED="1",
     )
+    output = os.environ.get("JEVDRILL_EVALUATION_OUTPUT")
+    case_log = tmp / "probe-cases.jsonl"
+    case_log.write_text("")
     report = tmp / "probes.xml"
-    result = run_child(
+    result, probe_seconds = run_child(
         [
             str(python),
             "-m",
@@ -128,13 +299,14 @@ def host_conformance(tmp_path_factory):
             f"--basetemp={tmp / 'child'}",
         ],
         cwd=root,
-        env=env,
+        env={**env, CASE_LOG_VARIABLE: str(case_log)},
         timeout=HOST_PROBES_WATCHDOG_SECONDS,
         name="probe child",
+        case_log=case_log,
+        output=output,
     )
-    assert result.returncode == 0, result.stdout + result.stderr
     discovery_report = tmp / "discovery.xml"
-    discovery = run_child(
+    discovery, discovery_seconds = run_child(
         [
             str(python),
             "-m",
@@ -150,8 +322,9 @@ def host_conformance(tmp_path_factory):
         env=env,
         timeout=120,
         name="companion discovery child",
+        output=output,
+        earlier={"probe child": {"elapsed_seconds": probe_seconds}},
     )
-    assert discovery.returncode == 0, discovery.stdout + discovery.stderr
     discovery_assertions = verifier.assertions_from(discovery_report, companion)
     discovery_receipt = {
         "origin": "installed_companion_conformance_subprocess",
@@ -223,6 +396,10 @@ def host_conformance(tmp_path_factory):
         "companion_discovery": discovery_receipt,
         "claim_scope": "synthetic_conformance_only",
         "probes_watchdog_seconds": HOST_PROBES_WATCHDOG_SECONDS,
+        # As information, not bounds: the children's elapsed seconds and each case's from JUnit.
+        "probe_child_seconds": probe_seconds,
+        "discovery_child_seconds": discovery_seconds,
+        "case_seconds": case_seconds(report, discovery_report),
         "performance_claims": "insufficient_evidence",
         "holdouts_opened": False,
         "promotion_eligible": False,
@@ -239,6 +416,6 @@ def host_conformance(tmp_path_factory):
             (root / "research/evaluation/host/test_bridge_probe.py").read_bytes()
         ).hexdigest(),
     }
-    if output := os.environ.get("JEVDRILL_EVALUATION_OUTPUT"):
+    if output:
         Path(output).write_text(json.dumps(witness, sort_keys=True, indent=2) + "\n")
     return witness
