@@ -2903,11 +2903,13 @@ EC-HOST-4/retain-model-launch tests/test_jevdrill_host_gaps.py::test_operator_mo
 scope/readiness-recheck-before-launch tests/test_jevdrill_host_gaps.py::test_readiness_expiring_in_a_final_callback_refuses_launch 1 1 1
 scope/readiness-recheck-before-launch tests/test_jevdrill_host_gaps.py::test_readiness_expiring_during_the_started_write_refuses_launch 1 1 1
 scope/readiness-recheck-before-launch tests/test_jevdrill_host_gaps.py::test_lock_wait_cannot_outlive_readiness 2 2 2
+scope/readiness-recheck-before-launch tests/test_jevdrill_host_gaps.py::test_readiness_expiring_before_discovery_linked_launch_refuses_launch 2 2 2
 scope/budget-after-host-spawn tests/test_jevdrill_host_gaps.py::test_budget_reserves_spawn_time 1 1 1
 scope/budget-after-host-spawn tests/test_jevdrill_host_gaps.py::test_over_reserve_spawn_is_bounded_by_the_parent_deadline 1 1 1
 scope/ordinary-macos-execution-local tests/conformance/test_local_execution.py::test_ordinary_macos_launch_stays_local - 1 -
 scope/no-silent-forwarding tests/test_jevdrill_host_gaps.py::test_undeclared_identity_makes_no_cli_request 3 3 3
 scope/no-silent-forwarding tests/test_jevdrill_host_gaps.py::test_declared_identity_and_absent_file_still_route 1 1 1
+scope/no-silent-forwarding tests/test_jevdrill_host_gaps.py::test_macos_leased_launch_refusal_starts_no_process_and_opens_no_connection 4 4 4
 """
 NINE = {}
 for line in NINE_TABLE.strip().splitlines():
@@ -2931,7 +2933,7 @@ def bound_as(clauses, table):
 
 
 def test_sl8_the_nine_clauses_bind_the_plans_ids_and_counts():
-    assert len(NINE) == 9 and sum(len(ids) for ids in NINE.values()) == 20
+    assert len(NINE) == 9 and sum(len(ids) for ids in NINE.values()) == 22
     record = json.loads((ROOT / "evidence/HOST/coverage.json").read_text())
     rows = {name: (0, row["status"], row["controls"]) for name, row in record["clauses"].items()}
     assert bound_as(runner.CLAUSES, runner.expected_control_table()) == NINE

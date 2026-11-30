@@ -406,10 +406,8 @@
       "controls": [
         "tests/test_jevdrill_host_gaps.py::test_readiness_expiring_in_a_final_callback_refuses_launch",
         "tests/test_jevdrill_host_gaps.py::test_readiness_expiring_during_the_started_write_refuses_launch",
-        "tests/test_jevdrill_host_gaps.py::test_lock_wait_cannot_outlive_readiness"
-      ],
-      "limit": [
-        "unlinked launches only"
+        "tests/test_jevdrill_host_gaps.py::test_lock_wait_cannot_outlive_readiness",
+        "tests/test_jevdrill_host_gaps.py::test_readiness_expiring_before_discovery_linked_launch_refuses_launch"
       ]
     },
     "scope/budget-after-host-spawn": {
@@ -443,10 +441,8 @@
       "status": "covered",
       "controls": [
         "tests/test_jevdrill_host_gaps.py::test_undeclared_identity_makes_no_cli_request",
-        "tests/test_jevdrill_host_gaps.py::test_declared_identity_and_absent_file_still_route"
-      ],
-      "limit": [
-        "a forward beside JD-084's refusal is unobserved"
+        "tests/test_jevdrill_host_gaps.py::test_declared_identity_and_absent_file_still_route",
+        "tests/test_jevdrill_host_gaps.py::test_macos_leased_launch_refusal_starts_no_process_and_opens_no_connection"
       ]
     }
   },
@@ -981,6 +977,22 @@
         "Linux": 1,
         "Darwin": 1,
         "Windows": 1
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_readiness_expiring_before_discovery_linked_launch_refuses_launch": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/test_jevdrill_host_gaps.py::test_macos_leased_launch_refusal_starts_no_process_and_opens_no_connection": {
+      "suite": "companion",
+      "counts": {
+        "Linux": 4,
+        "Darwin": 4,
+        "Windows": 4
       }
     },
     "tests/test_host_integration.py::test_disconnect_advice_is_exact_per_operation": {
