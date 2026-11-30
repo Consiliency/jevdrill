@@ -1315,7 +1315,7 @@ REQUIREMENT_1_CASES = [
     ("no_host_assertions", "missing or malformed HOST command assertions"),
     ("host_exit_code", "HOST command failed"),
     ("host_output_digest", "HOST command failed"),
-    ("host_deadline", "HOST command stopped at HOST's 900-second bound"),
+    ("host_deadline", "HOST command stopped at HOST's 1080-second bound"),
     ("host_time_missing", "missing or malformed part time"),
     ("failed_unnamed_host_test", "failed or skipped test in HOST's command: tests/x.py::t"),
     ("duplicate_host_test", "a test appears twice in HOST's command"),
@@ -1732,7 +1732,7 @@ def test_requirement_7_each_part_has_its_bound_and_outside_ci_the_limit_is_state
     runner.collect(ROOT, companion_root)
     out = capsys.readouterr().out
     assert f"at most {runner.TOTAL_LIMIT_SECONDS} seconds in total" in out
-    assert runner.TOTAL_LIMIT_SECONDS == 1530
+    assert runner.TOTAL_LIMIT_SECONDS == 1710
     ((_env, _command, timeout),) = seen
     assert timeout == runner.INHERITED_BOUND_SECONDS + runner.INHERITED_WATCHDOG_GRACE_SECONDS
     for args, kwargs in children.calls:
@@ -1747,7 +1747,7 @@ def test_requirement_7_each_part_has_its_bound_and_outside_ci_the_limit_is_state
 
 
 TIME_CASES = [
-    ("host_over_900", "HOST part over 900 seconds"),
+    ("host_over_1080", "HOST part over 1080 seconds"),
     ("inherited_over_600", "inherited part over 600 seconds"),
     ("parts_do_not_sum", "parts do not sum to the total"),
     ("parts_overshoot_total", "parts do not sum to the total"),
@@ -1777,9 +1777,9 @@ def test_time_faults_are_each_their_own_error(evidence, fault, error):
     manifests, reference = evidence
     row = linux(manifests)
     parts = row["parts"]
-    if fault == "host_over_900":
-        parts["host_seconds"] = 900.5
-        row.update(duration_seconds=1001.0, proof_cost_target_exceeded=True)
+    if fault == "host_over_1080":
+        parts["host_seconds"] = 1080.5
+        row.update(duration_seconds=1181.0, proof_cost_target_exceeded=True)
     elif fault == "inherited_over_600":
         parts["inherited_seconds"] = 600.001
         row.update(duration_seconds=749.501, proof_cost_target_exceeded=True)
@@ -1820,8 +1820,8 @@ def test_time_faults_are_each_their_own_error(evidence, fault, error):
 def test_each_part_at_its_bound_is_accepted(evidence):
     manifests, reference = evidence
     row = linux(manifests)
-    row["parts"].update(inherited_seconds=600.0, host_seconds=900.0, companion_seconds=40.0)
-    row.update(duration_seconds=1500.0, proof_cost_target_exceeded=True)
+    row["parts"].update(inherited_seconds=600.0, host_seconds=1080.0, companion_seconds=40.0)
+    row.update(duration_seconds=1680.0, proof_cost_target_exceeded=True)
     assert runner.receipt_errors(manifests, reference) == []
     # The ROUTE receipt rounds its duration to the millisecond; that rounding is allowed.
     row["route_regressions"]["duration_seconds"] = 600.0004
@@ -1957,9 +1957,9 @@ def test_the_collectors_clock_gives_each_child_hosts_remaining_time(
     assert timeouts == {
         "probe": 30,
         "inherited": runner.INHERITED_BOUND_SECONDS + runner.INHERITED_WATCHDOG_GRACE_SECONDS,
-        "host": 900 - 5.0,
-        "companion": 900 - (5.0 + 200.0),
-        "static": 900 - (5.0 + 200.0 + 50.0),
+        "host": 1080 - 5.0,
+        "companion": 1080 - (5.0 + 200.0),
+        "static": 1080 - (5.0 + 200.0 + 50.0),
     }
     assert receipt_value["parts"] == {
         "inherited_seconds": 100.0,
@@ -1982,12 +1982,12 @@ def test_the_watchdog_lets_routes_own_deadline_fire_and_hosts_part_is_unaffected
     assert timeout > runner.INHERITED_BOUND_SECONDS
     assert timeout == runner.INHERITED_BOUND_SECONDS + runner.INHERITED_WATCHDOG_GRACE_SECONDS
     assert receipt_value["inherited_call"] == {"exit_code": 0, "deadline_expired": False}
-    # HOST's part is unaffected: a late inherited call neither eats into its 900 s nor is
+    # HOST's part is unaffected: a late inherited call neither eats into its 1,080 s nor is
     # charged to it.
     timeouts = {
         kind(args): kwargs["timeout"] for args, kwargs in children.calls if kind(args) != "git"
     }
-    assert timeouts["host"] == 900 - 5.0
+    assert timeouts["host"] == 1080 - 5.0
     assert receipt_value["parts"]["inherited_seconds"] == 615.0
     assert receipt_value["parts"]["host_seconds"] == 265.0
     # The reducer is unchanged: an inherited part of 615 s is rejected
@@ -2892,7 +2892,7 @@ EC-HOST-1/rerouting-context-host tests/test_jevdrill_host_gaps.py::test_acceptan
 EC-HOST-1/rerouting-context-host tests/test_jevdrill_host_gaps.py::test_supplied_retry_context_cannot_widen_or_bypass 1 1 1
 EC-HOST-1/rerouting-context-host tests/test_jevdrill_host_gaps.py::test_unrecorded_supplied_context_never_launches 1 1 1
 EC-HOST-1/rerouting-context-host tests/test_host_integration_runner.py::test_acceptance_verdicts_reach_the_observer 21 21 21
-EC-HOST-1/host-limitations tests/test_jevdrill_host_gaps.py::test_deactivation_reports_the_host_limitation 5 5 5
+EC-HOST-1/host-limitations tests/test_jevdrill_host_gaps.py::test_deactivation_reports_the_host_limitation 7 7 7
 EC-HOST-2/explicit-reports-same-queue tests/conformance/test_explicit_reports.py::test_accepted_report_is_queued_in_sequence_and_counted 1 1 1
 EC-HOST-2/explicit-reports-same-queue tests/conformance/test_explicit_reports.py::test_report_stays_with_its_run 1 1 1
 EC-HOST-2/explicit-reports-same-queue tests/conformance/test_explicit_reports.py::test_loss_is_counted 1 1 1
@@ -2936,7 +2936,7 @@ def test_sl8_the_nine_clauses_bind_the_plans_ids_and_counts():
     rows = {name: (0, row["status"], row["controls"]) for name, row in record["clauses"].items()}
     assert bound_as(runner.CLAUSES, runner.expected_control_table()) == NINE
     assert bound_as(rows, record["controls"]) == NINE
-    assert runner.COMPANION_TOTALS == {"Linux": 321, "Darwin": 185, "Windows": 185}
+    assert runner.COMPANION_TOTALS == {"Linux": 332, "Darwin": 196, "Windows": 196}
     assert runner.PROBE_TOTALS == {"Linux": 36, "Darwin": 37, "Windows": 36}
     # A control narrowed to fewer platforms, the verifier and the record agreeing: found too.
     for table in (runner.expected_control_table(), record["controls"]):

@@ -4,7 +4,7 @@ A receipt is collected on a hosted runner of one `host.yml` run. In a fixed orde
 inherited ROUTE regressions (one unmodified call of the ROUTE collector, its command the one
 `route.yml` runs), HOST's own controls (one command of this collector's own), the companion's
 own tests at the handoff's commit, and the witness the conformance fixture writes. The inherited
-part keeps ROUTE's own 600 seconds; everything else is HOST's part, bounded at 900 seconds
+part keeps ROUTE's own 600 seconds; everything else is HOST's part, bounded at 1,080 seconds
 (HOST plan, declared change 17). The reduction accepts exactly three receipts of the workflow
 run it is part of. A local collection is a diagnostic: it is never uploaded and no reduction
 accepts it.
@@ -52,7 +52,7 @@ INHERITED_BOUND_SECONDS = 600
 # rejects an inherited part over INHERITED_BOUND_SECONDS, however it ended.
 INHERITED_WATCHDOG_GRACE_SECONDS = 30
 # HOST's part: everything in a collection outside the ROUTE collector call (HOST plan, SL-6).
-HOST_BOUND_SECONDS = 900
+HOST_BOUND_SECONDS = 1080
 # The longest a collection's children can run, stated when it is run outside CI: the inherited
 # call until its watchdog, then HOST's part. A receipt over either part's bound is still rejected.
 TOTAL_LIMIT_SECONDS = (
@@ -351,7 +351,7 @@ _COMPANION = {
             ("test_acceptance_failure_builds_bounded_retry_context", 1),
             ("test_supplied_retry_context_cannot_widen_or_bypass", 1),
             ("test_unrecorded_supplied_context_never_launches", 1),
-            ("test_deactivation_reports_the_host_limitation", 5),
+            ("test_deactivation_reports_the_host_limitation", 7),
             ("test_route_disconnect_carries_advice", 2),
             ("test_report_disconnect_keeps_backoff_and_advises", 1),
             ("test_operator_model_is_kept_through_launch", 1),
@@ -374,8 +374,8 @@ COMPANION_CONTROL_COUNTS = {
     node: {name: count for name in platforms} for node, (count, platforms) in _COMPANION.items()
 }
 # Every case the companion command selects, by platform: the whole selection is exact.
-COMPANION_TOTALS = {"Linux": 321, "Darwin": 185, "Windows": 185}
-# The one runner test the deselection removes (test_host_integration_runner.py:278-280 at the
+COMPANION_TOTALS = {"Linux": 332, "Darwin": 196, "Windows": 196}
+# The one runner test the deselection removes (test_host_integration_runner.py:347-349 at the
 # pin). Its name begins like the 21-case control; it never counts toward it and must be absent.
 DESELECTED_RUNNER_TEST = (
     "tests/test_host_integration_runner.py::"

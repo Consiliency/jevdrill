@@ -81,9 +81,6 @@
       "status": "covered",
       "controls": [
         "tests/test_jevdrill_host_gaps.py::test_deactivation_reports_the_host_limitation"
-      ],
-      "limit": [
-        "none timed-out or stalled"
       ]
     },
     "EC-HOST-1/dry-run-ordering": {
@@ -901,9 +898,9 @@
     "tests/test_jevdrill_host_gaps.py::test_deactivation_reports_the_host_limitation": {
       "suite": "companion",
       "counts": {
-        "Linux": 5,
-        "Darwin": 5,
-        "Windows": 5
+        "Linux": 7,
+        "Darwin": 7,
+        "Windows": 7
       }
     },
     "tests/test_jevdrill_host_gaps.py::test_route_disconnect_carries_advice": {

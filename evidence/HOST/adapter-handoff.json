@@ -1,13 +1,13 @@
 {
-  "commit": "3a588dd19a52a28e4e5b2cd786e2799f381cdd15",
+  "commit": "99259486185ef57ca20acecfea20135fbdc42ba2",
   "modules": {
     "jevdrill_adapter": "7efface86849324b85c5adcc0dab6493dd63c44bd20ef29424dded3b567cfcbd",
     "jevdrill_queue": "602131bca3a52d9244b13c3ea7230f29fe834a8689bec5beed31a7504bb562d7",
-    "launcher": "641951ad4abab358b3f94903b2a987b64eb14bed8a97939793eb9471904b53dd",
-    "observability": "44737cd866dd2697d6cc224e10a49736da3eb77a09decf46628c7b99a8caa910",
-    "runner": "c6c99ebe0ec763c509cf09d1286777dcd29177d36bb21ad0ce01331b518bd1f3"
+    "launcher": "13fa729a8d08eee503b7055fa450a0454246911a998469b58b11ef3ea2f4995a",
+    "observability": "a142b54d438fe6d0cbb13c2dee4d8c54a3e943270d3f44c6f00c1035c2a14b67",
+    "runner": "fe2cf89344d07ea0ac04a5a51702954b293840e3cc686bd1725c870c9e5039be"
   },
-  "package_version": "0.7.42",
+  "package_version": "0.7.48",
   "repository": "Consiliency/agent-harness",
   "schema_version": 2
 }
