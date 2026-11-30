@@ -83,7 +83,34 @@ def discovery_rows():
     )
 
 
-def witness():
+def explicit_record():
+    """Item 3's record as SL-7's probe writes it: E1 to E3 under run A, E4 under run B."""
+    runs, rows, sent = {"A": "run-a", "B": "run-b"}, [], []
+    for label in ("A", "B", "E1", "E2", "E3", "E4"):
+        name, content = ("B" if label in "BE4" else "A"), (label if len(label) == 2 else None)
+        rows.append({"execution_run_id": runs[name], "task_id": "task-" + name, "content": content})
+        if content:
+            after = copy.deepcopy(rows)
+            sent.append({"label": label, "answer": "queued", "content": label, "read_after": after})
+    record = {"runs": runs, "active": {"A": ["run-a"], "B": ["run-b"]}, "sent": sent}
+    record.update(identities={}, held_report_sends=4, deleted_task="task-A")
+    record.update(first_read={"rows": rows, "host_importable": False})
+    record.update(second_read={"rows": rows[1::4], "host_importable": False})
+    record.update(status_first={"records": 6, "dispositions": {"deleted": 1}})
+    record.update(status_second={"records": 2, "dispositions": {"deleted": 5}})
+    return record
+
+
+LOCAL = json.loads(
+    '{"connected": true, "available": true, "returncode": 0, "refusal": null,'
+    ' "unavailable_reason": null, "pid_sent": 300, "pid_found": 300, "pid_peer": 300,'
+    ' "ancestry": [300, 200, 100], "parent_pid": 100, "launcher_pid": 200,'
+    f' "child_digest": "{"e" * 64}", "parent_digest": "{"e" * 64}",'
+    ' "child_platform": "darwin", "parent_platform": "darwin"}'
+)
+
+
+def witness(os_name="Linux"):
     runs = [
         {
             "task_id": f"task-{index}",
@@ -139,7 +166,11 @@ def witness():
             {"task_family": family, "damaged": True, "objective_checks": {"independent": False}}
         )
         records.append({"task_family": family, "objective_checks": {"independent": True}})
-    probes = rows_for({runner._dotted(node): n for node, n in runner.PROBE_COUNTS.items()}, "id")
+    records.append({"explicit_reports": explicit_record()})
+    if os_name == "Darwin":
+        records.append({"local_execution": copy.deepcopy(LOCAL)})
+    probes = {runner._dotted(node): n.get(os_name) for node, n in runner.PROBE_COUNTS.items()}
+    probes = rows_for({node: count for node, count in probes.items() if count}, "id")
     discovered = [
         {"id": runner._dotted(row["node_id"]), "outcome": "passed"} for row in discovery_rows()
     ]
@@ -178,13 +209,13 @@ def receipt(os_name, copies):
         runner.COMPANION_TOTALS[os_name],
         "tests/test_jevdrill_queue.py",
     )
-    evidence = witness()
+    evidence = witness(os_name)
     by_source = {
         source: rows_for(
             {
-                node: count
-                for node, count in runner.CONTROL_COUNTS.items()
-                if runner.CONTROL_SOURCES[node] == source
+                node: runner.control_count(node, os_name)
+                for node in runner.CONTROL_COUNTS
+                if runner.CONTROL_SOURCES[node] == source and runner.control_count(node, os_name)
             }
         )
         for source in (runner.INHERITED, runner.HOST)
@@ -490,6 +521,12 @@ def mutate(manifests, fault, tmp_path):
         row["route_regressions"]["duration_seconds"] = 260.0
     elif fault == "substitution_missing":
         companion.pop("contract_substitution")
+    elif fault in SL8_FAULTS:  # HOST SL-8: a change to the run's receipts, or an SL8_BREAKS case
+        change = SL8_FAULTS[fault]
+        change(manifests) if callable(change) else broken_by(change, manifests)
+        for manifest in manifests:
+            refresh(manifest)
+        return
     elif fault == "collection_error":
         manifests[manifests.index(row)] = {
             "schema_version": runner.SCHEMA_VERSION,
@@ -504,6 +541,13 @@ def mutate(manifests, fault, tmp_path):
     refresh(row)
 
 
+_LOCAL_CASE = "tests/conformance/test_local_execution.py::test_ordinary_macos_launch_stays_local"
+_DRAIN = "tests/test_jevdrill_usage.py::test_incomplete_drain_is_unknown_and_bounded"
+_LOCAL_PROBE = (
+    "research/evaluation/host/test_bridge_probe.py::test_ordinary_macos_launch_stays_local"
+)
+_OBSERVER = "tests/test_host_integration_runner.py::test_acceptance_verdicts_reach_the_observer"
+_ELSEWHERE = " record absent, repeated or on a platform where it does not run"
 FAULTS = [
     # Property 1: the handoff's commit and clean checkouts.
     ("foreign_companion_commit", "companion receipt is not for the handoff's commit"),
@@ -599,6 +643,19 @@ FAULTS = [
     ("inherited_python_disagrees", "inherited ROUTE receipt's Python disagrees with the receipt's"),
     ("inherited_longer", "inherited collection longer than its receipt's"),
     ("substitution_missing", "companion receipt does not name the contract substitution"),
+    # HOST SL-8 (SL8_FAULTS).
+    ("darwin_receipt_missing", "missing Darwin/Python 3.14"),
+    ("darwin_without_local_case", "Darwin: HOST control count not exact: " + _LOCAL_CASE),
+    ("darwin_without_local_probe", "Darwin: probe count not exact: " + _LOCAL_PROBE),
+    ("darwin_without_local_record", "Darwin: local_execution" + _ELSEWHERE),
+    ("darwin_launch_refused", "Darwin: ordinary macOS launch refused, unavailable or failed"),
+    ("linux_relabelled_darwin", "Darwin: HOST control count not exact: " + _LOCAL_CASE),
+    ("linux_relabelled_darwin_command", "Darwin: companion command is not the expected command"),
+    ("one_runner_case_fewer", "Linux: companion control count not exact: " + _OBSERVER),
+    ("local_case_on_linux", "Linux: HOST control count not exact: " + _LOCAL_CASE),
+    ("skipped_host_gaps_case", "Darwin: failed or skipped companion test: tests/test_jevdrill_"),
+    ("companion_files_reordered", "Darwin: companion command is not the expected command"),
+    ("explicit_record_twice", "Darwin: explicit_reports" + _ELSEWHERE),
 ]
 
 
@@ -611,22 +668,18 @@ def test_reducer_rejects_invalid_receipts(evidence, tmp_path, fault, error):
     assert any(error in item for item in errors), errors
 
 
-def test_reducer_accepts_valid_receipts(evidence, monkeypatch):
+def test_reducer_accepts_valid_receipts(evidence):
     manifests, reference = evidence
     assert runner.receipt_errors(manifests, reference) == []
-    # Property 7: every clause not covered is reported as such, and no gate is produced.
-    gaps = runner.not_covered()
-    assert gaps
-    assert runner.reduce_manifests(manifests, reference) == ["not covered: " + g for g in gaps]
+    # Property 7, with the nine clauses covered (HOST SL-8): nothing stands uncovered, so the
+    # built receipts produce the gate, with not_covered as the verifier holds it.
+    assert runner.not_covered() == []
+    assert runner.reduce_manifests(manifests, reference) == []
     report = runner.verdict(manifests, reference)
     assert report["controls_passed"] is True and report["errors"] == []
-    assert report["status"] == "blocked" and report["produced_if_gates"] == []
-    assert report["not_covered"] == gaps
+    assert report["not_covered"] == []
     assert report["platforms"] == ["Darwin", "Linux", "Windows"]
     assert report["jevdrill"] == {"repository": RUN["repository"], "commit": JEVDRILL_COMMIT}
-    # The same receipts produce the gate only once nothing stands uncovered.
-    monkeypatch.setattr(runner, "not_covered", list)
-    report = runner.verdict(manifests, reference)
     assert report["status"] == "passed" and report["produced_if_gates"] == ["IF-0-HOST-1"]
     # Over five minutes is flagged, not rejected.
     # The total is the sum of the two parts (declared change 17), so the HOST part moves with it.
@@ -673,7 +726,7 @@ def test_reducer_rejects_a_reduction_outside_the_run_or_on_a_foreign_checkout(ev
 
 
 def test_missing_companion_configuration_is_failure(tmp_path, monkeypatch):
-    assert "missing production witnesses" in runner.witness_errors(None)
+    assert "missing production witnesses" in runner.witness_errors(None, "Linux")
 
     def never(*_args, **_kwargs):
         raise AssertionError("nothing may run without the companion")
@@ -985,7 +1038,8 @@ def test_constants_name_every_control_once_and_records_agree():
     for os_name in runner.PLATFORMS:
         selected = sum(c.get(os_name, 0) for c in runner.COMPANION_CONTROL_COUNTS.values())
         assert selected <= runner.COMPANION_TOTALS[os_name]
-    assert sum(runner.PROBE_COUNTS.values()) == runner.PROBE_TOTAL
+    totals = {o: sum(c.get(o, 0) for c in runner.PROBE_COUNTS.values()) for o in runner.PLATFORMS}
+    assert totals == runner.PROBE_TOTALS
     # This file's own controls of IF-0-VC-2 are held at their collected counts.
     assert runner.CONTROL_COUNTS[
         "tests/verification/test_host_phase.py::test_reducer_rejects_invalid_receipts"
@@ -1017,7 +1071,7 @@ def test_records_must_agree_with_the_verifier(tmp_path, mutation, error):
     if mutation == "count_changed":
         coverage["controls"][next(iter(coverage["controls"]))]["counts"]["Linux"] += 1
     elif mutation == "clause_covered":
-        coverage["clauses"]["EC-HOST-2/disconnect-advice"]["status"] = "covered"
+        coverage["clauses"]["EC-HOST-3/live-evaluation"]["status"] = "covered"
     elif mutation == "clause_dropped":
         del coverage["clauses"]["scope/no-silent-forwarding"]
     elif mutation == "launch_path_changed":
@@ -1386,7 +1440,9 @@ def test_requirement_3_a_receipt_missing_a_moved_control_is_rejected(evidence, f
     else:
         # A HOST command that never ran leaves every moved control missing.
         host.update(assertions=[], exit_code=125, deadline_expired=True)
-        moved = [n for n, s in runner.CONTROL_SOURCES.items() if s == runner.HOST]
+        every = [n for n, s in runner.CONTROL_SOURCES.items() if s == runner.HOST]
+        moved = [n for n in every if runner.control_count(n, "Linux")]
+        assert set(every) - set(moved) == {_LOCAL_CASE}  # item 8 alone is absent off Darwin
     refresh(row)
     errors = runner.receipt_errors(manifests, reference)
     for node in moved:
@@ -2116,7 +2172,9 @@ EXPECTED_HOST_COMMAND = [
     "tests/application/test_host_notices.py",
     "tests/application/test_host_routing.py",
     "tests/conformance/test_discovery_handoff.py",
+    "tests/conformance/test_explicit_reports.py",
     "tests/conformance/test_launch_paths.py",
+    "tests/conformance/test_local_execution.py",
     "tests/conformance/test_notices.py",
     "tests/conformance/test_transport_queue.py",
     "tests/conformance/test_usage_reporting.py",
@@ -2825,3 +2883,315 @@ def test_the_skip_guard_finds_every_kind_of_skip(tmp_path):
     path = tmp_path / "test_clean.py"
     path.write_text("NAMES = ['skip', 'xfail']\ndef test_x():\n    assert True\n", encoding="utf-8")
     assert skips_in(path) == []
+
+
+# HOST SL-8. Each clause of the nine, an id it binds, and its counts on Linux, Darwin and Windows
+# ("-": absent): typed from the plan's rows and SL-7's body, not taken from the verifier or record.
+NINE_TABLE = """
+EC-HOST-1/rerouting-context-host tests/test_jevdrill_host_gaps.py::test_acceptance_failure_builds_bounded_retry_context 1 1 1
+EC-HOST-1/rerouting-context-host tests/test_jevdrill_host_gaps.py::test_supplied_retry_context_cannot_widen_or_bypass 1 1 1
+EC-HOST-1/rerouting-context-host tests/test_jevdrill_host_gaps.py::test_unrecorded_supplied_context_never_launches 1 1 1
+EC-HOST-1/rerouting-context-host tests/test_host_integration_runner.py::test_acceptance_verdicts_reach_the_observer 21 21 21
+EC-HOST-1/host-limitations tests/test_jevdrill_host_gaps.py::test_deactivation_reports_the_host_limitation 5 5 5
+EC-HOST-2/explicit-reports-same-queue tests/conformance/test_explicit_reports.py::test_accepted_report_is_queued_in_sequence_and_counted 1 1 1
+EC-HOST-2/explicit-reports-same-queue tests/conformance/test_explicit_reports.py::test_report_stays_with_its_run 1 1 1
+EC-HOST-2/explicit-reports-same-queue tests/conformance/test_explicit_reports.py::test_loss_is_counted 1 1 1
+EC-HOST-2/disconnect-advice tests/test_jevdrill_host_gaps.py::test_route_disconnect_carries_advice 2 2 2
+EC-HOST-2/disconnect-advice tests/test_jevdrill_host_gaps.py::test_report_disconnect_keeps_backoff_and_advises 1 1 1
+EC-HOST-2/disconnect-advice tests/test_host_integration.py::test_disconnect_advice_is_exact_per_operation 1 1 1
+EC-HOST-4/retain-model-launch tests/test_jevdrill_host_gaps.py::test_operator_model_is_kept_through_launch 1 1 1
+scope/readiness-recheck-before-launch tests/test_jevdrill_host_gaps.py::test_readiness_expiring_in_a_final_callback_refuses_launch 1 1 1
+scope/readiness-recheck-before-launch tests/test_jevdrill_host_gaps.py::test_readiness_expiring_during_the_started_write_refuses_launch 1 1 1
+scope/readiness-recheck-before-launch tests/test_jevdrill_host_gaps.py::test_lock_wait_cannot_outlive_readiness 2 2 2
+scope/budget-after-host-spawn tests/test_jevdrill_host_gaps.py::test_budget_reserves_spawn_time 1 1 1
+scope/budget-after-host-spawn tests/test_jevdrill_host_gaps.py::test_over_reserve_spawn_is_bounded_by_the_parent_deadline 1 1 1
+scope/ordinary-macos-execution-local tests/conformance/test_local_execution.py::test_ordinary_macos_launch_stays_local - 1 -
+scope/no-silent-forwarding tests/test_jevdrill_host_gaps.py::test_undeclared_identity_makes_no_cli_request 3 3 3
+scope/no-silent-forwarding tests/test_jevdrill_host_gaps.py::test_declared_identity_and_absent_file_still_route 1 1 1
+"""
+NINE = {}
+for line in NINE_TABLE.strip().splitlines():
+    clause, node, *counts = line.split()
+    found = zip(("Linux", "Darwin", "Windows"), counts, strict=True)
+    NINE.setdefault(clause, {})[node] = {name: int(n) for name, n in found if n != "-"}
+_EVERYWHERE = ("Darwin", "Linux", "Windows")
+_EXPLICIT_PROBE = (
+    "research/evaluation/host/test_bridge_probe.py::test_explicit_reports_share_the_run_queue"
+)
+_PROBES = {_EXPLICIT_PROBE: dict.fromkeys(_EVERYWHERE, 1), _LOCAL_PROBE: {"Darwin": 1}}
+
+
+def bound_as(clauses, table):
+    """The nine clauses as constants or a record bind them: each covered one's ids and counts."""
+    return {
+        name: {node: table.get(node, {}).get("counts") for node in clauses[name][2]}
+        for name in NINE
+        if clauses.get(name, (0, 0))[1] == "covered"
+    }
+
+
+def test_sl8_the_nine_clauses_bind_the_plans_ids_and_counts():
+    assert len(NINE) == 9 and sum(len(ids) for ids in NINE.values()) == 20
+    record = json.loads((ROOT / "evidence/HOST/coverage.json").read_text())
+    rows = {name: (0, row["status"], row["controls"]) for name, row in record["clauses"].items()}
+    assert bound_as(runner.CLAUSES, runner.expected_control_table()) == NINE
+    assert bound_as(rows, record["controls"]) == NINE
+    assert runner.COMPANION_TOTALS == {"Linux": 321, "Darwin": 185, "Windows": 185}
+    assert runner.PROBE_TOTALS == {"Linux": 36, "Darwin": 37, "Windows": 36}
+    # A control narrowed to fewer platforms, the verifier and the record agreeing: found too.
+    for table in (runner.expected_control_table(), record["controls"]):
+        partial = {n: sorted(r["counts"]) for n, r in table.items() if len(r["counts"]) != 3}
+        assert partial == {_LOCAL_CASE: ["Darwin"], _DRAIN: ["Linux"]}
+    # A replaced id: the verifier and the record agree on another collected, passing node with
+    # the same count. The difference is found all the same.
+    other = ("tests/test_jevdrill_queue.py::test_acknowledgment_loss_replays_exact_report",)
+    rows["EC-HOST-4/retain-model-launch"] = (0, "covered", other)
+    assert bound_as(rows, record["controls"]) != NINE
+
+
+def agreeing_records(root):
+    """The three records under `root`, the coverage record written to agree with the constants."""
+    shutil.copytree(ROOT / "evidence/HOST", root / "evidence/HOST", ignore=lambda *_: ["platforms"])
+    coverage = json.loads((root / "evidence/HOST/coverage.json").read_text())
+    for name, (criterion, status, nodes) in runner.CLAUSES.items():
+        coverage["clauses"][name].update(criterion=criterion, status=status, controls=list(nodes))
+    coverage["controls"] = runner.expected_control_table()
+    (root / "evidence/HOST/coverage.json").write_text(json.dumps(coverage))
+    assert runner.coverage_errors(root) == []
+    return root
+
+
+CLAUSE_BREAKS = [
+    *[(name, "not_covered", None, None) for name in NINE],
+    ("EC-HOST-4/retain-model-launch", "covered", (), "clause covered with no control bound: "),
+    ("scope/no-silent-forwarding", "covered", ("tests/x.py::t",), "clause covered with no control"),
+    ("EC-HOST-2/disconnect-advice", "covered", ("tests/x.py::zero",), "clause covered with no "),
+    ("EC-HOST-1/host-limitations", "partly", None, "clause with an unknown status: "),
+    ("scope/budget-after-host-spawn", "outside_reading", None, "clauses outside the plan's"),
+]
+
+
+@pytest.mark.parametrize(("name", "status", "nodes", "error"), CLAUSE_BREAKS)
+def test_sl8_no_gate_with_a_clause_not_covered_or_with_no_control_bound(
+    evidence, tmp_path, monkeypatch, name, status, nodes, error
+):
+    """The constants and the record agree on the break; no gate, and the clause named or an error."""
+    criterion, _, bound = runner.CLAUSES[name]
+    nodes = bound if nodes is None else nodes
+    monkeypatch.setitem(runner.CLAUSES, name, (criterion, status, nodes))
+    monkeypatch.setitem(runner.COMPANION_CONTROL_COUNTS, "tests/x.py::zero", {"Linux": 0})
+    report = runner.verdict(*evidence, agreeing_records(tmp_path))
+    assert report["status"] == "blocked" and report["produced_if_gates"] == []
+    if error is None:
+        assert report["errors"] == [] and report["not_covered"] == [name]
+    else:
+        assert any(item.startswith(error) for item in report["errors"]), report["errors"]
+
+
+def of_os(manifests, os_name):
+    return next(m for m in manifests if m["os"] == os_name)
+
+
+def at(path, value):
+    """At `path` (keys, indexes, or `<id prefix>*`): a value, a function of the old one, or "del"."""
+
+    def index(rows, key):
+        if key.endswith("*"):
+            ids = [row.get("node_id", row.get("id")) for row in rows]
+            return next(i for i, found in enumerate(ids) if found.startswith(key[:-1]))
+        return int(key) if isinstance(rows, list) else key
+
+    def apply(manifest):
+        target, (*keys, last) = manifest, path.split(" ")
+        for key in keys:
+            target = target[index(target, key)]
+        if value == "del":
+            del target[index(target, last)]
+        else:
+            key = index(target, last)
+            target[key] = value(target[key]) if callable(value) else value
+
+    return apply
+
+
+def counted(node, change):
+    """One case of a bound id fewer (-1) or more (1), in the rows it is counted in."""
+    name, key = (runner._dotted(node), "id") if node[0] == "r" else (node, "node_id")
+    part = "host_controls" if "/conformance/" in node else "companion"
+    part = "witnesses" if node[0] == "r" else part
+    row = {key: name + "[added]", "outcome": "passed"}
+    rows = part + " assertions"
+    return at(f"{rows} {name}*", "del") if change < 0 else at(rows, _appended(row))
+
+
+def _appended(item):
+    return lambda rows: [*rows, item]
+
+
+def relabelled(manifests):
+    """The Linux receipt, its platform named Darwin, in the Darwin receipt's place."""
+    of_os(manifests, "Darwin").update(copy.deepcopy(of_os(manifests, "Linux")), os="Darwin")
+
+
+_DESELECTED = _OBSERVER + "_reduction_blocker_reports_nothing"
+_FILLER = "tests/test_jevdrill_queue.py::test_unnamed_0"
+# In Darwin's witness, item 3's record is the last but one and item 8's the last.
+_X, _L = "witnesses records -2 explicit_reports ", "witnesses records -1 local_execution "
+_A_ROW = {"execution_run_id": "run-a", "task_id": "task-A", "content": None}
+_TRUE_PEER = {**LOCAL, "pid_peer": True, "pid_sent": 1, "pid_found": 1, "ancestry": [1, 100]}
+_NO_DIGESTS = {**LOCAL, "child_digest": "", "parent_digest": ""}
+_ONE_RUN = lambda r: json.loads(json.dumps(r).replace("run-b", "run-a"))
+_PEERS = ("pid_sent", "pid_found", "pid_peer")
+_AS_PROBE = {**LOCAL, **dict.fromkeys(_PEERS, 100), "ancestry": [100, 200, 100]}
+_NEGATIVE = {**LOCAL, **dict.fromkeys(_PEERS, -3), "ancestry": [-3, 200, 100]}
+_UNMOVED = {"records": 2, "dispositions": {"deleted": 1}}
+_NONE_GONE = {"deleted_task": "task-C", "status_second": _UNMOVED}
+_UNTYPED = _appended({**_A_ROW, "task_id": []})
+_BAD_X, _REFUSED = "malformed explicit_reports record", "launch refused, unavailable or failed"
+_PROBE_ROW = {"id": "research.evaluation.host.test_bridge_probe::test_added", "outcome": "passed"}
+_TOTAL, _IN = "companion test count not exact", "deselected companion test in the selection: "
+_ENTERED = "failed, skipped or inexact entered assertions"
+_LOCAL_ELSEWHERE, _CMD = "local_execution" + _ELSEWHERE, "companion command is not the expected"
+_ROW_OF, _SKIP = (
+    "companion assertions tests/{}.py::* outcome",
+    "failed or skipped companion test: tests/",
+)
+# Darwin's receipt: an item 3 or item 8 record absent, repeated, or failing one limb.
+RECORD_BREAKS = {
+    "explicit-absent": ("witnesses records -2", "del", "explicit_reports" + _ELSEWHERE),
+    "explicit-twice": ("witnesses records", lambda r: [*r, r[-2]], "explicit_reports" + _ELSEWHERE),
+    "explicit-extra-key": (_X + "extra", 1, "explicit_reports record without exactly its ten"),
+    "explicit-reordered": (_X + "sent", lambda sent: sent[::-1], "not E1 to E4, each queued"),
+    "explicit-not-read-after": (_X + "sent 0 read_after", [], "not in exactly one row of each"),
+    "explicit-e4-under-a": (_X + "first_read rows 5 execution_run_id", "run-a", "another run"),
+    "explicit-records-off": (_X + "status_second records", 3, "rows differ from its status's"),
+    "explicit-deleted-kept": (_X + "second_read rows", lambda r: [*r, _A_ROW], "rows kept or"),
+    "explicit-loss-uncounted": (_X + "status_second dispositions deleted", 4, "loss not counted"),
+    "explicit-importable": (_X + "second_read host_importable", True, "was importable"),
+    "local-absent": ("witnesses records -1", "del", "local_execution" + _ELSEWHERE),
+    "local-key-missing": (_L + "launcher_pid", "del", "without exactly its fifteen keys"),
+    "local-refused": (_L + "refusal", "refused", "launch refused, unavailable or failed"),
+    "local-peer-null": (_L + "pid_peer", None, "found and peer pids not one process"),
+    "local-peer-true": ("witnesses records -1 local_execution", _TRUE_PEER, "peer pids not one"),
+    "local-ancestry-elsewhere": (_L + "ancestry", [301, 200, 100], "does not descend from"),
+    "local-launcher-null": (_L + "launcher_pid", None, "launcher's process is not in the child's"),
+    "local-digests-empty": ("witnesses records -1 local_execution", _NO_DIGESTS, "digest is not"),
+    "local-child-on-linux": (_L + "child_platform", "linux", "is not on darwin"),
+    "explicit-one-run": (_X[:-1], _ONE_RUN, "another run"),
+    "explicit-not-queued": (_X + "sent 0 answer", "raised OSError", "not E1 to E4, each queued"),
+    "explicit-row-twice": (_X + "sent 0 read_after", lambda r: [*r, r[-1]], "not in exactly one"),
+    "explicit-first-records-off": (_X + "status_first records", 7, "rows differ from its status's"),
+    "explicit-first-importable": (_X + "first_read host_importable", True, "was importable"),
+    "local-sent-is-probe": (_L[:-1], _AS_PROBE, "peer pids not one"),
+    "local-launcher-is-probe": (_L + "launcher_pid", 100, "launcher's process is not in the"),
+    "local-pids-negative": (_L[:-1], _NEGATIVE, "peer pids not one"),
+    "explicit-dispositions-list": (_X + "status_first dispositions", [], _BAD_X),
+    "explicit-task-untyped": (_X + "second_read rows", _UNTYPED, _BAD_X),
+    "explicit-nothing-deleted": (_X[:-1], lambda r: {**r, **_NONE_GONE}, "rows kept or their loss"),
+    "explicit-shared-content": (_X + "sent 1 content", "E1", "two reports share one content"),
+    "local-digests-differ": (_L + "parent_digest", "f" * 64, "digest is not"),
+    "local-probe-not-ancestor": (_L + "ancestry", [300, 200], "does not descend from"),
+    "local-returncode": (_L + "returncode", 1, _REFUSED),
+    "local-not-connected": (_L + "connected", False, _REFUSED),
+    "local-not-available": (_L + "available", False, _REFUSED),
+    "local-unavailable-reason": (_L + "unavailable_reason", "x", _REFUSED),
+}
+# Each the only error: a total off by one, the deselected test passing, item 8's record off Darwin.
+ALONE = {
+    "total-1": ("companion assertions " + _FILLER + "*", "del", _TOTAL),
+    "total+1": ("companion assertions", _appended({"node_id": "x", "outcome": "passed"}), _TOTAL),
+    "probes+1": ("witnesses assertions", _appended(_PROBE_ROW), _ENTERED),
+    "deselected": (f"companion assertions {_FILLER}* node_id", _DESELECTED, _IN + _DESELECTED),
+    "local-record": ("witnesses records", _appended({"local_execution": LOCAL}), _LOCAL_ELSEWHERE),
+}
+# Another companion command: a file dropped, added or reordered; a glob; -k; --deselect.
+COMMANDS = {
+    "dropped": lambda c: c[:-5] + c[-4:],
+    "added": lambda c: c[:-2] + ["phase-loop-runtime/tests/test_host_integration_more.py"] + c[-2:],
+    "reordered": lambda c: c[:-4] + [c[-3], c[-4]] + c[-2:],
+    "glob": lambda c: c[:-4] + ["phase-loop-runtime/tests/test_host_integration*.py"] + c[-2:],
+    "k": lambda c: c[:4] + ["-k", "not slow"] + c[4:],
+    "deselect": lambda c: c[:4] + ["--deselect=" + _DESELECTED] + c[4:],
+}
+_BOUND = {node: counts for ids in NINE.values() for node, counts in ids.items()} | _PROBES
+_ADDED = ("test_jevdrill_host_gaps", "test_host_integration", "test_host_integration_runner")
+# Each id one case fewer and more where it runs, one more where not; a skip or failure in each file.
+SL8_BREAKS = {
+    **{
+        f"{os}{change:+}-{node}": (os, counted(node, change), " count not exact: " + node)
+        for node, counts in _BOUND.items()
+        for os in _EVERYWHERE
+        for change in ((-1, 1) if os in counts else (1,))
+    },
+    **{
+        f"{os}-{name}": (os, at(path, value), [f"{os}: {error}"])
+        for os in _EVERYWHERE
+        for name, (path, value, error) in ALONE.items()
+        if os != "Darwin" or name != "local-record"
+    },
+    **{
+        f"{os}-{path}-{outcome}": (os, at(_ROW_OF.format(path), outcome), _SKIP + path)
+        for os in _EVERYWHERE
+        for path in _ADDED
+        for outcome in ("skipped", "failed")
+    },
+    **{
+        f"{os}-command-{name}": (os, at("companion command", change), _CMD)
+        for os in _EVERYWHERE
+        for name, change in COMMANDS.items()
+    },
+    **{n: ("Darwin", at(p, v), e) for n, (p, v, e) in RECORD_BREAKS.items()},
+}
+# FAULTS (HOST SL-8): the missing-Darwin cases, then one case for each other rejection.
+SL8_FAULTS = {
+    "darwin_receipt_missing": lambda ms: ms.remove(of_os(ms, "Darwin")),
+    "linux_relabelled_darwin": relabelled,
+    "linux_relabelled_darwin_command": relabelled,
+    "darwin_without_local_case": "Darwin-1-" + _LOCAL_CASE,
+    "darwin_without_local_probe": "Darwin-1-" + _LOCAL_PROBE,
+    "darwin_without_local_record": "local-absent",
+    "darwin_launch_refused": "local-refused",
+    "one_runner_case_fewer": "Linux-1-" + _OBSERVER,
+    "local_case_on_linux": "Linux+1-" + _LOCAL_CASE,
+    "skipped_host_gaps_case": "Darwin-test_jevdrill_host_gaps-skipped",
+    "companion_files_reordered": "Darwin-command-reordered",
+    "explicit_record_twice": "explicit-twice",
+}
+
+
+def broken_by(name, manifests):
+    """SL8_BREAKS[name] applied to its receipt, with what a collector derives recomputed."""
+    os_name, change, _ = SL8_BREAKS[name]
+    target = of_os(manifests, os_name)
+    change(target)
+    companion = target["companion"]
+    companion["command_sha256"] = runner.companion_command_digest(companion["command"])
+    refresh(target)
+
+
+@pytest.mark.parametrize("name", SL8_BREAKS)
+def test_sl8_each_break_fails_with_its_own_error(evidence, name):
+    """No error before; after, its own error on its own receipt (a list: the only errors)."""
+    manifests, reference = evidence
+    assert runner.receipt_errors(manifests, reference) == []
+    broken_by(name, manifests)
+    errors, (os_name, _, error) = runner.receipt_errors(manifests, reference), SL8_BREAKS[name]
+    if isinstance(error, list):
+        assert errors == error
+    else:
+        assert any(item.startswith(os_name + ": ") and error in item for item in errors), errors
+
+
+def test_sl8_a_malformed_record_field_is_its_own_error_never_a_raise(evidence):
+    """Every field the reducer reads, as a wrong type or a huge number: its own error, no raise."""
+    valid = {**explicit_record(), **LOCAL}
+    names = sorted(runner.EXPLICIT_KEYS - {"active", "identities", "held_report_sends"})
+    for name in names + [*LOCAL]:
+        for value in (7, "text", [1, None], {"x": [{}]}, 10**400, True, None):
+            if type(value) is type(valid[name]) and value == valid[name]:
+                continue
+            manifests, reference = copy.deepcopy(evidence)
+            at((_L if name in LOCAL else _X) + name, value)(of_os(manifests, "Darwin"))
+            refresh(of_os(manifests, "Darwin"))
+            errors = runner.receipt_errors(manifests, reference)
+            assert errors and not any("malformed receipt (" in e for e in errors), (name, value)

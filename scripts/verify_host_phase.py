@@ -83,6 +83,10 @@ COMPANION_FILES = (
     "test_jevdrill_input.py",
     "test_jevdrill_usage.py",
     "test_jevdrill_diagnostics.py",
+    # The nine clauses (HOST SL-8): named one by one, on every platform, in this order.
+    "test_jevdrill_host_gaps.py",
+    "test_host_integration.py",
+    "test_host_integration_runner.py",
 )
 # Left out of the companion command off Linux, as at the tag: usage capture is Linux-only.
 LINUX_ONLY_COMPANION_FILES = (
@@ -181,6 +185,16 @@ SCHEDULER_SWITCH = {"PHASE_LOOP_TDD_EXPECT_SCHED": "1"}
 
 REQUIREMENTS = {f"EC-HOST-{number}" for number in range(1, 5)} | {"IF-0-HOST-1", "IF-0-VC-2"}
 
+# Items 3 and 8 (HOST SL-7, Consiliency/jevdrill#157): conformance tests in HOST's own command.
+_SL7 = tuple(
+    "tests/conformance/test_" + name
+    for name in (
+        "explicit_reports.py::test_accepted_report_is_queued_in_sequence_and_counted",
+        "explicit_reports.py::test_report_stays_with_its_run",
+        "explicit_reports.py::test_loss_is_counted",
+        "local_execution.py::test_ordinary_macos_launch_stays_local",
+    )
+)
 # Every JEV Drill control the clause tables name, with its exact case count, on all three
 # platforms. CONTROL_SOURCES says which command each is counted from. A changed count is a
 # declared change.
@@ -217,8 +231,19 @@ CONTROL_COUNTS = {
     "tests/storage/test_host_notices.py::test_notice_scope_reads_and_cross_producer_deletion": 1,
     "tests/verification/test_host_phase.py::test_missing_companion_configuration_is_failure": 1,
     "tests/verification/test_host_phase.py::test_reducer_accepts_valid_receipts": 1,
-    "tests/verification/test_host_phase.py::test_reducer_rejects_invalid_receipts": 64,
+    "tests/verification/test_host_phase.py::test_reducer_rejects_invalid_receipts": 76,
+    **dict.fromkeys(_SL7, 1),
 }
+# A control of CONTROL_COUNTS that runs only on the platforms named here; absent elsewhere. Its
+# file is selected on every platform, so HOST's command is the same everywhere.
+CONTROL_PLATFORMS = {_SL7[3]: ("Darwin",)}
+
+
+def control_count(node, os_name):
+    """A JEV Drill control's exact count on `os_name`; 0 where it does not run."""
+    return CONTROL_COUNTS[node] if os_name in CONTROL_PLATFORMS.get(node, PLATFORMS) else 0
+
+
 INHERITED = "inherited"
 HOST = "host"
 # The one source each JEV Drill control is counted from (declared change 17). "inherited": its
@@ -259,6 +284,7 @@ CONTROL_SOURCES = {
     "tests/verification/test_host_phase.py::test_missing_companion_configuration_is_failure": HOST,
     "tests/verification/test_host_phase.py::test_reducer_accepts_valid_receipts": HOST,
     "tests/verification/test_host_phase.py::test_reducer_rejects_invalid_receipts": HOST,
+    **dict.fromkeys(_SL7, HOST),
 }
 # HOST's own command selects exactly the files of the controls counted from it, and nothing the
 # ROUTE collector's command selects: no test runs in both.
@@ -319,12 +345,42 @@ _COMPANION = {
         1,
         _ALL,
     ),
+    **{
+        "tests/test_jevdrill_host_gaps.py::" + name: (count, _ALL)
+        for name, count in (
+            ("test_acceptance_failure_builds_bounded_retry_context", 1),
+            ("test_supplied_retry_context_cannot_widen_or_bypass", 1),
+            ("test_unrecorded_supplied_context_never_launches", 1),
+            ("test_deactivation_reports_the_host_limitation", 5),
+            ("test_route_disconnect_carries_advice", 2),
+            ("test_report_disconnect_keeps_backoff_and_advises", 1),
+            ("test_operator_model_is_kept_through_launch", 1),
+            ("test_readiness_expiring_in_a_final_callback_refuses_launch", 1),
+            ("test_readiness_expiring_during_the_started_write_refuses_launch", 1),
+            ("test_lock_wait_cannot_outlive_readiness", 2),
+            ("test_budget_reserves_spawn_time", 1),
+            ("test_over_reserve_spawn_is_bounded_by_the_parent_deadline", 1),
+            ("test_undeclared_identity_makes_no_cli_request", 3),
+            ("test_declared_identity_and_absent_file_still_route", 1),
+        )
+    },
+    "tests/test_host_integration.py::test_disconnect_advice_is_exact_per_operation": (1, _ALL),
+    "tests/test_host_integration_runner.py::test_acceptance_verdicts_reach_the_observer": (
+        21,
+        _ALL,
+    ),
 }
 COMPANION_CONTROL_COUNTS = {
     node: {name: count for name in platforms} for node, (count, platforms) in _COMPANION.items()
 }
 # Every case the companion command selects, by platform: the whole selection is exact.
-COMPANION_TOTALS = {"Linux": 215, "Darwin": 79, "Windows": 79}
+COMPANION_TOTALS = {"Linux": 321, "Darwin": 185, "Windows": 185}
+# The one runner test the deselection removes (test_host_integration_runner.py:278-280 at the
+# pin). Its name begins like the 21-case control; it never counts toward it and must be absent.
+DESELECTED_RUNNER_TEST = (
+    "tests/test_host_integration_runner.py::"
+    "test_acceptance_verdicts_reach_the_observer_reduction_blocker_reports_nothing"
+)
 # Host-integration controls in the conformance fixture's discovery child, on every platform.
 DISCOVERY_CONTROL_COUNTS = {
     "tests/test_jevdrill_discovery.py::test_entered_discovery_requires_harness_decomposition": 1,
@@ -336,19 +392,26 @@ DISCOVERY_CONTROL_COUNTS = {
 }
 DISCOVERY_TOTAL = 14
 # The probe child's cases (Consiliency/jevdrill#114), as the witness names them.
+_BRIDGE = "research/evaluation/host/test_bridge_probe.py::"
 PROBE_COUNTS = {
-    "research/evaluation/host/test_baseline_probe.py::test_paired_baseline": 18,
-    "research/evaluation/host/test_baseline_probe.py::test_routed_negative_control": 2,
-    "research/evaluation/host/test_bridge_probe.py::test_installed_flow_carries_a_judged_task": 1,
-    "research/evaluation/host/test_bridge_probe.py::test_real_bridge": 14,
+    node: {name: count for name in platforms}
+    for node, (count, platforms) in {
+        "research/evaluation/host/test_baseline_probe.py::test_paired_baseline": (18, _ALL),
+        "research/evaluation/host/test_baseline_probe.py::test_routed_negative_control": (2, _ALL),
+        _BRIDGE + "test_installed_flow_carries_a_judged_task": (1, _ALL),
+        _BRIDGE + "test_real_bridge": (14, _ALL),
+        _BRIDGE + "test_explicit_reports_share_the_run_queue": (1, _ALL),
+        _BRIDGE + "test_ordinary_macos_launch_stays_local": (1, {"Darwin": None}),
+    }.items()
 }
-PROBE_TOTAL = 35
+PROBE_TOTALS = {"Linux": 36, "Darwin": 37, "Windows": 36}
 
 _C = "tests/conformance/"
 _A = "tests/test_jevdrill_adapter.py::"
 _Q = "tests/test_jevdrill_queue.py::"
 _D = "tests/test_jevdrill_discovery.py::"
 _L = "tests/test_phase_loop_launcher.py::"
+_G = "tests/test_jevdrill_host_gaps.py::"
 _TWO_TASKS = (
     _C
     + "test_discovery_handoff.py::test_installed_discovery_harness_planning_two_independent_tasks"
@@ -402,7 +465,16 @@ CLAUSES = {
             "tests/application/test_route_integration.py::test_retry_requires_recorded_run_and_remaining_attempt_authority",
         ),
     ),
-    "EC-HOST-1/rerouting-context-host": ("EC-HOST-1", "not_covered", ()),
+    "EC-HOST-1/rerouting-context-host": (
+        "EC-HOST-1",
+        "covered",
+        (
+            _G + "test_acceptance_failure_builds_bounded_retry_context",
+            _G + "test_supplied_retry_context_cannot_widen_or_bypass",
+            _G + "test_unrecorded_supplied_context_never_launches",
+            "tests/test_host_integration_runner.py::test_acceptance_verdicts_reach_the_observer",
+        ),
+    ),
     "EC-HOST-1/guidance-once": (
         "EC-HOST-1",
         "covered",
@@ -413,7 +485,11 @@ CLAUSES = {
         "covered",
         (_A + "test_guidance_is_verified_injected_once_and_deactivated",),
     ),
-    "EC-HOST-1/host-limitations": ("EC-HOST-1", "not_covered", ()),
+    "EC-HOST-1/host-limitations": (
+        "EC-HOST-1",
+        "covered",
+        (_G + "test_deactivation_reports_the_host_limitation",),
+    ),
     "EC-HOST-1/dry-run-ordering": (
         "EC-HOST-1",
         "covered",
@@ -439,7 +515,7 @@ CLAUSES = {
             _C + "test_transport_queue.py::test_entered_ack_loss_and_cross_producer_deletion",
         ),
     ),
-    "EC-HOST-2/explicit-reports-same-queue": ("EC-HOST-2", "not_covered", ()),
+    "EC-HOST-2/explicit-reports-same-queue": ("EC-HOST-2", "covered", _SL7[:3]),
     "EC-HOST-2/redaction": (
         "EC-HOST-2",
         "covered",
@@ -465,7 +541,15 @@ CLAUSES = {
         "covered",
         (_ROUTING + "test_capability_mismatch_carries_supported_refresh_advice",),
     ),
-    "EC-HOST-2/disconnect-advice": ("EC-HOST-2", "not_covered", ()),
+    "EC-HOST-2/disconnect-advice": (
+        "EC-HOST-2",
+        "covered",
+        (
+            _G + "test_route_disconnect_carries_advice",
+            _G + "test_report_disconnect_keeps_backoff_and_advises",
+            "tests/test_host_integration.py::test_disconnect_advice_is_exact_per_operation",
+        ),
+    ),
     "EC-HOST-2/host-choices": ("EC-HOST-2", "covered", (_SUBSTITUTION,)),
     "EC-HOST-2/unknown-telemetry": (
         "EC-HOST-2",
@@ -550,7 +634,11 @@ CLAUSES = {
         "covered",
         (_A + "test_override_staleness_and_final_token_enforcement",),
     ),
-    "EC-HOST-4/retain-model-launch": ("EC-HOST-4", "not_covered", ()),
+    "EC-HOST-4/retain-model-launch": (
+        "EC-HOST-4",
+        "covered",
+        (_G + "test_operator_model_is_kept_through_launch",),
+    ),
     "EC-HOST-4/decline": (
         "EC-HOST-4",
         "covered",
@@ -598,10 +686,32 @@ CLAUSES = {
             "tests/verification/test_host_phase.py::test_reducer_accepts_valid_receipts",
         ),
     ),
-    "scope/readiness-recheck-before-launch": ("scope", "not_covered", ()),
-    "scope/budget-after-host-spawn": ("scope", "not_covered", ()),
-    "scope/ordinary-macos-execution-local": ("scope", "not_covered", ()),
-    "scope/no-silent-forwarding": ("scope", "not_covered", ()),
+    "scope/readiness-recheck-before-launch": (
+        "scope",
+        "covered",
+        (
+            _G + "test_readiness_expiring_in_a_final_callback_refuses_launch",
+            _G + "test_readiness_expiring_during_the_started_write_refuses_launch",
+            _G + "test_lock_wait_cannot_outlive_readiness",
+        ),
+    ),
+    "scope/budget-after-host-spawn": (
+        "scope",
+        "covered",
+        (
+            _G + "test_budget_reserves_spawn_time",
+            _G + "test_over_reserve_spawn_is_bounded_by_the_parent_deadline",
+        ),
+    ),
+    "scope/ordinary-macos-execution-local": ("scope", "covered", _SL7[3:]),
+    "scope/no-silent-forwarding": (
+        "scope",
+        "covered",
+        (
+            _G + "test_undeclared_identity_makes_no_cli_request",
+            _G + "test_declared_identity_and_absent_file_still_route",
+        ),
+    ),
 }
 # The JEV Drill controls of each criterion; each is counted from its source in CONTROL_SOURCES.
 CONTROLS = {
@@ -1713,7 +1823,125 @@ def _dotted(node):
     return path.removesuffix(".py").replace("/", ".") + "::" + name
 
 
-def witness_errors(witness):
+# The keys of SL-7's two records (Consiliency/jevdrill#157), exactly.
+EXPLICIT_KEYS = {
+    *("runs", "active", "sent", "identities", "held_report_sends", "first_read"),
+    *("status_first", "deleted_task", "second_read", "status_second"),
+}
+LOCAL_KEYS = {
+    *("connected", "pid_peer", "pid_sent", "pid_found", "ancestry", "parent_pid"),
+    *("child_platform", "parent_platform", "child_digest", "parent_digest", "returncode"),
+    *("available", "unavailable_reason", "refusal", "launcher_pid"),
+}
+
+
+def _number(value):
+    """An integer that is not a boolean."""
+    return type(value) is int
+
+
+def _read_rows(value):
+    """The rows of one read of the queue, or None unless every row is an object."""
+    return value if isinstance(value, list) and all(isinstance(r, dict) for r in value) else None
+
+
+def _explicit_errors(record):
+    """Item 3's record checked against itself (HOST SL-8); types before any comparison."""
+    if not isinstance(record, dict) or set(record) != EXPLICIT_KEYS:
+        return ["explicit_reports record without exactly its ten keys"]
+    runs, sent = record["runs"], record["sent"]
+    reads = [record["first_read"], record["second_read"]]
+    statuses = [record["status_first"], record["status_second"]]
+    rows = [_read_rows(_dict(read).get("rows")) for read in reads]
+    if (
+        not isinstance(runs, dict)
+        or set(runs) != {"A", "B"}
+        or not all(isinstance(run, str) and run for run in runs.values())
+        or not isinstance(sent, list)
+        or not all(
+            isinstance(r, dict) and _read_rows(r.get("read_after")) is not None for r in sent
+        )
+        or None in rows
+        or not all(isinstance(status, dict) for status in statuses)
+        or not all(isinstance(status.get("dispositions"), dict) for status in statuses)
+        or not all(isinstance(row.get("task_id"), str) for read in rows for row in read)
+    ):
+        return ["malformed explicit_reports record"]
+    errors = []
+    if [r.get("label") for r in sent] != ["E1", "E2", "E3", "E4"] or any(
+        r.get("answer") != "queued" for r in sent
+    ):
+        errors.append("explicit reports are not E1 to E4, each queued")
+    contents = [r.get("content") for r in sent if isinstance(r.get("content"), str)]
+    if len(set(contents)) != len(contents):
+        errors.append("explicit reports: two reports share one content")
+    for report in sent:
+        content, run = report.get("content"), runs["B" if report.get("label") == "E4" else "A"]
+        found = [
+            [row for row in read if row.get("content") == content]
+            for read in (rows[0], report["read_after"])
+        ]
+        if not isinstance(content, str) or not content or [len(f) for f in found] != [1, 1]:
+            errors.append("explicit report not in exactly one row of each read")
+        elif runs["A"] == runs["B"] or any(f[0].get("execution_run_id") != run for f in found):
+            errors.append("explicit report stored under another run")
+    if any(
+        not _number(status.get("records")) or status["records"] != len(read)
+        for status, read in zip(statuses, rows, strict=True)
+    ):
+        errors.append("explicit reports: a read's rows differ from its status's records")
+    task = record["deleted_task"]
+    deleted = [status["dispositions"].get("deleted", 0) for status in statuses]
+    lost = sum(row["task_id"] == task for row in rows[0])
+    if (
+        not isinstance(task, str)
+        or not all(_number(count) for count in deleted)
+        or any(row["task_id"] == task for row in rows[1])
+        or lost < 1
+        or deleted[1] - deleted[0] != lost
+    ):
+        errors.append("explicit reports: the deleted task's rows kept or their loss not counted")
+    if any(read.get("host_importable") is not False for read in reads):
+        errors.append("explicit reports: the host integration was importable by the reader")
+    return errors
+
+
+def _local_errors(record):
+    """Item 8's record checked against itself (HOST SL-8); types before any comparison."""
+    if not isinstance(record, dict) or set(record) != LOCAL_KEYS:
+        return ["local_execution record without exactly its fifteen keys"]
+    errors = []
+    if (
+        record["connected"] is not True
+        or record["available"] is not True
+        or not _number(record["returncode"])
+        or record["returncode"] != 0
+        or record["refusal"] is not None
+        or record["unavailable_reason"] is not None
+    ):
+        errors.append("ordinary macOS launch refused, unavailable or failed")
+    pid, parent, ancestry = record["pid_sent"], record["parent_pid"], record["ancestry"]
+    pids = [record[key] for key in ("pid_sent", "pid_found", "pid_peer", "parent_pid")]
+    if not all(_number(value) and value > 0 for value in pids) or not (
+        pids[0] == pids[1] == pids[2] != parent
+    ):
+        errors.append(
+            "local execution: sent, found and peer pids not one process apart from the probe"
+        )
+    listed = isinstance(ancestry, list) and bool(ancestry) and all(map(_number, ancestry))
+    if not listed or ancestry[0] != pid or parent not in ancestry[1:]:
+        errors.append("local execution: the child does not descend from the probe")
+    launcher = record["launcher_pid"]
+    if not listed or not _number(launcher) or launcher not in ancestry or launcher == parent:
+        errors.append("local execution: the launcher's process is not in the child's ancestry")
+    if not _is_digest(record["child_digest"]) or record["child_digest"] != record["parent_digest"]:
+        errors.append("local execution: the child's machine digest is not the probe's")
+    if not record["child_platform"] == record["parent_platform"] == "darwin":
+        errors.append("local execution: the child or the probe is not on darwin")
+    return errors
+
+
+def witness_errors(witness, os_name):
     errors = []
     if (
         not isinstance(witness, dict)
@@ -1730,15 +1958,23 @@ def witness_errors(witness):
     ]
     if (
         not well_formed
-        or len(assertions) != PROBE_TOTAL + DISCOVERY_TOTAL
+        or len(assertions) != PROBE_TOTALS.get(os_name, -1) + DISCOVERY_TOTAL
         or len(discovery) != DISCOVERY_TOTAL
         or len({row["id"] for row in assertions}) != len(assertions)
         or any(row["outcome"] != "passed" for row in assertions)
     ):
         errors.append("failed, skipped or inexact entered assertions")
-    for node, count in PROBE_COUNTS.items():
-        if _count(assertions, "id", _dotted(node)) != count:
+    for node, counts in PROBE_COUNTS.items():
+        if _count(assertions, "id", _dotted(node)) != counts.get(os_name, 0):
             errors.append("probe count not exact: " + node)
+    for key, check, platforms in (
+        ("explicit_reports", _explicit_errors, PLATFORMS),
+        ("local_execution", _local_errors, ("Darwin",)),
+    ):
+        found = [row[key] for row in records if key in row]
+        if len(found) != (os_name in platforms):
+            errors.append(f"{key} record absent, repeated or on a platform where it does not run")
+        errors.extend(error for value in found for error in check(value))
     if (
         witness.get("holdouts_opened") is not False
         or witness.get("promotion_eligible") is not False
@@ -1963,6 +2199,8 @@ def _companion_errors(companion, os_name, handoff, reference):
     for node, counts in COMPANION_CONTROL_COUNTS.items():
         if _count(assertions, "node_id", node) != counts.get(os_name, 0):
             errors.append("companion control count not exact: " + node)
+    if _matching(assertions, DESELECTED_RUNNER_TEST):
+        errors.append("deselected companion test in the selection: " + DESELECTED_RUNNER_TEST)
     return errors
 
 
@@ -2004,13 +2242,13 @@ def _host_command_errors(host):
     return errors
 
 
-def _source_errors(inherited_rows, host_rows):
+def _source_errors(inherited_rows, host_rows, os_name):
     """Each control counted exactly, from its one stated source; none found in both commands."""
     errors = []
     both = {row["node_id"] for row in inherited_rows} & {row["node_id"] for row in host_rows}
     errors.extend("a test ran in both commands: " + node for node in sorted(both))
     sources = {INHERITED: inherited_rows, HOST: host_rows}
-    for node, count in CONTROL_COUNTS.items():
+    for node in CONTROL_COUNTS:
         source = CONTROL_SOURCES.get(node)
         if source not in sources:
             errors.append("control without a stated source: " + node)
@@ -2020,7 +2258,7 @@ def _source_errors(inherited_rows, host_rows):
         elsewhere = _matching(other, node)
         if elsewhere:
             errors.append("control counted from two sources: " + node)
-        if _count(own, "node_id", node) != count or elsewhere:
+        if _count(own, "node_id", node) != control_count(node, os_name) or elsewhere:
             errors.append("HOST control count not exact: " + node)
         if any(row["outcome"] != "passed" for row in _matching(own, node) + elsewhere):
             errors.append("failed or skipped HOST control: " + node)
@@ -2161,7 +2399,7 @@ def _platform_errors(manifest, identity, root, reference, handoff, route_digest)
         errors.append("missing HOST command receipt")
     errors.extend(_host_command_errors(host))
     host_rows, _ = _rows(host.get("assertions"), "node_id")
-    errors.extend(_source_errors(rows, host_rows))
+    errors.extend(_source_errors(rows, host_rows, identity[0]))
     if manifest.get("failed_ids") != failure_summary(manifest)[0]:
         errors.append("failed_ids disagrees with the assertions")
     if manifest.get("failed_checks") != failure_summary(manifest)[1]:
@@ -2175,7 +2413,7 @@ def _platform_errors(manifest, identity, root, reference, handoff, route_digest)
     witness = manifest.get("witnesses")
     if manifest.get("witness_sha256") != digest_value(witness):
         errors.append("witness digest mismatch")
-    errors.extend(witness_errors(witness))
+    errors.extend(witness_errors(witness, identity[0]))
     discovery = _dict(witness).get("companion_discovery")
     errors.extend(_discovery_errors(discovery, _dict(reference.get("companion")).get("digest")))
     # The witness's discovery ids and the integrated discovery receipt's are the same run.
@@ -2232,6 +2470,7 @@ def coverage_errors(root):
             or deselected.get("class") != DESELECTED_LAUNCHER_CLASS
             or deselected.get("count") != DESELECTED_LAUNCHER_COUNT
             or deselected.get("marker") != DESELECTION[1].removeprefix("not ")
+            or deselected.get("runner_test") != DESELECTED_RUNNER_TEST
         ):
             errors.append("deselected launcher tests misstated")
     except OSError, ValueError, KeyError, TypeError, AttributeError:
@@ -2249,11 +2488,34 @@ def coverage_errors(root):
     return errors
 
 
+CLAUSE_STATUSES = ("covered", "not_covered", "outside_reading")
+
+
+def clause_errors():
+    """A covered clause binds a control counted on some platform; every status is known; only
+    EC-HOST-3/live-evaluation is read as outside its criterion (HOST SL-8)."""
+    errors = []
+    table = expected_control_table()
+    for name, (_criterion, status, nodes) in sorted(CLAUSES.items()):
+        if status not in CLAUSE_STATUSES:
+            errors.append("clause with an unknown status: " + name)
+        elif status == "covered" and (
+            not nodes or any(not any(_dict(table.get(n)).get("counts", {}).values()) for n in nodes)
+        ):
+            errors.append("clause covered with no control bound: " + name)
+    if outside_reading() != ["EC-HOST-3/live-evaluation"]:
+        errors.append(
+            "clauses outside the plan's reading are not exactly EC-HOST-3/live-evaluation"
+        )
+    return errors
+
+
 def expected_control_table():
     """Each control: where it runs, and its exact count on each platform it runs on."""
     table = {}
-    for node, count in CONTROL_COUNTS.items():
-        table[node] = {"suite": "jevdrill", "counts": {name: count for name in PLATFORMS}}
+    for node in CONTROL_COUNTS:
+        counts = {name: control_count(node, name) for name in PLATFORMS}
+        table[node] = {"suite": "jevdrill", "counts": {k: v for k, v in counts.items() if v}}
     for node, counts in COMPANION_CONTROL_COUNTS.items():
         table[node] = {"suite": "companion", "counts": dict(counts)}
     for node, count in DISCOVERY_CONTROL_COUNTS.items():
@@ -2353,6 +2615,7 @@ def receipt_errors(manifests, reference, root=ROOT, *, required_platforms=None, 
     required = MATRIX if required_platforms is None else required_platforms
     errors.extend(f"missing {name}/Python {minor}" for name, minor in sorted(required - seen))
     errors.extend(coverage_errors(root))
+    errors.extend(clause_errors())
     return sorted(set(errors))
 
 
