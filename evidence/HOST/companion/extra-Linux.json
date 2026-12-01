@@ -1,0 +1,31 @@
+{
+  "repository": "Consiliency/agent-harness",
+  "commit": "99259486185ef57ca20acecfea20135fbdc42ba2",
+  "platform": "Linux",
+  "ids": [
+    "tests/test_launcher_liveness.py::LauncherLivenessTest::test_cpu_active_quiet_child_is_not_torn_down_for_stale_output_only",
+    "tests/test_launcher_liveness.py::LauncherLivenessTest::test_launch_without_log_closes_stdin_when_no_payload",
+    "tests/test_launcher_liveness.py::LauncherLivenessTest::test_macos_leased_execution_rejects_before_spawn",
+    "tests/test_launcher_liveness.py::LauncherLivenessTest::test_observed_launch_closes_stdin_when_no_payload",
+    "tests/test_launcher_liveness.py::LauncherLivenessTest::test_process_group_cpu_activity_prevents_stale_cleanup",
+    "tests/test_launcher_liveness.py::LauncherLivenessTest::test_stale_cpu_idle_child_is_torn_down_and_marked_stalled",
+    "tests/test_launcher_liveness.py::LauncherLivenessTest::test_stale_cpu_unknown_child_is_torn_down_after_grace",
+    "tests/test_launcher_liveness.py::LauncherLivenessTest::test_timeout_launch_records_salvage_snapshot",
+    "tests/test_launcher_liveness.py::LauncherLivenessTest::test_unobserved_child_still_stall_detected_via_ephemeral_monitor",
+    "tests/test_launcher_liveness.py::LauncherLivenessTest::test_unobserved_child_without_ephemeral_monitor_uses_the_launch_seam",
+    "tests/test_windows_locking.py::test_blocking_contender_waits_for_release",
+    "tests/test_windows_locking.py::test_broker_nested_lock_preserves_outer_ownership",
+    "tests/test_windows_locking.py::test_contention_preserves_bytes_and_offset[]",
+    "tests/test_windows_locking.py::test_contention_preserves_bytes_and_offset[{\"generation\":\"unchanged\"}\\n]",
+    "tests/test_windows_locking.py::test_dispatch_explicit_identity_reenters_and_competitor_is_rejected",
+    "tests/test_windows_locking.py::test_generation_lease_access_error_is_not_contention",
+    "tests/test_windows_locking.py::test_generation_lease_duplicate_retains_ownership",
+    "tests/test_windows_locking.py::test_generation_lease_explicit_child_handoff",
+    "tests/test_windows_locking.py::test_invalid_descriptor_is_not_contention",
+    "tests/test_windows_locking.py::test_process_death_releases_ownership[lease]",
+    "tests/test_windows_locking.py::test_process_death_releases_ownership[record]",
+    "tests/test_windows_locking.py::test_production_imports",
+    "tests/test_windows_locking.py::test_qualification_has_no_module_level_fcntl",
+    "tests/test_windows_locking.py::test_unsupported_qualification_cannot_admit"
+  ]
+}
