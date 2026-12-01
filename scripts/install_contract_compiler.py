@@ -1,13 +1,43 @@
-"""Install the pinned compiler using the upstream release checksum."""
+"""Install the pinned compiler, comparing its archive with the sha256 pinned here."""
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
 import platform
+import sys
 import tarfile
+import time
 import urllib.request
 import zipfile
+
+BASE = "https://github.com/boundaryml/baml/releases/download/baml-language-0.20.1/"
+# The bytes the release served on 2026-12-01, for the three hosted runners only.
+PINS = {
+    "baml-language-0.20.1-aarch64-apple-darwin.tar.gz": "baa9793aae8a4b3472a8c9f34043b213e0170cf4eee8a7ecf03806cbd8713db8",
+    "baml-language-0.20.1-x86_64-pc-windows-msvc.zip": "14c71c0724064ad66004a6d934d669c5acc1e6fdd2bbd77129d693302a3bb795",
+    "baml-language-0.20.1-x86_64-unknown-linux-gnu.tar.gz": "6067729f14483eca4ab61bfcd3c1921818e9ecc66da035bc64fbbfeb850e2795",
+}
+WAITS = (5, 20)  # Seconds before the second and the third try.
+
+
+def download(url):
+    for number, wait in enumerate((*WAITS, None), 1):
+        try:
+            # A new request each time, so a new redirect is issued. The whole body is read here,
+            # so one shorter than announced is a refused try and never a checksum mismatch.
+            with urllib.request.urlopen(url, timeout=60) as response:
+                return response.read()
+        except (OSError, http.client.HTTPException) as error:
+            reason = " ".join(f"{type(error).__name__}: {error}".split())
+            print(
+                f"compiler download: try {number} of {len(WAITS) + 1} refused: {reason}",
+                file=sys.stderr,
+            )
+            if wait is None:
+                raise
+        time.sleep(wait)
 
 
 def install(directory):
@@ -15,15 +45,17 @@ def install(directory):
     target = {"Linux": "unknown-linux-gnu", "Darwin": "apple-darwin", "Windows": "pc-windows-msvc"}[platform.system()]
     suffix = "zip" if platform.system() == "Windows" else "tar.gz"
     name = f"baml-language-0.20.1-{machine}-{target}.{suffix}"
-    base = "https://github.com/boundaryml/baml/releases/download/baml-language-0.20.1/"
+    if name not in PINS:
+        raise ValueError(f"compiler archive has no pinned checksum: {name}")
+    content = download(BASE + name)
+    actual = hashlib.sha256(content).hexdigest()
+    if actual != PINS[name]:
+        raise ValueError(
+            f"compiler archive checksum mismatch: {name}: pinned {PINS[name]}, downloaded {actual}"
+        )
     directory.mkdir(parents=True, exist_ok=True)
     archive = directory / name
-    urllib.request.urlretrieve(base + name, archive)
-    with urllib.request.urlopen(base + name + ".sha256", timeout=60) as response:
-        expected = response.read().decode().split()[0]
-    actual = hashlib.sha256(archive.read_bytes()).hexdigest()
-    if actual != expected:
-        raise ValueError("compiler archive checksum mismatch")
+    archive.write_bytes(content)
     if suffix == "zip":
         with zipfile.ZipFile(archive) as file:
             file.extractall(directory)
