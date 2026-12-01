@@ -6,7 +6,10 @@
     "JD-083",
     "JD-084"
   ],
-  "roadmap_text_amended": false,
+  "roadmap_text_amended": true,
+  "roadmap_text_amended_for": [
+    "EC-HOST-3"
+  ],
   "target_surfaces": [
     "shared event/adapter contracts",
     "platform execution boundaries"
