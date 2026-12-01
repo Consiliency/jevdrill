@@ -2,7 +2,7 @@
 phase_loop_plan_version: 1
 phase: PREPARE
 roadmap: specs/phase-plans-v1.md
-roadmap_sha256: 4ecbf27188b634d6ea5346cd67d61ab36d50d3ad0416a9a6d0d2602bb2698ab8
+roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 ---
 
 # PREPARE: Release preparation and governance readiness
@@ -139,8 +139,8 @@ reduction above.
 | Criterion | Verified or planned | Left not covered there |
 | --- | --- | --- |
 | EC-ROUTE-5 to 7 | ROUTE verifier on `main` (`scripts/verify_route_phase.py:70-85`), passing in `route.yml` | None reported; the evidence is synthetic (`docs/route-readiness.md:73-75`), and real decomposition is HOST's (`docs/drill-roadmap-map.md:43`) |
-| EC-HOST-4 | HOST plan, EC-HOST-4 rows | A launch that keeps the harness's current model |
-| EC-LEARN-5 | LEARN plan, EC-LEARN-5 rows | "Comparable evidence can inform later discovery and task selection" |
+| EC-HOST-4 | HOST plan, EC-HOST-4 rows | None reported (`evidence/HOST/coverage.json`) |
+| EC-LEARN-5 | LEARN plan, EC-LEARN-5 rows | "Comparable evidence can inform later discovery and task selection": deferred there, and EXPERIMENT's to meet for IF-0-EXPERIMENT-1 (`specs/phase-plans-v1.md:359`); a clause LEARN's verdict lists as `deferred` is not a covered one |
 | EC-EXPERIMENT-4 | EXPERIMENT plan, its EC-EXPERIMENT-4 table | Every clause: needs an owner input |
 
 **Gates**
@@ -357,7 +357,8 @@ a malformed receipt reported, not raised.
 owner-set value, a holdout or a review the owner names is reported "not
 covered: needs an owner input" and blocks IF-0-PREPARE-1 like any other.
 IF-0-PREPARE-1 is not produced while any consumed gate would not be. Today
-five HOST clauses and one LEARN clause are not covered, and the EXPERIMENT
+EC-LEARN-5's deferred clause is not covered, which blocks IF-0-EXPERIMENT-1
+(`specs/phase-plans-v1.md:359`), and the EXPERIMENT
 verdict is `blocked` by design (the LEARN and EXPERIMENT plans, "The
 verifier"). A consumed verdict that is `blocked` is reduced, not treated as a
 failed run: the PREPARE verdict is then `blocked`, with its reasons. A native job fails if setup, collection or a required control fails.

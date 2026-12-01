@@ -2,7 +2,7 @@
 phase_loop_plan_version: 1
 phase: ROUTE
 roadmap: specs/phase-plans-v1.md
-roadmap_sha256: 4ecbf27188b634d6ea5346cd67d61ab36d50d3ad0416a9a6d0d2602bb2698ab8
+roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 ---
 
 # ROUTE: Durable routing core

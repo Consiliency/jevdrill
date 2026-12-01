@@ -2,7 +2,7 @@
 phase_loop_plan_version: 1
 phase: LEARN
 roadmap: specs/phase-plans-v1.md
-roadmap_sha256: 4ecbf27188b634d6ea5346cd67d61ab36d50d3ad0416a9a6d0d2602bb2698ab8
+roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 ---
 
 # LEARN: Local learning and maintenance
@@ -10,8 +10,8 @@ roadmap_sha256: 4ecbf27188b634d6ea5346cd67d61ab36d50d3ad0416a9a6d0d2602bb2698ab8
 > Review status: draft written by Claude Opus 5.5. Board: a Fable 5.2 president
 > and three seats (correctness, security and privacy, alternate vendor); one
 > round and a confirmation. Pull request: Consiliency/jevdrill#92; amended by
-> #122 (SL-7), #126 and #131 (SL-8), and #143 (SL-9). A reviewed plan; it verifies
-> no criterion.
+> #122 (SL-7), #126 and #131 (SL-8), #143 (SL-9) and #180 (the roadmap's
+> amendment). A reviewed plan; it verifies no criterion.
 
 ## Context
 
@@ -38,8 +38,9 @@ one that needs the host integration,
 remake its records, and receipts, verdicts and history are never committed.
 
 **Exists nowhere:** an accepted host-integration commit, a hosted LEARN
-receipt or expected-test list, the controls marked "D new", or use of an
-installed scheduler or real key store.
+receipt or expected-test list, the controls marked "D new", use of an
+installed scheduler, a key stored in or read back from a real key store, or a
+LEARN control reaching one.
 
 ## External Inputs
 
@@ -118,7 +119,7 @@ verified.
 | Clause | Implementation | Control | Falsifier | Evidence |
 | --- | --- | --- | --- | --- |
 | Observations link discovery choices and task configurations to actual outcomes | `storage.py:777-797`, `:945-998` | main `test_observations.py::test_terminal_applied_ids_corrections_and_unrelated_runs_remain_authoritative`, `::test_no_guidance_discoveries_keep_authoritative_boundaries_despite_forged_family_labels`, `tests/storage/test_learning_lineage.py::test_forged_learning_link_enters_storage_and_is_rejected` [4], `::test_cross_producer_objective_tombstone_suppresses_analysis_but_keeps_task_reports`; main, deselected, needing the host integration: `test_installed_discovery_host_tasks_reports_analysis_and_entered_denials` with the reducer's witness check | A forged, missing or deleted link analysed; two tasks merged; an applied identity from the caller | native CI run; needs the host integration |
-| Comparable evidence can inform later discovery and task selection | None | Not covered: no path carries LEARN evidence into `DiscoveryInputs` (`baml_src/discovery.baml:24-31`) or into selection, which reads only host-supplied candidate evidence and authorized ordering (`routing.py:241`, `:253`); no test sends it either way; no contract change is planned | — | needs an owner input |
+| Comparable evidence can inform later discovery and task selection | None | Deferred and not covered (`specs/phase-plans-v1.md:359`): nothing carries LEARN's observations or analysis into `DiscoveryInputs` (`baml_src/discovery.baml:24-31`) or into selection, which reads host-supplied candidate evidence, JEV Drill's own judgment where the host gives none and judgments are enabled, authorized ordering (`routing.py:241`, `:253`) and, on a retry, stored reports; no test sends it either way; no contract change is planned | — | — |
 | Missing data, host preference, substitutions and measured failures stay distinct | `storage.py:1014-1018`; `analysis.py:709-730` | main the substitution and missing-failed tests | One of the four counted as another | native CI run |
 | Reclassification preserves raw measurements and prior objective versions | `application.py:1283-1286` | main the batch test (groups equal; both versions kept) | Groups recomputed or a version dropped on reclassification | native CI run |
 | No unsupported whole-skill or cross-domain claims | `analysis.py:745-747` | main the incompatible-contexts test [6], the substitution test, `tests/cli/test_learning.py::test_installed_cli_analyze_notices_recovery_and_reject_unknown_claims` (a `whole_skill` request refused by strict parsing) | An assessment classed `observed`, or a group spanning task families | native CI run |
@@ -129,8 +130,8 @@ verified.
 | Item | Control | Falsifier | Evidence |
 | --- | --- | --- | --- |
 | Companion extras | HI `test_windows_locking.py`, `test_launcher_liveness.py`; on Windows also `test_windows_processes.py`, `test_windows_storage.py`; collected ids equal to that platform's list (SL-5) | An id missing, extra, duplicated or not passed | native CI run; needs the host integration |
-| LEARN reducer rejects invalid receipts (plan-level) | D `tests/verification/test_learn_phase.py::test_reducer_rejects_missing_stale_wrong_origin_and_boolean_substitutes` [21, plus one per new rejection], `::test_reducer_accepts_complete_synthetic_input`, `::test_reducer_binds_sorted_groups_and_applied_alternatives_to_authoritative_runs` [3], `::test_windows_extra_command_requires_process_and_storage_controls`, `::test_reducer_rejects_missing_inherited_route_parameter` [one per inherited ROUTE control] | A fault that passes or does not raise its own error, a receipt missing an inherited ROUTE control passing, or a valid one failing | native CI run |
-| IF-0-LEARN-1 | Reducer: every clause covered, its controls passed where they run, three receipts of one run, their HOST part reduced without error | A gate produced with a clause not covered, a platform missing, receipts of different runs or the HOST part failing | native CI run, no model called; needs the host integration |
+| LEARN reducer rejects invalid receipts (plan-level) | D `tests/verification/test_learn_phase.py::test_reducer_rejects_missing_stale_wrong_origin_and_boolean_substitutes` [21, plus one per new rejection], `::test_reducer_accepts_complete_synthetic_input`, `::test_reducer_binds_sorted_groups_and_applied_alternatives_to_authoritative_runs` [3], `::test_windows_extra_command_requires_process_and_storage_controls`, `::test_reducer_rejects_missing_inherited_route_parameter` [one per control counted from the HOST call] | A fault that passes or does not raise its own error, a receipt missing an inherited ROUTE control passing, or a valid one failing | native CI run |
+| IF-0-LEARN-1 | Reducer: every clause covered but the deferred one, its controls passed where they run, three receipts of one run, their HOST part reduced without error | A gate produced with a clause not covered, another clause deferred, a platform missing, receipts of different runs or the HOST part failing | native CI run, no model called; needs the host integration |
 
 ## Readings and points settled
 
@@ -151,7 +152,7 @@ verified.
   on by default with opt-out (`specs/jevdrill-design-input.md:358`); on
   2026-11-22 the owner decided that off by default stands
   (Consiliency/jevdrill#94). This plan verifies `main` as built. Model-assisted analysis does not exist and a request for
-  it is refused (`docs/learn-interfaces.md:35-36`): a condition on a
+  it is refused (`docs/learn-interfaces.md:62-63`): a condition on a
   capability, whose control is the refusal. Nothing builds it.
 - **Benchmark assessments** are read as analysis's objective assessments,
   which keep source metric definitions and objective versions as the nearest
@@ -159,12 +160,14 @@ verified.
   ROUTE catalog inputs (`baml_src/contracts.baml:136-137`), outside the clause.
 - **Evidence kinds.** The scheduler evidence is generated configuration: the
   written entry is parsed and its command run natively; nothing is installed.
-  Every archive key and key-store state is simulated, by an injected key
-  provider or by a replaced `subprocess.run` under `archive_key`
-  (`tests/maintenance/test_maintenance.py:94-105`); `missing` stands for
-  headless Linux, and `locked` behaves identically. The roadmap's rule stands beside both:
-  "Substitute/proxy evidence requires a runner-stamped roadmap amendment before
-  a gate verdict" (`specs/phase-plans-v1.md:354`).
+  In LEARN's evidence every archive key and key-store state is simulated, by an
+  injected key provider, by a replaced `subprocess.run` under `archive_key`
+  (`tests/maintenance/test_maintenance.py:94-105`) or by the verifier's
+  key-store setting (`scripts/verify_learn_phase.py:64`); `missing` stands for
+  headless Linux, and `locked` behaves identically. The
+  roadmap's amendment names both, and with the key-store states EC-LEARN-4's
+  notices clause (`specs/phase-plans-v1.md:360`), under its rule on substitute
+  or proxy evidence (`:354`).
 - **Needing the host integration:** the installed control and the four
   companion files. The files run whole, with no skip where they run (the
   Windows two only on Windows), and may not carry `dotfiles_integration`. The four
@@ -184,8 +187,10 @@ obligations are the HOST plan's "Cross-Repo Gate". LEARN uses the same pinned
 commit and handoff record and pins nothing itself; `learn.yml` follows J1 as the
 HOST plan words it; SL-5 makes the lists of J4.
 
-**Where the evidence comes from.** Two dispatched `learn.yml` runs on GitHub's
-hosted Linux, macOS and Windows runners; a verdict rests on one. The HOST plan's conditional host run
+**Where the evidence comes from.** Dispatched `learn.yml` runs on GitHub's
+hosted Linux, macOS and Windows runners; a verdict rests on one, a gate on one
+after the roadmap's amendment. A rejected run is recorded and supplies no
+evidence. The HOST plan's conditional host run
 applies on its terms: a possibility, not a request.
 
 ## Lane Index & Dependencies
@@ -400,9 +405,10 @@ against each platform's list; module provenance; the coverage record and a
 within its two bounds, LEARN's part within 600 seconds;
 flagging proof over five minutes; a malformed receipt reported, not raised. A
 clause of EC-LEARN-1 to 5 that is not covered is reported so, never as passed,
-and blocks IF-0-LEARN-1. HOST clauses are not covered today
-(`evidence/HOST/coverage.json:54`), so the inherited HOST part would not produce
-IF-0-HOST-1; while that holds, IF-0-LEARN-1 is not produced.
+and blocks IF-0-LEARN-1. The deferred clause is reported as
+`deferred`, never as covered, and does not block. While
+`evidence/HOST/coverage.json` records a HOST clause as not covered, the
+inherited HOST part is blocked and IF-0-LEARN-1 is not produced.
 
 **It reads** the jevdrill checkout and the companion checkout at the pinned
 commit. **It writes** `evidence/LEARN/platforms/` and
@@ -428,7 +434,7 @@ artifact of the run that made it and is never committed.
    were cut while `learn.yml` was not on `main`.
 6. `CONTROLS` and `evidence/LEARN/coverage.json` become the tables'
    controls, a parametrized one whole with its count (`[4]` and `[6]` where the
-   tag named one and three cases), and record the clause not covered. Reason:
+   tag named one and three cases), and record the clause with no control. Reason:
    the verdict binds the rows; Consiliency/jevdrill#71.
 7. Same-run receipts only; any other is a diagnostic, never uploaded.
    Reason: Consiliency/jevdrill#73.
@@ -447,11 +453,16 @@ artifact of the run that made it and is never committed.
 12. As HOST's change 17: one unmodified HOST call, all else LEARN's part in
     LEARN's own commands, no test in two. Reason: `host.yml` run 45279806415,
     638.98 seconds on macOS.
+13. A third clause status and verdict field, `deferred`, for EC-LEARN-5's one
+    deferred clause alone, accepted only while the roadmap holds the
+    amendment's words. Reason: the roadmap's amendment
+    (`specs/phase-plans-v1.md:359`).
 
 ## Acceptance Criteria
 
 - [ ] EC-LEARN-1, EC-LEARN-2, EC-LEARN-3, EC-LEARN-4, EC-LEARN-5 — by the
-  controls and falsifiers of the clause tables, reduced by SL-4's verifier from SL-5's run.
+  controls and falsifiers of the clause tables, reduced by SL-4's verifier from
+  the run after the roadmap's amendment.
 
 ## This plan may not claim
 
@@ -480,6 +491,9 @@ artifact of the run that made it and is never committed.
   tasks routed with it or from notices copied into decisions, or that request
   text such a task supplied is gone: those records go when their task is
   deleted.
+- That a finished deletion leaves none of Consiliency/jevdrill#154's residues:
+  matchable digests, a cursor, notices under another task, content admitted under
+  a deleted discovery's identity.
 - Ratified review, publication, adoption or release readiness.
 
 ## Attached backlog
@@ -499,14 +513,14 @@ artifact of the run that made it and is never committed.
 
 ## Owner inputs
 
-- **Who takes the host integration to a merged state**, as in the HOST plan.
-  Without it only SL-1 to SL-3 and SL-7 to SL-9 can run.
-- **Closing the LEARN gate**, including whether generated scheduler
-  configuration and simulated key-store states satisfy EC-LEARN-2 and 3 under
-  `specs/phase-plans-v1.md:354`, and what to do about each clause not covered,
-  which blocks the verifier's gate:
-  - EC-LEARN-5, "comparable evidence can inform later discovery and task
-    selection": no path on `main` for either half. For selection the candidate
+- **Closing the LEARN gate.** On 2026-12-01 the owner chose that the roadmap's
+  amendment:
+  - names the generated scheduler configuration of EC-LEARN-2 and the simulated
+    keys and key-store states of EC-LEARN-3 as substitute evidence under
+    `specs/phase-plans-v1.md:354`;
+  - defers EC-LEARN-5's "comparable evidence can inform later discovery and task
+    selection": not required for IF-0-LEARN-1, an open requirement for a later
+    phase. No path on `main` for either half. For selection the candidate
     fields exist and nothing fills them from analysis; for discovery a contract
     change would be needed, which is the owner's.
 - **The options not chosen** in Consiliency/jevdrill#53 and #58: each changes
@@ -516,7 +530,7 @@ artifact of the run that made it and is never committed.
 ## Execution Notes
 
 Execute serially, one writer per lane; each lane's scope is fixed before it is
-cut and reviewed as this plan was. SL-1 owns any storage migration this plan needs. No edit to `specs/phase-plans-v1.md`,
+cut and reviewed as this plan was. SL-1 owns any storage migration this plan needs. No lane of this plan edits `specs/phase-plans-v1.md`,
 `docs/sanitization-contract.md`, `plans/manifest.json` or
 `scripts/verify_route_phase.py` beyond the backlog's standing limits. Tests use
 synthetic stores and keys only. A control entered through `Application` or the
@@ -530,4 +544,6 @@ how.
 - target surfaces: learning/retention contracts; evidence paths: `evidence/LEARN/spec-delta.json`
 - redaction_posture: `metadata_only`; missing/malformed evidence: `blocker_class=contract_bug`, non-human repair
 
-No roadmap text is amended by this plan.
+The roadmap's text is amended at `specs/phase-plans-v1.md:359-360`, and the
+record says so (`roadmap_text_amended`, `roadmap_text_amended_for`). The
+decision stays `no_spec_delta`: no learning or retention contract changes.

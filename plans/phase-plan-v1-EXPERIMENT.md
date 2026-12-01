@@ -2,7 +2,7 @@
 phase_loop_plan_version: 1
 phase: EXPERIMENT
 roadmap: specs/phase-plans-v1.md
-roadmap_sha256: 4ecbf27188b634d6ea5346cd67d61ab36d50d3ad0416a9a6d0d2602bb2698ab8
+roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 ---
 
 # EXPERIMENT: Comparisons and governed policy updates
@@ -81,6 +81,11 @@ integration; the "D new" controls; a completed study record.
 - [ ] IF-0-EXPERIMENT-1 — Authorized comparisons and objective-scoped
   promotion/rollback (`specs/phase-plans-v1.md:81`).
 - Consumed: IF-0-LEARN-1, as the LEARN plan defines it.
+- By the roadmap's amendment (`specs/phase-plans-v1.md:359`) this phase must
+  meet EC-LEARN-5's deferred clause, "Comparable evidence can inform later
+  discovery and task selection", for IF-0-EXPERIMENT-1. Not covered: no row,
+  lane or control; for discovery it needs a contract change, which is the
+  owner's. It blocks this gate like any other clause not covered.
 
 ## Criteria, clause by clause
 
@@ -349,8 +354,8 @@ record or an owner-set value is reported "not covered: needs an owner input",
 names the input, and blocks IF-0-EXPERIMENT-1 like any other. The whole-phase
 verdict is therefore `blocked` by design. Owner inputs alone do not change
 it: that takes an amendment naming the evidence and its controls.
-IF-0-EXPERIMENT-1 is also not produced while IF-0-LEARN-1 would not be; today
-five HOST clauses and one LEARN clause are not covered.
+IF-0-EXPERIMENT-1 is also not produced while IF-0-LEARN-1 would not be, or
+while EC-LEARN-5's deferred clause is not covered ("Interface Freeze Gates").
 
 **It reads** the jevdrill checkout, the companion at HOST's pinned commit and
 the runtime job's receipt; no study record, proposal or authorization, and
