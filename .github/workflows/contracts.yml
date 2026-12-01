@@ -19,32 +19,8 @@ jobs:
       - run: uv sync --locked
       - run: npm ci
       - name: Install checksum-verified compiler
-        shell: python
-        run: |
-          import hashlib, os, pathlib, platform, tarfile, urllib.request, zipfile
-          machine = {'AMD64': 'x86_64', 'x86_64': 'x86_64', 'arm64': 'aarch64', 'aarch64': 'aarch64'}[platform.machine()]
-          target = {'Linux': 'unknown-linux-gnu', 'Darwin': 'apple-darwin', 'Windows': 'pc-windows-msvc'}[platform.system()]
-          suffix = 'zip' if platform.system() == 'Windows' else 'tar.gz'
-          name = f'baml-language-0.20.1-{machine}-{target}.{suffix}'
-          base = 'https://github.com/boundaryml/baml/releases/download/baml-language-0.20.1/'
-          directory = pathlib.Path(os.environ['RUNNER_TEMP']) / 'jevdrill-compiler'
-          directory.mkdir()
-          archive = directory / name
-          urllib.request.urlretrieve(base + name, archive)
-          with urllib.request.urlopen(base + name + '.sha256') as response:
-              expected = response.read().decode().split()[0]
-          assert hashlib.sha256(archive.read_bytes()).hexdigest() == expected, 'checksum mismatch'
-          if suffix == 'zip':
-              with zipfile.ZipFile(archive) as file:
-                  file.extractall(directory)
-          else:
-              with tarfile.open(archive) as file:
-                  file.extractall(directory, filter='data')
-          executables = list(directory.rglob('baml-cli.exe' if suffix == 'zip' else 'baml-cli'))
-          assert len(executables) == 1
-          with open(os.environ['GITHUB_ENV'], 'a') as file:
-              file.write(f'BAML_CLI={executables[0]}\n')
-              file.write(f'JEVDRILL_PLATFORM={platform.system()}\n')
+        shell: bash
+        run: uv run python scripts/install_contract_compiler.py --directory "$RUNNER_TEMP/jevdrill-compiler"
       - run: uv run python scripts/verify_contract_phase.py --local-only
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
