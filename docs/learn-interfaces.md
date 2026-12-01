@@ -6,11 +6,10 @@ discovery reference. Both the route and analysis settings must explicitly enable
 local analysis. Task opt-outs are permanent across import. Analyze and inspect
 requests whose settings exclude a path or do not enable local analysis return
 `denied`; a record request under such settings stores the context with analysis
-off, which opts the task out permanently, and returns `recorded`. The analysis
-that follows a completed `maintenance` run does not apply those settings: it
-runs with local analysis on and no excluded path, whatever the caller's settings
-are, and still leaves out deleted tasks, opted-out tasks and contexts recorded
-with analysis off (Consiliency/jevdrill#192). User-wide observations require
+off, which opts the task out permanently, and returns `recorded`. A completed
+`maintenance` run saves no analysis and reads no observation: it carries no
+settings, so evidence is updated only by an `analyze` request, under that
+request's settings (Consiliency/jevdrill#192). User-wide observations require
 requesting consent and producer consent; their task/decision/run/discovery
 identities are left out of the observation's source (the source origin is
 `user_wide_redacted`). For an observation linked to a discovery, the group
@@ -92,10 +91,11 @@ with a fixed set of items, every item is reached within
 (Consiliency/jevdrill#45).
 
 When a run completes, the application passes the stored objectives of the last
-analysis to a new analysis, which applies the credential check to them. If
-stored text now fails that check, the command answers `invalid_input` although
-the maintenance work is done and committed, and each later completed run does
-the same until that evidence is replaced (Consiliency/jevdrill#58).
+analysis to a new analysis request that enables no analysis, which applies the
+credential check to them and saves nothing. If stored text now fails that check,
+the command answers `invalid_input` although the maintenance work is done and
+committed, and each later completed run does the same until that evidence is
+replaced (Consiliency/jevdrill#58).
 
 Active raw task/output/context content is prompted at 30 days, archived after
 seven additional days, and expires one year after successful archival with

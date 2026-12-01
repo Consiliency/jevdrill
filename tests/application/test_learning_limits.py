@@ -605,8 +605,8 @@ def test_maintenance_follow_up_analysis_writes_no_policy_record(tmp_path, synthe
     prompted = run == "retire_and_prompt"
     assert result["status"] == "completed" and result["processed"] == 1 + prompted
     assert [n["kind"] for n in result["notices"]] == ["archive_prompt"] * prompted
-    # The follow-up ran over the prior evidence and saved new evidence.
-    assert evidence_revision(app, scope) != revision
+    # The run completed and its follow-up saved nothing.
+    assert evidence_revision(app, scope) == revision
     assert policy_writes(app) == []
     assert policy_rows(app) == before
 
@@ -618,11 +618,12 @@ def test_identical_inputs_give_the_same_later_discovery_and_route(
     """EC-LEARN-5 "Policy writes limited to authorized candidate ordering; no learned
     navigation change" (D new, SL-3).
 
-    The store is copied before the learning step; the learning runs in one copy. Every
-    field of each later result is compared, none left out. The inputs, the request
-    identities among them, are the same in both copies, and the one random value on the
-    path, a discovery's identity (`storage.py:1635`), is pinned to the same sequence in
-    both, so the identities and the trace digests that cover them are compared as well.
+    The store is copied before the step under test, an analysis or a maintenance run;
+    that step runs in one copy. Every field of each later result is compared, none left
+    out. The inputs, the request identities among them, are the same in both copies, and
+    the one random value on the path, a discovery's identity (`storage.py:1635`), is
+    pinned to the same sequence in both, so the identities and the trace digests that
+    cover them are compared as well.
     The later requests are: a discovery with no catalog resource and a route linked to it;
     an unlinked route; a discovery that selects guidance and a route linked to it; the
     failed run's route sent again; a retry of that failed run; and the guided discovery
@@ -647,11 +648,17 @@ def test_identical_inputs_give_the_same_later_discovery_and_route(
         synthetic.now = store.archived + 366 * DAY
         result = after.maintain(maintenance(scope))
         assert result["status"] == "completed" and result["processed"] == 1
-    assert evidence_revision(after, scope) != revision
+    if learning == "analysis":
+        assert evidence_revision(after, scope) != revision
+    else:
+        assert evidence_revision(after, scope) == revision
     assert evidence_revision(before, scope) == revision
-    # The learning step's evidence carries both outcomes and a metric for the policy's
-    # revision; the other copy's does not.
-    assert outcome_groups(after, scope) and outcome_groups(before, scope) == []
+    # The analysis's evidence carries both outcomes and a metric for the policy's revision;
+    # the other copy's does not. Maintenance saves no analysis: neither copy's does.
+    if learning == "analysis":
+        assert outcome_groups(after, scope) and outcome_groups(before, scope) == []
+    else:
+        assert outcome_groups(after, scope) == [] and outcome_groups(before, scope) == []
     # The later requests. A discovery over the whole catalog selects guidance, and a
     # route is linked to it; the failed run's route is sent again (the stored decision
     # comes back) and retried under a retry context.
