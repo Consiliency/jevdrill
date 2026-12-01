@@ -1,6 +1,6 @@
 # HOST readiness
 
-"Readiness" is this file's name, not a claim. This page says what HOST has on `main`, how a run is made, what one run shows and what it does not show. A run does not close a gate or a criterion: closing is the owner's decision, and this page records none. The plan is the [HOST plan](../plans/phase-plan-v1-HOST.md); the host integration's interfaces are in [HOST interfaces](host-interfaces.md).
+"Readiness" is this file's name, not a claim. This page says what HOST has on `main`, how a run is made, what one run shows and what it does not show. A run does not close a gate or a criterion: closing is the owner's decision, and the owner's decisions are recorded under [The gate](#the-gate). The plan is the [HOST plan](../plans/phase-plan-v1-HOST.md); the host integration's interfaces are in [HOST interfaces](host-interfaces.md).
 
 ## On `main`
 
@@ -73,7 +73,11 @@ It means no more than that. Its limits:
 
 ## The gate
 
-The verdict lists `IF-0-HOST-1` under `produced_if_gates`. That is what this run's artifact says. A run does not close a gate or a criterion: closing is the owner's decision, and this page records none. This is the `host.yml` run made after the roadmap's amendment merged (Consiliency/jevdrill#180). The amendment says of itself: "It closes no criterion and no gate."
+The verdict lists `IF-0-HOST-1` under `produced_if_gates`. That is what this run's artifact says. A run does not close a gate or a criterion: closing is the owner's decision. This is the `host.yml` run made after the roadmap's amendment merged (Consiliency/jevdrill#180). The amendment says of itself: "It closes no criterion and no gate."
+
+**The owner's decisions.** On 2026-11-30 the owner recorded EC-HOST-1, EC-HOST-2 and EC-HOST-4 as met on `host.yml` run 46477551406, at jevdrill `113d10309` and the same host-integration commit. That is an earlier run than the one this page reports. On 2026-12-01 the owner closed IF-0-HOST-1 on run 46588521013, at jevdrill `388321ada` and host-integration commit `992594861`, and recorded EC-HOST-3 as met on synthetic evidence, with no live evaluation and no performance claim ([EC-HOST-3](#ec-host-3)).
+
+The limits stay. The closing lifts none, on this page or in the plan. It is the owner's decision about one run at two commits. It is not an independent verification, and it says nothing of quality, performance, cost or savings, of a later commit or run, or of the host integration installed from a release. The plan's boxes and the closeout record, whose `closeout_status` reads `verification_pending`, are unchanged since that run and do not record these decisions.
 
 ## The nine clauses
 
@@ -105,7 +109,7 @@ On `main` the verifier requires a control for each of the nine clauses listed in
 
 The plan's reading of EC-HOST-3 says what evidence it counts, not that the criterion is closed: "Covered by the three-platform contract suites and the frozen synthetic protocol run through the routed path. Every performance claim is recorded as `insufficient_evidence` and the evaluation is labelled synthetic. A live evaluation is outside this reading." ([HOST plan](../plans/phase-plan-v1-HOST.md#readings-and-points-settled)). Each receipt's witness records `"claim_scope": "synthetic_conformance_only"`, `"performance_claims": "insufficient_evidence"` and `"holdouts_opened": false`. The clause "A live development or validation evaluation" is outside that reading: no live evaluation was run, and the verdict lists it under `outside_reading`.
 
-The roadmap's amendment of 2026-12-01 names that evidence, under the roadmap's rule on substitute evidence (line 354): "EC-HOST-3 rests on synthetic evidence (stamp A): the contract suites on three platforms and the fixed protocol of six made-up cases. It stands in for the independent evaluations the criterion asks for. No performance claim follows." ([roadmap](../specs/phase-plans-v1.md), line 358). Stamp A is `host.yml` run 46477551406 at `113d10309`, an earlier run than the one this page reports, and the amendment says that "no gate closes on a stamped run". The plan adds: "Whether that closes the criterion is the owner's decision at the gate."
+The roadmap's amendment of 2026-12-01 names that evidence, under the roadmap's rule on substitute evidence (line 354): "EC-HOST-3 rests on synthetic evidence (stamp A): the contract suites on three platforms and the fixed protocol of six made-up cases. It stands in for the independent evaluations the criterion asks for. No performance claim follows." ([roadmap](../specs/phase-plans-v1.md), line 358). Stamp A is `host.yml` run 46477551406 at `113d10309`, an earlier run than the one this page reports, and the amendment says that "no gate closes on a stamped run". The plan adds: "Whether that closes the criterion is the owner's decision at the gate." The owner's decision of 2026-12-01 is under [The gate](#the-gate).
 
 ## Time
 
