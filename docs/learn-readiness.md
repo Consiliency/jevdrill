@@ -29,7 +29,7 @@ As [`learn.yml` at `6acaa1535`](https://github.com/Consiliency/jevdrill/blob/6ac
 | [native (windows-latest, Windows)](https://github.com/Consiliency/jevdrill/actions/runs/46554301160/job/142325363097) | `success` |
 | [reduce](https://github.com/Consiliency/jevdrill/actions/runs/46554301160/job/142332150556) | `failure` |
 
-**Why the run reads `failure`.** The reduce step exits with an error whenever the verdict is `blocked`. In the reduce job that step, step 9, is the one that failed. No other step of any job failed; step 18 of the reduce job, a post step, is `skipped`.
+**Why the run reads `failure`.** The reduce step exits with an error whenever the verdict is `blocked`. In the reduce job that step, step 9, is the one that failed. No other step of any job failed; step 18 of the reduce job, a post step, is `skipped`. The verdict's fields are under [The verdict](#the-verdict); what a red run does and does not say is under [Red and green](#red-and-green).
 
 The three receipts name jevdrill at `6acaa1535` and the host integration at `992594861`, each with a clean checkout before and after, and all three name run 46554301160, attempt 1. JEV Drill ran on Python 3.14.10 on all three platforms. Each native job's log prints `"local_errors": []` and `"inherited_errors": []`.
 
@@ -64,9 +64,9 @@ The reduce job uploaded the verdict as the run's `learn-verification` artifact. 
 
 The verdict reads `"status": "blocked"` and lists no gate. Its `not_covered` holds one clause of EC-LEARN-5.
 
-The reduction reported no error for the three receipts. `"controls_passed": true` records that, and no more:
+The reduction reported no error for the three receipts. It reported none for the other things it checks, among them the handoff, the coverage record and the closeout record. `"controls_passed": true` records both, and no more:
 
-- It speaks of the controls only: a clause not covered, or a missing list, does not change it.
+- A clause not covered, or a missing list, does not change it.
 - It is one run, at one commit of each repository.
 - The reduction examines receipts written by the job that ran the code under test.
 
@@ -74,7 +74,7 @@ The reduction reported no error for the three receipts. `"controls_passed": true
 
 At `6acaa1535`, the commit of the run, [`coverage.json`](https://github.com/Consiliency/jevdrill/blob/6acaa15351b340b2d0f0aa374afe1e5348567770/evidence/LEARN/coverage.json) holds 33 clauses: 32 have the status `covered` and one `not_covered`. A clause with the status `covered` has a control bound to it; that is not a result. Three of the 32 carry limits in the record: `EC-LEARN-2/yields-to-interactive-work` (Consiliency/jevdrill#136), `EC-LEARN-3/one-year-expiry-notices` (#139) and `EC-LEARN-3/deletion-propagation` (#154 and #21). The record's `claim_scope` is `"native_ci_controls_only"`, and its note says "Nothing here is verified: a verdict is the artifact of the learn.yml run that made it."
 
-The one clause is, in the plan's words, "Comparable evidence can inform later discovery and task selection". The record's `reason`: "Not covered, as the plan says: no path carries LEARN evidence into DiscoveryInputs or into selection, no test sends it either way, and no contract change is planned. It blocks IF-0-LEARN-1 until the owner decides." Those words are about this clause; they do not list what else the gate rests on.
+The one clause is, in the plan's words at that commit, "Comparable evidence can inform later discovery and task selection". The record's `reason`: "Not covered, as the plan says: no path carries LEARN evidence into DiscoveryInputs or into selection, no test sends it either way, and no contract change is planned. It blocks IF-0-LEARN-1 until the owner decides." Those words are about this clause; they do not list what else the gate rests on.
 
 LEARN evidence does not inform later discovery or task selection. What to do about the clause is the owner's decision, and this page records none.
 
@@ -88,7 +88,7 @@ LEARN's command, the installed control and the module probe run with the key-sto
 
 ## The extras and the lists
 
-`missing_lists` is empty, and each platform's extras' ids equal its committed list. The extras are files of the host integration's own tests, two on every platform and two more on Windows; the plan calls the four "host-platform regressions, cited for no LEARN clause". The rows are 14 of `test_windows_locking.py` and 10 of `test_launcher_liveness.py` on each, and on Windows also 19 of `test_windows_processes.py` and 17 of `test_windows_storage.py`. The lists hold no other test's id. The lists are what run 46539469079 collected and passed; this run collected the same ids.
+`missing_lists` is empty, and each platform's extras' ids equal its committed list. The extras are files of the host integration's own tests, two on every platform and two more on Windows; the plan at `6acaa1535` calls the four "host-platform regressions, cited for no LEARN clause". The rows are 14 of `test_windows_locking.py` and 10 of `test_launcher_liveness.py` on each, and on Windows also 19 of `test_windows_processes.py` and 17 of `test_windows_storage.py`. The lists hold no other test's id. The lists are what run 46539469079 collected and passed; this run collected the same ids.
 
 ## The HOST call
 
@@ -106,7 +106,7 @@ At `6acaa1535`, the commit of the run, a receipt whose inherited part is over 60
 
 These are one run's figures, not bounds. The two children run inside HOST's part. The total also holds the HOST call's time outside its two parts, under 0.2 s on each platform.
 
-No limit was missed in run 46554301160, and none had been changed between run 46511993487 and that run. The macOS discovery child took 107.04 s of its 120 s watchdog. A reading on file (Consiliency/jevdrill#177) infers that about 34 s of that is one name lookup made by the test fixture's loopback server. It infers the same lookup in run 46539469079, where the child took 81.50 s. The increase over that run is not explained.
+No limit was missed in run 46554301160, and none had been changed between run 46511993487 and that run. The macOS discovery child took 107.04 s of its 120 s watchdog. A reading on file ([Consiliency/jevdrill#177](https://github.com/Consiliency/jevdrill/issues/177#issuecomment-7298596952)) infers that about 34 s of that is one name lookup made by the test fixture's loopback server. It infers the same lookup in run 46539469079, where the child took 81.50 s. The increase over that run is not explained.
 
 Each receipt records `"deadline_expired": false` in all seven places that hold the field. All three totals are over the five-minute flag, and the verdict lists all three platforms under `proof_cost_over_five_minutes`.
 
