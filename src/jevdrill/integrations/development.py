@@ -263,6 +263,28 @@ class DevelopmentJudge:
             "response": None,
             "reserved_microusd": 2753,
         }
+        # A completed answer is returned without reading the credential; a bad credential is
+        # refused before anything is reserved. The transaction below stays the authority.
+        with closing(sqlite3.connect(self.path, timeout=1)) as db:
+            prior = db.execute(
+                "SELECT payload FROM judgment_calls WHERE identity=?", (identity,)
+            ).fetchone()
+        if prior is not None:
+            recorded = json.loads(prior[0])
+            if (
+                recorded["state"] == "completed"
+                and recorded["configuration_digest"] == self.revision
+                and recorded["request_digest"] == payload["request_digest"]
+            ):
+                return bool(recorded["response"]["answer"]), list(recorded["measurements"])
+            raise ContractError("development_judgment_reservation_denied")
+        try:
+            key = self.credential()
+        except Exception:  # noqa: BLE001 - a host's lookup fails in its own way
+            # Never carry the host's exception text, which can contain credentials.
+            raise ContractError("development_judgment_credential_unavailable") from None
+        if not isinstance(key, str) or not key.strip():
+            raise ContractError("development_judgment_credential_unavailable")
         with closing(sqlite3.connect(self.path, timeout=1)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             count, reserved = db.execute(
@@ -294,7 +316,7 @@ class DevelopmentJudge:
             "path": self.url.path.rstrip("/") + "/systemone",
             "timeout": remaining,
             "body": body,
-            "key": self.credential(),
+            "key": key,
         }
         self._allowed(purpose)
         remaining = min(deadline - monotonic(), (self.deadline_ms - self.clock()) / 1000, 5)
@@ -564,6 +586,8 @@ class DevelopmentRunner:
     The worker lock spans provider calls and container cleanup. A lost worker is
     recovered as incomplete, retaining its reservation and never repeating calls.
     The embedding host owns worker invocation, authority and credential lookup.
+    A completion whose text contains the credential, as an exact substring, fails the run and is
+    not stored.
     A host imports jevdrill before baml_bridge or baml_sdk; otherwise run refuses with
     development_profiling_not_known_off.
     """
@@ -759,6 +783,8 @@ class DevelopmentRunner:
         _, bound, _ = self._inputs(experiment, deadline_ms)
         try:
             self._runtime()
+        except ContractError:
+            raise
         except OSError, ValueError, subprocess.TimeoutExpired:
             raise ContractError("development_runtime_unavailable") from None
         capabilities = [
@@ -1097,6 +1123,8 @@ class DevelopmentRunner:
         observed_model = observed_models[0] if len(observed_models) == 1 else None
         if observed_model is not None and observed_model != profile.model_revision:
             raise ContractError("development_response_model_mismatch")
+        if key in (turn.terminal_text() or ""):
+            raise ContractError("development_output_contains_credential")
         if usage and (
             not 0 <= usage.input_tokens <= profile.input_limit
             or not 0 <= usage.output_tokens <= profile.output_limit

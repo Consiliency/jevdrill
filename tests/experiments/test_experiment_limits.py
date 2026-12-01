@@ -36,16 +36,17 @@ GIB = 1024**3
 RESERVED = 600_000  # What the fixture host reserves for one run, in microdollars.
 DOCKER_INFO = ["docker", "info", "--format", "{{json .}}"]
 ENGINE = {"OSType": "linux", "NCPU": 2, "MemTotal": 2 * GIB}
-# Each fault and the reason `DevelopmentRunner.prepare` gives for it. `prepare` replaces the three
-# reasons `_runtime` states itself with this one.
+# Each fault and the reason `DevelopmentRunner.prepare` gives for it. The three reasons `_runtime`
+# states itself pass through, and so does an error the container probe raises itself; a missing
+# `docker`, a timeout and output that is not JSON read `development_runtime_unavailable`.
 RUNTIME_FAULTS = {
-    "not_linux": "development_runtime_unavailable",
+    "not_linux": "development_linux_worker_required",
     "docker_missing": "development_runtime_unavailable",
-    "docker_fails": "development_runtime_unavailable",
+    "docker_fails": "development_resources_unavailable",
     "docker_times_out": "development_runtime_unavailable",
     "docker_prints_no_json": "development_runtime_unavailable",
-    "engine_not_linux": "development_runtime_unavailable",
-    "probe_fails": "development_runtime_unavailable",
+    "engine_not_linux": "development_resources_unavailable",
+    "probe_fails": "development_container_unavailable",
 }
 
 
