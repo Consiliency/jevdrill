@@ -723,26 +723,114 @@ def test_a_verdict_blocked_for_another_reason_still_names_the_deferred_clause(at
     assert report["deferred"] == [verifier.DEFERRED_CLAUSE]
 
 
-@pytest.mark.parametrize("change", ["absent", "altered", "wrapped", "no_roadmap"])
-def test_a_clause_is_deferred_only_while_the_roadmap_holds_the_words(at_root, change):
+# The amendment's passage, as this file states it: nothing here is read from the verifier.
+OPENING = "**Runner-stamped amendment for HOST and LEARN.**"
+PASSAGE_SHA256 = "058df0641eb9f64a2e7a72b3931c099ee1fa9244edc2303f1b2c12582454dd84"
+DEFERRAL = (
+    '"Comparable evidence can inform later discovery and task selection" is deferred and not '
+    "covered. It is not required for IF-0-LEARN-1 and stays an open requirement"
+)
+
+
+def passage_of(text):
+    """(the lines before the passage, its eight lines, the lines after it)."""
+    lines = text.split("\n")
+    (start,) = [index for index, line in enumerate(lines) if line.startswith(OPENING)]
+    return lines[:start], lines[start : start + 8], lines[start + 8 :]
+
+
+def joined(*parts):
+    return "\n".join(line for part in parts for line in part)
+
+
+def replaced(lines, old, new):
+    """The lines with one occurrence of `old`, the only one, replaced."""
+    text = "\n".join(lines)
+    assert text.count(old) == 1
+    return text.replace(old, new).split("\n")
+
+
+def test_the_verifier_holds_the_passage_that_defers_this_clause_by_name():
+    assert verifier.AMENDMENT_OPENING == OPENING
+    assert verifier.AMENDMENT_SHA256 == PASSAGE_SHA256
+    lines = (ROOT / "specs/phase-plans-v1.md").read_text(encoding="utf-8").split("\n")[355:363]
+    passage = "\n".join(lines) + "\n"
+    assert lines[0].startswith(OPENING)
+    assert hashlib.sha256(passage.encode("utf-8")).hexdigest() == PASSAGE_SHA256
+    assert passage.count(DEFERRAL) == 1
+
+
+def _quoted(old, new):
+    return lambda before, passage, after: joined(before, replaced(passage, old, new), after)
+
+
+def _restated(before, passage, after):
+    (line,) = [line for line in passage if DEFERRAL in line]
+    kept = [item for item in passage if item != line]
+    return joined(before, kept, after, ["It is no longer true that " + line[2:]])
+
+
+def _moved(before, passage, after):
+    # `before` ends with the passage's blank line; `after` is its blank line and the rest.
+    rest = after[1:]
+    at = rest.index("## Verification") + 1
+    return joined(before, rest[:at], ["", *passage, ""], rest[at:])
+
+
+REFUSED = {
+    "absent": lambda before, passage, after: joined(before, after),
+    "no_roadmap": None,
+    "gate_token": _quoted("IF-0-LEARN-1 and stays", "IF-0-LEARN-10 and stays"),
+    "quoted_clause": _quoted("Comparable evidence can inform", "Comparable evidence can infirm"),
+    "other_line": _quoted("run 46477551406", "run 46477551407"),
+    "wrapped": _quoted("covered. It is not required", "covered.\nIt is not required"),
+    "restated": _restated,
+    "twice": lambda before, passage, after: joined(before, passage, after, ["", *passage, ""]),
+    "line_before": lambda before, passage, after: joined(before, ["Not so:"], passage, after),
+    "line_after": lambda before, passage, after: joined(
+        before, passage, ["- It is no longer true that the clause is deferred."], after
+    ),
+    "moved": _moved,
+    "in_comment": lambda before, passage, after: joined(
+        before[:-1], ["<!--", ""], passage, ["", "-->"], after[1:]
+    ),
+    "comment_left_open": lambda before, passage, after: joined(["<!--"], before, passage, after),
+}
+# The cases that leave the passage's eight lines as they are: refused for where they stand.
+WHOLE = ("twice", "line_before", "line_after", "moved", "in_comment", "comment_left_open")
+
+
+@pytest.mark.parametrize("change", sorted(REFUSED))
+def test_a_clause_is_deferred_only_while_the_roadmap_holds_the_passage(at_root, change):
     receipts, reference, root = at_root
     path = root / "specs/phase-plans-v1.md"
-    text = path.read_text(encoding="utf-8")
-    assert text.count(verifier.DEFERRAL_WORDS) == 1
-    altered = {
-        "absent": "",
-        "altered": verifier.DEFERRAL_WORDS.replace("IF-0-LEARN-1", "IF-0-LEARN-2"),
-        "wrapped": verifier.DEFERRAL_WORDS.replace("covered. It", "covered.\nIt"),
-    }
+    parts = passage_of(path.read_text(encoding="utf-8"))
     if change == "no_roadmap":
         path.unlink()
     else:
-        path.write_text(text.replace(verifier.DEFERRAL_WORDS, altered[change]), encoding="utf-8")
+        text = REFUSED[change](*parts)
+        assert (joined(parts[1]) in text) == (change in WHOLE)
+        path.write_text(text, encoding="utf-8")
     report = verifier.verdict(receipts, reference, root)
     assert report["errors"] == [
         "clause deferred without the roadmap's words: " + verifier.DEFERRED_CLAUSE
     ]
     assert report["status"] == "blocked" and report["produced_if_gates"] == []
+    assert report["deferred"] == [verifier.DEFERRED_CLAUSE]
+
+
+@pytest.mark.parametrize("change", ["closed_comment", "paragraph_after"])
+def test_text_elsewhere_in_the_roadmap_does_not_disturb_the_passage(at_root, change):
+    receipts, reference, root = at_root
+    path = root / "specs/phase-plans-v1.md"
+    before, passage, after = passage_of(path.read_text(encoding="utf-8"))
+    if change == "closed_comment":
+        text = joined(["<!-- closed -->"], before, passage, after)
+    else:
+        text = joined(before, passage, ["", "A new paragraph."], after)
+    path.write_text(text, encoding="utf-8")
+    report = verifier.verdict(receipts, reference, root)
+    assert report["errors"] == [] and report["produced_if_gates"] == ["IF-0-LEARN-1"]
     assert report["deferred"] == [verifier.DEFERRED_CLAUSE]
 
 
@@ -757,8 +845,8 @@ def test_the_clause_put_back_to_not_covered_blocks_with_no_error(at_root, monkey
     path.write_text(json.dumps(coverage), encoding="utf-8")
     if not held:
         roadmap = root / "specs/phase-plans-v1.md"
-        text = roadmap.read_text(encoding="utf-8")
-        roadmap.write_text(text.replace(verifier.DEFERRAL_WORDS, ""), encoding="utf-8")
+        before, _, after = passage_of(roadmap.read_text(encoding="utf-8"))
+        roadmap.write_text(joined(before, after), encoding="utf-8")
     report = verifier.verdict(receipts, reference, root)
     assert report["errors"] == [] and report["controls_passed"] is True
     assert report["not_covered"] == [name] and report["deferred"] == []

@@ -308,13 +308,12 @@ def _nodes(*items):
 
 
 COVERED, NOT_COVERED, DEFERRED = "covered", "not_covered", "deferred"
-# The one clause that may be deferred (declared change 13), and the words of the roadmap's
-# amendment without which it may not be. A deferred clause is not a covered one.
+# The one clause that may be deferred (declared change 13), and the passage of the roadmap
+# without which it may not be: its opening words and the sha256 of its eight lines. A deferred
+# clause is not a covered one.
 DEFERRED_CLAUSE = "EC-LEARN-5/evidence-informs-later-discovery-and-selection"
-DEFERRAL_WORDS = (
-    '"Comparable evidence can inform later discovery and task selection" is deferred and not '
-    "covered. It is not required for IF-0-LEARN-1"
-)
+AMENDMENT_OPENING = "**Runner-stamped amendment for HOST and LEARN.**"
+AMENDMENT_SHA256 = "058df0641eb9f64a2e7a72b3931c099ee1fa9244edc2303f1b2c12582454dd84"
 # The clause tables: (criterion, status, controls). Every control is in CONTROL_COUNTS.
 CLAUSES = {
     "EC-LEARN-1/versioned-comparable-groups": (
@@ -1514,13 +1513,33 @@ SPEC_DELTA = {
 }
 
 
+def amendment_held(roadmap):
+    """Whether the roadmap's text holds the amendment's passage: once, whole, standing alone, in
+    its section and outside an HTML comment. A tripwire for a roadmap changed without this
+    verifier; it cannot show that the passage is in force."""
+    lines = roadmap.split("\n")
+    found = [index for index, line in enumerate(lines) if line.startswith(AMENDMENT_OPENING)]
+    if len(found) != 1:
+        return False
+    start, end = found[0], found[0] + 8
+    passage = "\n".join(lines[start:end]) + "\n"
+    if hashlib.sha256(passage.encode("utf-8")).hexdigest() != AMENDMENT_SHA256:
+        return False
+    if start == 0 or lines[start - 1] != "" or lines[end : end + 1] != [""]:
+        return False
+    if [line for line in lines[:start] if line.startswith("## ")][-1:] != ["## Execution Notes"]:
+        return False
+    _, opened, after = "\n".join(lines[:start]).rpartition("<!--")
+    return not opened or "-->" in after
+
+
 def deferral_errors(root):
-    """A clause is deferred only while the roadmap at `root` holds the amendment's words."""
+    """A clause is deferred only while the roadmap at `root` holds the amendment's passage."""
     try:
         roadmap = (root / "specs/phase-plans-v1.md").read_text(encoding="utf-8")
     except OSError, ValueError:
         roadmap = ""
-    if DEFERRAL_WORDS in roadmap:
+    if amendment_held(roadmap):
         return []
     return ["clause deferred without the roadmap's words: " + name for name in deferred()]
 
