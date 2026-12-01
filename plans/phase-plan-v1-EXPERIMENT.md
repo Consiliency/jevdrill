@@ -11,7 +11,7 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > with three seats (correctness; security and privacy; alternate vendor).
 > Rounds: two; the second confirmed the first's fixes. Pull request:
 > Consiliency/jevdrill#98; changed with the roadmap's amendment by
-> Consiliency/jevdrill#180; amended by Consiliency/jevdrill#AMEND after one
+> Consiliency/jevdrill#180; amended by Consiliency/jevdrill#196 after one
 > round of the same three seats, its fixes confirmed. This is a reviewed plan.
 > It verifies no criterion.
 
