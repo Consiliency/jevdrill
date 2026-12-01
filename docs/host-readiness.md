@@ -20,30 +20,30 @@ The workflow runs only when dispatched. Its one input, `companion_ref`, is requi
 
 ## The run
 
-[Run 46477551406](https://github.com/Consiliency/jevdrill/actions/runs/46477551406) was dispatched on 2026-11-30 (UTC) on `main` at `113d1030982bac5caf5dce0a19a3261f912fd67d`, with the handoff's commit, source commit `992594861` (in-tree version 0.7.48). It is attempt 1. Its conclusion is `success`.
+[Run 46588521013](https://github.com/Consiliency/jevdrill/actions/runs/46588521013) was dispatched on 2026-12-01 (UTC) on `main` at `388321ada0781d7508aafa8614841c7b091ea106`, with the handoff's commit, source commit `992594861` (in-tree version 0.7.48). It is attempt 1. Its conclusion is `success`.
 
 | Job | Result as recorded |
 | --- | --- |
-| [native (ubuntu-latest, Linux)](https://github.com/Consiliency/jevdrill/actions/runs/46477551406/job/142055703210) | `success` |
-| [native (macos-latest, Darwin)](https://github.com/Consiliency/jevdrill/actions/runs/46477551406/job/142055702545) | `success` |
-| [native (windows-latest, Windows)](https://github.com/Consiliency/jevdrill/actions/runs/46477551406/job/142055703713) | `success` |
-| [reduce](https://github.com/Consiliency/jevdrill/actions/runs/46477551406/job/142063650346) | `success` |
+| [native (ubuntu-latest, Linux)](https://github.com/Consiliency/jevdrill/actions/runs/46588521013/job/142440259824) | `success` |
+| [native (macos-latest, Darwin)](https://github.com/Consiliency/jevdrill/actions/runs/46588521013/job/142440259467) | `success` |
+| [native (windows-latest, Windows)](https://github.com/Consiliency/jevdrill/actions/runs/46588521013/job/142440259922) | `success` |
+| [reduce](https://github.com/Consiliency/jevdrill/actions/runs/46588521013/job/142445596015) | `success` |
 
-The three receipts name jevdrill at `113d10309` and the host integration at `992594861`, each with a clean checkout before and after, and all three name run 46477551406, attempt 1. JEV Drill ran on Python 3.14.10 on all three platforms. Each native job's own check reported no error (`"local_errors": []` in each job's log).
+The three receipts name jevdrill at `388321ada` and the host integration at `992594861`, each with a clean checkout before and after, and all three name run 46588521013, attempt 1. JEV Drill ran on Python 3.14.10 on all three platforms. Each native job's own check reported no error (`"local_errors": []` in each job's log).
 
 Each receipt records every row of its commands as `passed`, with no skip:
 
 | Rows recorded `passed` | Linux | macOS | Windows |
 | --- | --- | --- | --- |
-| Inherited command (ROUTE's) | 1,235 | 1,235 | 1,234 |
-| HOST's command | 571 | 572 | 571 |
+| Inherited command (ROUTE's) | 1,237 | 1,237 | 1,236 |
+| HOST's command | 574 | 575 | 574 |
 | The companion's tests | 332 | 196 | 196 |
 | The discovery child | 14 | 14 | 14 |
 | The probes | 50 | 51 | 50 |
 
 ## The verdict
 
-The reduce job uploaded the verdict as the run's `host-verification` artifact (digest `sha256:f4e164c9c396b4b48cd5eb9e7d1ca77f9f4e02320d30317d3db11acdea4a1810`; it expires on 2027-02-28). Its fields, quoted:
+The reduce job uploaded the verdict as the run's `host-verification` artifact (digest `sha256:0832c8554fb55e4d1d6fcde576d86f31b4a2f72545ef4ad6450ffca60269f73d`; it expires on 2027-03-01). Its fields, quoted:
 
 - `"status": "passed"`
 - `"controls_passed": true`
@@ -52,7 +52,7 @@ The reduce job uploaded the verdict as the run's `host-verification` artifact (d
 - `"outside_reading": ["EC-HOST-3/live-evaluation"]`
 - `"produced_if_gates": ["IF-0-HOST-1"]`
 - `"proof_cost_over_five_minutes": ["Darwin", "Linux", "Windows"]`
-- `jevdrill.commit` `113d1030982bac5caf5dce0a19a3261f912fd67d`; `companion.commit` `99259486185ef57ca20acecfea20135fbdc42ba2`; `run.run_id` `"46477551406"`, `run.run_attempt` `"1"`
+- `jevdrill.commit` `388321ada0781d7508aafa8614841c7b091ea106`; `companion.commit` `99259486185ef57ca20acecfea20135fbdc42ba2`; `run.run_id` `"46588521013"`, `run.run_attempt` `"1"`
 
 ### What `"status": "passed"` means here
 
@@ -73,11 +73,11 @@ It means no more than that. Its limits:
 
 ## The gate
 
-The verdict lists `IF-0-HOST-1` under `produced_if_gates`. That is what this run's artifact says. A run does not close a gate or a criterion: closing is the owner's decision, and this page records none.
+The verdict lists `IF-0-HOST-1` under `produced_if_gates`. That is what this run's artifact says. A run does not close a gate or a criterion: closing is the owner's decision, and this page records none. This is the `host.yml` run made after the roadmap's amendment merged (Consiliency/jevdrill#180). The amendment says of itself: "It closes no criterion and no gate."
 
 ## The nine clauses
 
-On `main` the verifier requires a control for each of the nine clauses listed in Consiliency/jevdrill#120 (Consiliency/jevdrill#157, #159 and #165). `coverage.json` gives each `"status": "covered"`, which its note defines as "a control is bound and the gate requires it to pass", and the verifier holds the same clauses, controls and counts as constants. That record "states no run and no result". The nine, each with the limit `coverage.json` quotes for it, where it has one, as that record reads at `113d10309`, the commit of the run ([the file at that commit](https://github.com/Consiliency/jevdrill/blob/113d1030982bac5caf5dce0a19a3261f912fd67d/evidence/HOST/coverage.json)):
+On `main` the verifier requires a control for each of the nine clauses listed in Consiliency/jevdrill#120 (Consiliency/jevdrill#157, #159 and #165). `coverage.json` gives each `"status": "covered"`, which its note defines as "a control is bound and the gate requires it to pass", and the verifier holds the same clauses, controls and counts as constants. That record "states no run and no result". The nine, each with the limit `coverage.json` quotes for it, where it has one, as that record reads at `388321ada`, the commit of the run ([the file at that commit](https://github.com/Consiliency/jevdrill/blob/388321ada0781d7508aafa8614841c7b091ea106/evidence/HOST/coverage.json)):
 
 - EC-HOST-1: "Acceptance failures supply bounded rerouting context: the host half".
 - EC-HOST-1: "Deactivates at task end, reporting host limitations".
@@ -105,17 +105,21 @@ On `main` the verifier requires a control for each of the nine clauses listed in
 
 The plan's reading of EC-HOST-3 says what evidence it counts, not that the criterion is closed: "Covered by the three-platform contract suites and the frozen synthetic protocol run through the routed path. Every performance claim is recorded as `insufficient_evidence` and the evaluation is labelled synthetic. A live evaluation is outside this reading." ([HOST plan](../plans/phase-plan-v1-HOST.md#readings-and-points-settled)). Each receipt's witness records `"claim_scope": "synthetic_conformance_only"`, `"performance_claims": "insufficient_evidence"` and `"holdouts_opened": false`. The clause "A live development or validation evaluation" is outside that reading: no live evaluation was run, and the verdict lists it under `outside_reading`.
 
+The roadmap's amendment of 2026-12-01 names that evidence, under the roadmap's rule on substitute evidence (line 354): "EC-HOST-3 rests on synthetic evidence (stamp A): the contract suites on three platforms and the fixed protocol of six made-up cases. It stands in for the independent evaluations the criterion asks for. No performance claim follows." ([roadmap](../specs/phase-plans-v1.md), line 358). Stamp A is `host.yml` run 46477551406 at `113d10309`, an earlier run than the one this page reports, and the amendment says that "no gate closes on a stamped run". The plan adds: "Whether that closes the criterion is the owner's decision at the gate."
+
 ## Time
 
 The collection has two bounds: the inherited part within ROUTE's own 600 seconds, and HOST's part within 1,080 seconds. A receipt with a part over its bound is rejected. The roadmap says: "Flag proof-cost limits when single-node evaluation exceeds roughly five minutes or cannot report multiple failures" ([roadmap](../specs/phase-plans-v1.md), line 354), and the verifier flags a collection over 300 seconds. The receipts give these times, in seconds:
 
 | Receipt | Inherited part | HOST's part | Total |
 | --- | --- | --- | --- |
-| Linux | 100.27 | 469.20 | 569.47 |
-| macOS | 129.54 | 570.27 | 699.80 |
-| Windows | 85.05 | 609.38 | 694.43 |
+| Linux | 103.29 | 463.89 | 567.18 |
+| macOS | 140.65 | 580.60 | 721.25 |
+| Windows | 86.82 | 601.01 | 687.83 |
 
 Each part is inside its bound. No deadline or watchdog expired: each receipt records `"deadline_expired": false` for the inherited call, HOST's command and the companion's tests, and the probes ran to their end on each platform. All three totals are over the five-minute flag, each receipt carries `proof_cost_target_exceeded: true`, and the verdict lists all three platforms under `proof_cost_over_five_minutes`.
+
+The receipts also record two children's seconds, which no verifier checks. The probe child took 195.37, 244.83 and 207.61 s (Linux, macOS, Windows) under its 420 s watchdog. The companion's discovery child took 66.26, 103.51 and 67.57 s under the 240 s watchdog of `tests/conformance/conftest.py` at the run's commit. Neither watchdog expired in this run. One of them had been changed before it: the discovery child's, from 120 s to 240 s (Consiliency/jevdrill#179). These are one run's figures, not bounds, and they show no limit to be right, generous or safe.
 
 ## Red and green
 
@@ -131,14 +135,14 @@ Any step can also fail or be cancelled, and then there may be no verdict.
 
 ## Artifacts
 
-Receipts (`host-native-Linux`, `host-native-Darwin`, `host-native-Windows`) and the verdict (`host-verification`) are artifacts of the run that made them, and GitHub deletes them under its artifact retention. This run's four expire on 2027-02-28. GitHub records these digests for them:
+Receipts (`host-native-Linux`, `host-native-Darwin`, `host-native-Windows`) and the verdict (`host-verification`) are artifacts of the run that made them, and GitHub deletes them under its artifact retention. This run's four expire on 2027-03-01. GitHub records these digests for them:
 
 | Artifact | Digest |
 | --- | --- |
-| `host-native-Linux` | `sha256:519ce207fbbbc75c5272dc0ff07172fb0b472046d8117a161547e7d4745f8e97` |
-| `host-native-Darwin` | `sha256:bcba7e61504e5790cb047065fea200a47b481b2fd184c67f5a3a9c8b72070a2f` |
-| `host-native-Windows` | `sha256:744aa87de07b82b202d0dabeff9f5b095cbbac3011d004a851a3f576daf85499` |
-| `host-verification` | `sha256:f4e164c9c396b4b48cd5eb9e7d1ca77f9f4e02320d30317d3db11acdea4a1810` |
+| `host-native-Linux` | `sha256:7451344ae5cd1f4aebec3d1364288ed2713c4085cb064ec88b4a6965cc4553b3` |
+| `host-native-Darwin` | `sha256:550dbc4710300116c8d7e1f9564efd1b775da96ab5f4396a3e48f8438f586a00` |
+| `host-native-Windows` | `sha256:1b3d3e76d0dc9b32b220b34f93f9edc12dfe005d77751d1726be36064856f06a` |
+| `host-verification` | `sha256:0832c8554fb55e4d1d6fcde576d86f31b4a2f72545ef4ad6450ffca60269f73d` |
 
 The verifier's outputs under `evidence/HOST/` are ignored by git, and a verdict is never committed. A receipt's digests show that its content is consistent with itself and with the two checkouts; that it came from this run rests on the workflow's artifact boundary, not on the digests. A receipt is not an independent attestation: the code under test ran in the job that wrote it.
 
