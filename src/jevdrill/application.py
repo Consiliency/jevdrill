@@ -1343,11 +1343,14 @@ class Application:
         result = Maintenance(self.storage).run(request)
         if request["action"] == "run" and result["status"] == "completed":
             previous = self.storage.latest_evidence(request["scope"])
+            # The credential check on the stored objectives (#58), and no more than the saved
+            # evidence and objective history it already read: the request carries no
+            # settings, so no observation is read or saved (#192).
             self.analyze(
                 {
                     "schema_version": "1",
                     "scope": request["scope"],
-                    "action": "analyze",
+                    "action": "inspect",
                     "context": None,
                     "objectives": []
                     if previous is None
@@ -1355,9 +1358,7 @@ class Application:
                     "minimum_batch": 5,
                     "interval_seconds": 86400,
                     "include_user_wide": False,
-                    "settings_layers": [
-                        {"source": "product", "values": {"local_analysis_enabled": True}}
-                    ],
+                    "settings_layers": [],
                 }
             )
         return dict(parse_contract("MaintenanceResult", result).payload())
