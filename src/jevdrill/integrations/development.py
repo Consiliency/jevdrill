@@ -21,6 +21,7 @@ from uuid import uuid4
 
 from baml_bridge.errors import BamlError
 
+import jevdrill
 from baml_sdk import (
     JevUsageObservation,
     development_artifact_request_shape,
@@ -563,6 +564,8 @@ class DevelopmentRunner:
     The worker lock spans provider calls and container cleanup. A lost worker is
     recovered as incomplete, retaining its reservation and never repeating calls.
     The embedding host owns worker invocation, authority and credential lookup.
+    A host imports jevdrill before baml_bridge or baml_sdk; otherwise run refuses with
+    development_profiling_not_known_off.
     """
 
     def __init__(
@@ -919,6 +922,8 @@ class DevelopmentRunner:
 
     def run(self, record: Mapping[str, Any]) -> dict[str, Any]:
         """Bounded worker entrypoint; call outside the short-lived request transport."""
+        if not jevdrill.profiling_known_off:
+            raise ContractError("development_profiling_not_known_off")
         custody: list[int] = []
         with maintenance_lock(self.lock_path, acquired_fd=custody.append) as acquired:
             if not acquired:
@@ -1042,6 +1047,10 @@ class DevelopmentRunner:
         *,
         task_family: str = "implementation",
     ) -> dict[str, Any]:
+        # BAML's profiler would store this call's arguments. Nothing is passed to BAML and no
+        # credential is read unless it is known to be off.
+        if not jevdrill.profiling_known_off:
+            raise ContractError("development_profiling_not_known_off")
         if task_family not in {"implementation", "review", "documentation"}:
             raise ContractError("development_artifact_family_invalid")
         shape = (
