@@ -6,31 +6,35 @@ discovery reference. Both the route and analysis settings must explicitly enable
 local analysis. Task opt-outs are permanent across import. Analyze and inspect
 requests whose settings exclude a path or do not enable local analysis return
 `denied`; a record request under such settings stores the context with analysis
-off, which opts the task out permanently, and returns `recorded`. User-wide
-observations require requesting consent and producer consent; their
-task/decision/run/discovery identities are left out of the observation's source
-(the source origin is `user_wide_redacted`). For an observation linked to a
-discovery, the group conditions still carry the discovery's status, domains and
-guidance choices and a digest of the discovery's revisions. Each group lists
-digests of its observations. In a user-wide observation, the digest of the
-producer's discovery reference, the digest of the discovery's revisions and the
-observation's digest are each keyed with a random key that the store keeps and
-never exports, together with the requesting project and workspace, so they
-differ between requesters and between stores; one requester gets the same values
-from one store each time. Evidence stored before the first two were keyed keeps
-its earlier values until it is replaced, so each analysis after the change
-counts every user-wide observation as new until one of them saves evidence. The
-revisions digest was keyed after the other two. That change leaves observation
-digests as they were, so the batch trigger counts nothing new because of it, but
-each user-wide group linked to a discovery gets a new group identity, once,
-because its conditions change; which observations share a group does not change.
-Until evidence is next saved, by the batch count or the interval, a changed
-objective does not make analysis due again for a requester whose stored evidence
-holds such groups, because the stored source digest no longer matches. A store
-rebuilt elsewhere from a recovery export has its own key and gives a requester
-different values; a copy of the store's file keeps the key. A policy promoted on
-earlier evidence is not changed. The discovery's status, domains and guidance
-choices are not keyed, nor are the group's other conditions (context fields,
+off, which opts the task out permanently, and returns `recorded`. The analysis
+that follows a completed `maintenance` run does not apply those settings: it
+runs with local analysis on and no excluded path, whatever the caller's settings
+are, and still leaves out deleted tasks, opted-out tasks and contexts recorded
+with analysis off (Consiliency/jevdrill#192). User-wide observations require
+requesting consent and producer consent; their task/decision/run/discovery
+identities are left out of the observation's source (the source origin is
+`user_wide_redacted`). For an observation linked to a discovery, the group
+conditions still carry the discovery's status, domains and guidance choices and
+a digest of the discovery's revisions. Each group lists digests of its
+observations. In a user-wide observation, the digest of the producer's discovery
+reference, the digest of the discovery's revisions and the observation's digest
+are each keyed with a random key that the store keeps and never exports,
+together with the requesting project and workspace, so they differ between
+requesters and between stores; one requester gets the same values from one store
+each time. Evidence stored before the first two were keyed keeps its earlier
+values until it is replaced, so each analysis after the change counts every
+user-wide observation as new until one of them saves evidence. The revisions
+digest was keyed after the other two. That change leaves observation digests as
+they were, so the batch trigger counts nothing new because of it, but each
+user-wide group linked to a discovery gets a new group identity, once, because
+its conditions change; which observations share a group does not change. Until
+evidence is next saved, by the batch count or the interval, a changed objective
+does not make analysis due again for a requester whose stored evidence holds
+such groups, because the stored source digest no longer matches. A store rebuilt
+elsewhere from a recovery export has its own key and gives a requester different
+values; a copy of the store's file keeps the key. A policy promoted on earlier
+evidence is not changed. The discovery's status, domains and guidance choices
+are not keyed, nor are the group's other conditions (context fields,
 configuration digests, policy revision, model) or its measurements: they are the
 same for every requester and store, so they can still link one producer's groups
 across requesters, and a holder of the producer's discovery result can match its
