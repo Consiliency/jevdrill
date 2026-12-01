@@ -15,6 +15,13 @@ from jevdrill.evaluation import evaluate_host_artifact, validate_splits
 # The one pytest child runs both bridge and baseline probes. This is an aggregate
 # test-process watchdog, separate from each logical operation's five-second limit.
 HOST_PROBES_WATCHDOG_SECONDS = 420
+# The companion discovery child's watchdog. It stops a hung child; it is not a bound, a budget or
+# a product limit. Sized from the six receipts of `learn.yml` runs 46539469079 and 46554301160 so
+# that, if both children slow by the same factor, the probe child reaches its watchdog first: on
+# each receipt, this child's seconds times HOST_PROBES_WATCHDOG_SECONDS over the probe child's
+# seconds is at most 205.3 (macOS, run 46554301160: 107.04 s beside 219.00 s). That is taken up
+# to a whole minute. It was 120, with no recorded sizing (Consiliency/jevdrill#177).
+DISCOVERY_CHILD_WATCHDOG_SECONDS = 240
 # The one marker deselected from the other repository's tests (HOST plan, R4 and J6).
 DESELECTION = ("-m", "not dotfiles_integration")
 # The only parent variables a child sees: what an interpreter needs to start on Linux, macOS
@@ -382,7 +389,7 @@ def host_conformance(tmp_path_factory):
         ],
         cwd=companion,
         env=env,
-        timeout=120,
+        timeout=DISCOVERY_CHILD_WATCHDOG_SECONDS,
         name="companion discovery child",
         output=output,
         earlier={"probe child": {"elapsed_seconds": probe_seconds}},
