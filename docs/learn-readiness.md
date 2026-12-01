@@ -1,6 +1,6 @@
 # LEARN readiness
 
-"Readiness" is this file's name, not a claim. This page says what LEARN has on `main`, how a run is made, what one run shows and what it does not show. A run does not close a gate or a criterion: closing is the owner's decision, and this page records none. The plan is the [LEARN plan](../plans/phase-plan-v1-LEARN.md); the commands are in [LEARN interfaces](learn-interfaces.md).
+"Readiness" is this file's name, not a claim. This page says what LEARN has on `main`, how a run is made, what one run shows and what it does not show. A run does not close a gate or a criterion: closing is the owner's decision, and the owner's decision is recorded under [The gate](#the-gate). The plan is the [LEARN plan](../plans/phase-plan-v1-LEARN.md); the commands are in [LEARN interfaces](learn-interfaces.md).
 
 ## On `main`
 
@@ -88,7 +88,11 @@ It means no more than what the reduction checks, of which the list above is part
 
 ## The gate
 
-The verdict lists `IF-0-LEARN-1` under `produced_if_gates`. That is what this run's artifact says. A run does not close a gate or a criterion: closing is the owner's decision, and this page records none. This is the `learn.yml` run made after the roadmap's amendment merged ([Consiliency/jevdrill#180](https://github.com/Consiliency/jevdrill/pull/180)). The amendment says of itself: "It closes no criterion and no gate." The plan lists under this gate: "Consumed: IF-0-HOST-1, as the HOST plan defines it."
+The verdict lists `IF-0-LEARN-1` under `produced_if_gates`. That is what this run's artifact says. A run does not close a gate or a criterion: closing is the owner's decision. This is the `learn.yml` run made after the roadmap's amendment merged ([Consiliency/jevdrill#180](https://github.com/Consiliency/jevdrill/pull/180)). The amendment says of itself: "It closes no criterion and no gate." The plan lists under this gate: "Consumed: IF-0-HOST-1, as the HOST plan defines it."
+
+**The owner's decision.** On 2026-12-01, after closing IF-0-HOST-1 ([HOST readiness](host-readiness.md#the-gate)), the owner closed IF-0-LEARN-1 on run 46593634785, at the two commits above. The owner recorded EC-LEARN-1, EC-LEARN-2, EC-LEARN-3 and EC-LEARN-4 as met, accepting the substitute evidence for EC-LEARN-2 and EC-LEARN-3: generated scheduler configuration, for an installed scheduler; simulated archive keys and key-store states, for a real OS key store. EC-LEARN-4's notices clause rests in part on the same simulated key-store states. Nothing is proven against an installed scheduler or a real OS key store. The owner recorded EC-LEARN-5 as met except for its deferred clause, "Comparable evidence can inform later discovery and task selection". That clause is not covered, stays open, and is EXPERIMENT's to meet for IF-0-EXPERIMENT-1. LEARN evidence does not inform later discovery or task selection.
+
+The limits stay. The closing lifts none, on this page or in the plan. It is the owner's decision about one run at two commits. It is not an independent verification, and it says nothing of quality, performance, cost or savings, or of a later commit or run. The plan's boxes and the closeout record, whose `closeout_status` reads `verification_pending`, are unchanged since that run and do not record this decision.
 
 ## The clauses
 
@@ -114,7 +118,7 @@ The roadmap's rule is: "Substitute/proxy evidence requires a runner-stamped road
 
 > **EC-LEARN-2 and EC-LEARN-3** rest in part on substitute evidence (stamp B): generated scheduler configuration, for an installed scheduler; simulated archive keys and key-store states, for a real OS key store. Nothing is proven against either. EC-LEARN-4's notices clause rests in part on the same key-store states.
 
-The plan says that closing the LEARN gate "stays the owner's decision, including whether the substitute evidence satisfies EC-LEARN-2 and 3".
+The plan says that closing the LEARN gate "stays the owner's decision, including whether the substitute evidence satisfies EC-LEARN-2 and 3". The owner's decision of 2026-12-01 is under [The gate](#the-gate).
 
 ## The extras and the lists
 
@@ -165,7 +169,7 @@ The verifier's outputs under `evidence/LEARN/` are ignored by git, and a verdict
 
 ## Not shown
 
-- That any LEARN criterion is met, or that IF-0-LEARN-1 is closed.
+- By the run itself, that any LEARN criterion is met or that IF-0-LEARN-1 is closed. Those are the owner's decisions ([The gate](#the-gate)).
 - That the deferred clause is met, or that JEV Drill uses what it learns in later discovery or task selection.
 - Anything against an installed scheduler or a real OS key store.
 - Any quality, performance, cost or savings.
