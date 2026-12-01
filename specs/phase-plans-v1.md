@@ -353,6 +353,15 @@ CONTRACT owns shared manifests, vocabulary definitions and contract generators i
 
 Operational platform/evaluation evidence goes to `evidence/<ALIAS>/verification.json` with runner identity, command, platform, versions and result. Substitute/proxy evidence requires a runner-stamped roadmap amendment before a gate verdict. Flag proof-cost limits when single-node evaluation exceeds roughly five minutes or cannot report multiple failures. Roadmap lint is not ratified review.
 
+**Runner-stamped amendment for HOST and LEARN.** It names evidence and defers one clause. It closes no criterion and no gate. A stamp says where evidence came from; it is not a gate verdict, and no gate closes on a stamped run.
+
+- **EC-HOST-3** rests on synthetic evidence (stamp A): the contract suites on three platforms and the fixed protocol of six made-up cases. It stands in for the independent evaluations the criterion asks for. No performance claim follows.
+- **EC-LEARN-5:** "Comparable evidence can inform later discovery and task selection" is deferred and not covered. It is not required for IF-0-LEARN-1 and stays an open requirement, which EXPERIMENT must meet for IF-0-EXPERIMENT-1. At stamp B's commit nothing in JEV Drill carries LEARN's observations or analysis into discovery or selection.
+- **EC-LEARN-2 and EC-LEARN-3** rest in part on substitute evidence (stamp B): generated scheduler configuration, for an installed scheduler; simulated archive keys and key-store states, for a real OS key store. Nothing is proven against either. EC-LEARN-4's notices clause rests in part on the same key-store states.
+- **Both stamps:** attempt 1 on GitHub-hosted Linux, macOS and Windows; Consiliency/agent-harness source commit `99259486185ef57ca20acecfea20135fbdc42ba2` (in-tree version 0.7.48); JEV Drill on Python 3.14.10, agent-harness on 3.12.16 (Linux) and 3.12.10; each verdict flags proof cost on all three.
+- **A:** `host.yml` run 46477551406, `scripts/verify_host_phase.py`; jevdrill `113d1030982bac5caf5dce0a19a3261f912fd67d`; `"status": "passed"`, `"controls_passed": true`, `"errors": []`, `"outside_reading": ["EC-HOST-3/live-evaluation"]`; verdict sha256 `2b8c1a2d12e6e65b55ce2eb84cb07ff16a6ee59db222d9a504e6bc8aa8eb505d`.
+- **B:** `learn.yml` run 46554301160, `scripts/verify_learn_phase.py`; jevdrill `6acaa15351b340b2d0f0aa374afe1e5348567770`; `"status": "blocked"`, `"controls_passed": true`, `"errors": []`, `"not_covered": ["EC-LEARN-5/evidence-informs-later-discovery-and-selection"]`; verdict sha256 `cc602d4dd1f85a4529ab9c4c46bd21f626c843f62f30290384e23a752940c994`.
+
 ## Verification
 
 Run now only: `phase-loop validate-roadmap specs/phase-plans-v1.md`.

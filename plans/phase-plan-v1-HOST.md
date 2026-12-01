@@ -2,7 +2,7 @@
 phase_loop_plan_version: 1
 phase: HOST
 roadmap: specs/phase-plans-v1.md
-roadmap_sha256: 4ecbf27188b634d6ea5346cd67d61ab36d50d3ad0416a9a6d0d2602bb2698ab8
+roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 ---
 
 # HOST: Harness integration and routing acceptance
@@ -12,7 +12,7 @@ roadmap_sha256: 4ecbf27188b634d6ea5346cd67d61ab36d50d3ad0416a9a6d0d2602bb2698ab8
 > Rounds: one, and a confirmation of its fixes. Pull request:
 > Consiliency/jevdrill#89; amended by Consiliency/jevdrill#111,
 > Consiliency/jevdrill#132, Consiliency/jevdrill#150,
-> Consiliency/jevdrill#161 and Consiliency/jevdrill#164, one round each.
+> Consiliency/jevdrill#161, Consiliency/jevdrill#164 and Consiliency/jevdrill#180, one round each.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -111,7 +111,7 @@ below is verified.
 
 | Clause | Implementation | Control | Falsifier | Evidence |
 | --- | --- | --- | --- | --- |
-| Hooks and explicit reporting use one durable bounded queue | `jevdrill_queue.py`; enqueued at `jevdrill_adapter.py:825-838`; hook `:763-801` | HI `test_jevdrill_queue.py::test_overflow_and_expiry_have_persistent_loss_counters`; D `tests/conformance/test_transport_queue.py::test_entered_ack_loss_and_cross_producer_deletion`. Explicit reports: D new, SL-7, through R5's hook, three platforms, relying on: one queue; a report the hook accepts is in it and counted; a report it does not accept is made known to its caller; enqueue order shared; delivery order unconstrained, later losses counted queue-wide (`docs/jevdrill-integration.md:165-168`); an unconfirmed enqueue may already be stored (`:160`) | A report dropped without a loss count; an explicit report the hook accepted that is not durably in the same queue, or that is lost without a loss count; or one it did not accept without its caller being told | needs the host integration |
+| Hooks and explicit reporting use one durable bounded queue | `jevdrill_queue.py`; enqueued at `jevdrill_adapter.py:825-838`; hook `:763-801` | HI `test_jevdrill_queue.py::test_overflow_and_expiry_have_persistent_loss_counters`; D `tests/conformance/test_transport_queue.py::test_entered_ack_loss_and_cross_producer_deletion`. Explicit reports: D new `tests/conformance/test_explicit_reports.py::test_accepted_report_is_queued_in_sequence_and_counted`, `::test_report_stays_with_its_run`, `::test_loss_is_counted`, through R5's hook, three platforms, relying on: one queue; a report the hook accepts is in it and counted; a report it does not accept is made known to its caller; enqueue order shared; delivery order unconstrained, later losses counted queue-wide (`docs/jevdrill-integration.md:165-168`); an unconfirmed enqueue may already be stored (`:160`) | A report dropped without a loss count; an explicit report the hook accepted that is not durably in the same queue, or that is lost without a loss count; or one it did not accept without its caller being told | needs the host integration |
 | Redacted before persistence | Queue in the host integration; `_sanitize` refuses, never rewrites, `application.py:68`, applied `:1230` | main `tests/privacy/test_round41_learning.py::test_report_sensitive_map_key_rejects_before_persistence`, `tests/privacy/test_sink_proof.py::test_a_report_with_a_refused_identifier_is_refused_before_it_is_stored`; HI `test_jevdrill_adapter.py::test_production_sanitizer_rejects_raw_fields_and_erases_free_text`; D `tests/conformance/test_usage_reporting.py::test_installed_usage_persistence` (11 cases) | A sentinel in the queue file or the store | native CI run; needs the host integration |
 | Idempotent acknowledgments and recovery | `storage.py:2004`; `contracts.baml:86-89` | main `tests/application/test_application.py::test_report_is_a_versioned_durable_acknowledgment`; HI `test_jevdrill_queue.py::test_acknowledgment_loss_replays_exact_report`, `::test_process_crash_windows_recover_durable_reports`, `::test_only_matching_durable_acknowledgment_removes_report` | A report removed on a non-durable acknowledgment | native CI run; needs the host integration |
 | Disconnects and capability mismatches include supported resolution advice | `contracts.baml:54`; `src/jevdrill/routing.py:97-105`; disconnect advice `host_integration.py:140` | No control on `main`: D new, SL-1. Disconnect advice: HI `test_jevdrill_host_gaps.py::test_route_disconnect_carries_advice` (2 cases), `::test_report_disconnect_keeps_backoff_and_advises` (1 case), `test_host_integration.py::test_disconnect_advice_is_exact_per_operation` (1 case), three platforms | A mismatch without the supported refresh advice; a disconnect lacking its operation's advice | native CI run; needs the host integration |
@@ -154,7 +154,7 @@ below is verified.
 | IF-0-VC-2 | D `scripts/verify_host_phase.py` | D `tests/verification/test_host_phase.py::test_reducer_rejects_invalid_receipts` (19 cases at the tag, plus one per new rejection, each asserting its own error), `::test_missing_companion_configuration_is_failure`, D new `::test_reducer_accepts_valid_receipts` | A forged, skipped or foreign receipt passes, or a valid one is rejected | native CI run |
 | Readiness rechecked before launch | `jevdrill_adapter.py:885-890` | HI `test_jevdrill_host_gaps.py::test_readiness_expiring_in_a_final_callback_refuses_launch`, `::test_readiness_expiring_during_the_started_write_refuses_launch` (1 case each), `::test_lock_wait_cannot_outlive_readiness`, `::test_readiness_expiring_before_discovery_linked_launch_refuses_launch` (2 cases each), three platforms | A launch after readiness expired | needs the host integration |
 | Budget passed after host spawn time | Reserve `jevdrill_adapter.py:53`, `:170-175`; child clock `src/jevdrill/cli.py:5`, `:112` | HI `test_jevdrill_host_gaps.py::test_budget_reserves_spawn_time`, `::test_over_reserve_spawn_is_bounded_by_the_parent_deadline` (1 case each, controlled clock), three platforms. Limit: a start outrunning the reserve tells the child it has more time than it has; the host's deadline ends the call; repeated flags pass. Basis, Linux only: 30 starts, CPython 3.14.4; cold 79.9 ms; warm median 72.4, p95 94.2, maximum 100.9 ms (`docs/jevdrill-integration.md:216-220`) | A budget passed without the 250 ms reserve, or a child outliving the host's deadline | needs the host integration |
-| Ordinary macOS execution stays local | `launcher.py:3154-3161` refuses only leased Darwin launches | D new, SL-7; macOS only, required in the Darwin receipt; Linux does not stand in | An ordinary macOS launch refused, forwarded or not local | native CI run; needs the host integration |
+| Ordinary macOS execution stays local | `launcher.py:3154-3161` refuses only leased Darwin launches | D new `tests/conformance/test_local_execution.py::test_ordinary_macos_launch_stays_local`; macOS only, required in the Darwin receipt; Linux does not stand in | An ordinary macOS launch refused, forwarded or not local | native CI run; needs the host integration |
 | No silent forwarding | `jevdrill_adapter.py:487-496`; no check without `.jevdrill/harnesses.yaml` (`docs/jevdrill-integration.md:126`); routed launches execute locally (`launcher.py:3154-3161`) | HI `test_jevdrill_host_gaps.py::test_undeclared_identity_makes_no_cli_request` (3 cases), `::test_declared_identity_and_absent_file_still_route` (1 case), `::test_macos_leased_launch_refusal_starts_no_process_and_opens_no_connection` (4 cases), three platforms | A CLI request for a pair a present declaration omits, a declared pair refused, or a process or connection started beside JD-084's refusal | needs the host integration |
 
 Other scope notes (`specs/phase-plans-v1.md:193`, `:195`): the last four rows.
@@ -168,9 +168,10 @@ applies.
 - **EC-HOST-3.** Covered by the three-platform contract suites and the
   frozen synthetic protocol run through the routed path. Every performance claim
   is recorded as `insufficient_evidence` and the evaluation is labelled
-  synthetic. A live evaluation is outside this reading. Whether that closes the
-  criterion is the owner's decision at the gate, with the roadmap's rule on
-  substitute or proxy evidence (`specs/phase-plans-v1.md:354`) before him.
+  synthetic. A live evaluation is outside this reading. The roadmap's amendment
+  names that evidence (`specs/phase-plans-v1.md:358`) under its rule on
+  substitute or proxy evidence (`:354`). Whether that closes the criterion is
+  the owner's decision at the gate.
 - **Declining a recommendation.** Tested as: the harness declines and no
   routed run starts. Learning sees a host preference only as a choice among runs
   that happened (`storage.py:1014-1018`), so a decline with no run leaves
@@ -282,8 +283,9 @@ pull request's correctness seat recomputes it, and every collection checks it
 against the checkout. If the commit breaks an item of R5, this plan gets one
 amendment of one round.
 
-**Where the evidence comes from.** One dispatched `host.yml` run on GitHub's
-hosted Linux, macOS and Windows runners, JEV Drill on Python 3.14. Only if
+**Where the evidence comes from.** Dispatched `host.yml` runs on GitHub's
+hosted Linux, macOS and Windows runners, JEV Drill on Python 3.14; a verdict
+rests on one, a gate on one after the roadmap's amendment. Only if
 hosted runners prove unable to run the host integration
 would a host run be requested, then and not now: one collection per machine on
 one Linux, one macOS and one Windows machine; both commits as full SHAs with
@@ -550,8 +552,10 @@ and JD-084 (`specs/phase-plans-v1.md:216`).
 - **Closing the HOST gate**, including whether synthetic evidence with
   `insufficient_evidence` closes EC-HOST-3, and what to do about each clause left
   not covered: each blocks the verifier's gate.
-- **A live evaluation**, if wanted: an authority naming budget, models and
-  expiry; added by amendment. Without it, EC-HOST-3 rests on synthetic evidence.
+- **A live evaluation:** on 2026-11-30 the owner chose a roadmap amendment that
+  names EC-HOST-3's synthetic evidence, with no live evaluation and no spend.
+  The amendment's text is at `specs/phase-plans-v1.md:358`. A live evaluation
+  would need an authority naming budget, models and expiry, by amendment.
 - **Making a decline visible to learning**: a contract change. Without it, the
   limit stands.
 - **A host run**, only if hosted runners prove unable.
@@ -559,8 +563,8 @@ and JD-084 (`specs/phase-plans-v1.md:216`).
 ## Execution Notes
 
 Execute serially, one writer per lane; each lane's scope is fixed before it is
-cut, and it is reviewed as this plan was. No edit to `specs/phase-plans-v1.md`, `plans/manifest.json`
-or `scripts/verify_route_phase.py`, except a defect in the ROUTE verifier that
+cut, and it is reviewed as this plan was. No lane of this plan edits `specs/phase-plans-v1.md`, `plans/manifest.json`
+or `scripts/verify_route_phase.py`, except for a defect in the ROUTE verifier that
 the HOST verifier's use exposes. A failure caused by the product's deadline
 follows the standing rule. Product calls keep their five-second deadline. A
 local or diagnostic receipt never enters a verdict.
@@ -574,4 +578,7 @@ local or diagnostic receipt never enters a verdict.
 - downstream handling: `replan_LEARN`, which the reducer checks; LEARN consumes IF-0-HOST-1 as defined here
 
 `evidence/HOST/verification.json` is written inside the run and kept as its
-artifact, not committed. No roadmap text is amended by this plan.
+artifact, not committed. The roadmap's text is amended for
+EC-HOST-3 at `specs/phase-plans-v1.md:358`, and `evidence/HOST/spec-delta.json`
+says so (`roadmap_text_amended`, `roadmap_text_amended_for`); no criterion's
+wording and no closeout line changes.

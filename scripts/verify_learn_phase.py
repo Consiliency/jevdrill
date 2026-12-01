@@ -307,7 +307,13 @@ def _nodes(*items):
     return tuple(out)
 
 
-COVERED, NOT_COVERED = "covered", "not_covered"
+COVERED, NOT_COVERED, DEFERRED = "covered", "not_covered", "deferred"
+# The one clause that may be deferred (declared change 13), and the passage of the roadmap
+# without which it may not be: its opening words and the sha256 of its eight lines. A deferred
+# clause is not a covered one.
+DEFERRED_CLAUSE = "EC-LEARN-5/evidence-informs-later-discovery-and-selection"
+AMENDMENT_OPENING = "**Runner-stamped amendment for HOST and LEARN.**"
+AMENDMENT_SHA256 = "058df0641eb9f64a2e7a72b3931c099ee1fa9244edc2303f1b2c12582454dd84"
 # The clause tables: (criterion, status, controls). Every control is in CONTROL_COUNTS.
 CLAUSES = {
     "EC-LEARN-1/versioned-comparable-groups": (
@@ -457,7 +463,7 @@ CLAUSES = {
             INSTALLED_CONTROL,
         ),
     ),
-    "EC-LEARN-5/evidence-informs-later-discovery-and-selection": ("EC-LEARN-5", NOT_COVERED, ()),
+    DEFERRED_CLAUSE: ("EC-LEARN-5", DEFERRED, ()),
     "EC-LEARN-5/missing-preference-substitution-failure-distinct": (
         "EC-LEARN-5",
         COVERED,
@@ -479,7 +485,7 @@ CLAUSES = {
         _nodes(_SL3_IDENTICAL, _NO_POLICY, _FOLLOW_UP),
     ),
 }
-CLAUSE_STATUSES = (COVERED, NOT_COVERED)
+CLAUSE_STATUSES = (COVERED, NOT_COVERED, DEFERRED)
 
 # The gate row "LEARN reducer rejects invalid receipts (plan-level)": this verifier's own tests,
 # counted from LEARN's command. The counts are those of tests/verification/test_learn_phase.py,
@@ -1498,7 +1504,8 @@ SPEC_DELTA = {
     "schema": "spec_delta_closeout.v1",
     "phase": "LEARN",
     "decision": "no_spec_delta",
-    "roadmap_text_amended": False,
+    "roadmap_text_amended": True,
+    "roadmap_text_amended_for": ["EC-LEARN-2", "EC-LEARN-3", "EC-LEARN-4", "EC-LEARN-5"],
     "target_surfaces": ["learning/retention contracts"],
     "evidence_paths": ["evidence/LEARN/spec-delta.json"],
     "redaction_posture": "metadata_only",
@@ -1506,8 +1513,39 @@ SPEC_DELTA = {
 }
 
 
+def amendment_held(roadmap):
+    """Whether the roadmap's text holds the amendment's passage: once, whole, standing alone, in
+    its section and outside an HTML comment. A tripwire for a roadmap changed without this
+    verifier; it cannot show that the passage is in force."""
+    lines = roadmap.split("\n")
+    found = [index for index, line in enumerate(lines) if line.startswith(AMENDMENT_OPENING)]
+    if len(found) != 1:
+        return False
+    start, end = found[0], found[0] + 8
+    passage = "\n".join(lines[start:end]) + "\n"
+    if hashlib.sha256(passage.encode("utf-8")).hexdigest() != AMENDMENT_SHA256:
+        return False
+    if start == 0 or lines[start - 1] != "" or lines[end : end + 1] != [""]:
+        return False
+    if [line for line in lines[:start] if line.startswith("## ")][-1:] != ["## Execution Notes"]:
+        return False
+    _, opened, after = "\n".join(lines[:start]).rpartition("<!--")
+    return not opened or "-->" in after
+
+
+def deferral_errors(root):
+    """A clause is deferred only while the roadmap at `root` holds the amendment's passage."""
+    try:
+        roadmap = (root / "specs/phase-plans-v1.md").read_text(encoding="utf-8")
+    except OSError, ValueError:
+        roadmap = ""
+    if amendment_held(roadmap):
+        return []
+    return ["clause deferred without the roadmap's words: " + name for name in deferred()]
+
+
 def coverage_errors(root):
-    errors = []
+    errors = deferral_errors(root)
     try:
         coverage = json.loads((root / "evidence/LEARN/coverage.json").read_text(encoding="utf-8"))
         if (
@@ -1541,6 +1579,10 @@ def clause_errors():
             errors.append("clause covered with no control bound: " + name)
         elif status == NOT_COVERED and nodes:
             errors.append("clause not covered but bound to a control: " + name)
+        elif status == DEFERRED and name != DEFERRED_CLAUSE:
+            errors.append("clause that may not be deferred: " + name)
+        elif status == DEFERRED and nodes:
+            errors.append("clause deferred but bound to a control: " + name)
     if set(CONTROL_COUNTS) != {n for _c, _s, nodes in CLAUSES.values() for n in nodes}:
         errors.append("a control is bound to no clause")
     return errors
@@ -1548,6 +1590,10 @@ def clause_errors():
 
 def not_covered():
     return sorted(name for name, (_c, status, _n) in CLAUSES.items() if status == NOT_COVERED)
+
+
+def deferred():
+    return sorted(name for name, (_c, status, _n) in CLAUSES.items() if status == DEFERRED)
 
 
 def receipt_errors(manifests, reference, root=ROOT, *, required_platforms=None, names=None):
@@ -1654,6 +1700,8 @@ def verdict(manifests, reference, root=ROOT, *, names=None):
         "errors": errors,
         "missing_lists": lists,
         "not_covered": gaps,
+        # Not covered either, and not blocking: the roadmap's amendment defers it.
+        "deferred": deferred(),
         # Of the HOST part, only what its reduction found in this run: no HOST status, no gate.
         "inherited_host_reduction": {
             "errors": inherited_errors,
