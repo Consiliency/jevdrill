@@ -291,7 +291,10 @@ def receipt(os_name, observed):
 @pytest.fixture
 def evidence(tmp_path, discovery_inputs, monkeypatch):
     """Three valid receipts of one run, and the reducer's own state for that run. HOST's own
-    reducer is replaced by a recorder: what it is given is checked by its own test below."""
+    reducer is replaced by a recorder: what it is given is checked by its own test below.
+
+    The list reader is held at "missing" for every platform, so that no test reads the lists at
+    the repository root (declared change 4). A test that needs a list replaces the reader."""
     calls = []
 
     def inherited_reduction(manifests, reference, root, *, required_platforms):
@@ -299,6 +302,7 @@ def evidence(tmp_path, discovery_inputs, monkeypatch):
         return []
 
     monkeypatch.setattr(host, "receipt_errors", inherited_reduction)
+    monkeypatch.setattr(verifier, "extra_list_or_error", lambda _root, _name: "missing")
     observed = witness(tmp_path, discovery_inputs)
     reference = {
         "input_digest": "fixture",
