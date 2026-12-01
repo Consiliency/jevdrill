@@ -558,7 +558,8 @@ class SQLiteStorage:
             rows = connection.execute(
                 "SELECT p.payload,count(o.task) FROM experiment_proposals p "
                 "JOIN experiment_occurrences o ON p.scope=o.scope AND p.identity=o.identity "
-                "WHERE p.scope=? GROUP BY p.identity",
+                "LEFT JOIN task_learning_policy l ON o.scope=l.scope AND o.task=l.task "
+                "WHERE p.scope=? AND coalesce(l.enabled,1)=1 GROUP BY p.identity",
                 (pair,),
             ).fetchall()
         return {

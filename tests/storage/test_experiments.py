@@ -1,5 +1,6 @@
 import copy
 import json
+import sqlite3
 from pathlib import Path
 from uuid import uuid4
 
@@ -69,7 +70,8 @@ def test_changed_authoritative_source_invalidates_context(setup):
 
 
 def test_opted_out_equivalent_recurrence_cannot_increase_priority(setup):
-    service, _, _, _, _, proposal = setup
+    service, request, _, host, _, proposal = setup
+    identity = request["comparison_experiment_id"]
     task = proposal["proposal"]["experiment"]["task_id"]
     service.storage.restrict_learning(proposal["scope"], task, False)
     changed = copy.deepcopy(proposal)
@@ -82,7 +84,103 @@ def test_opted_out_equivalent_recurrence_cannot_increase_priority(setup):
     inspected = service.handle(
         proposal | {"action": "inspect", "proposal": None, "idempotency_key": str(uuid4())}
     )
-    assert inspected["experiments"][0]["occurrence_count"] == 1
+    assert inspected["experiments"] == []
+    result = service.execute(request)
+    assert result["status"] == "denied"
+    assert result["reasons"] == ["experiment_context_deleted_or_opted_out"]
+    assert service.storage.experiment_execution(request["scope"], identity) is None
+    assert host.starts == 0
+
+
+def propose_equal(service, proposal):
+    """Another seeded task proposes the equal experiment under a new id; returns that task."""
+    from tests.experiments.test_execution import seed_task
+
+    changed = copy.deepcopy(proposal)
+    experiment = changed["proposal"]["experiment"]
+    task = str(uuid4())
+    seed_task(service.storage, changed["scope"], task)
+    changed["idempotency_key"] = str(uuid4())
+    experiment.update(task_id=task, comparison_experiment_id=str(uuid4()))
+    for plan in experiment["candidate_plans"]:
+        for guidance in plan["required_guidance"] + plan["optional_guidance"]:
+            guidance["task_id"] = task
+    assert service.handle(changed)["status"] == "duplicate"
+    return task
+
+
+def test_task_opting_out_after_it_was_counted_leaves_the_count_and_the_score(setup):
+    service, request, _, _, _, proposal = setup
+    scope, identity = proposal["scope"], request["comparison_experiment_id"]
+    service.storage.restrict_learning(scope, proposal["proposal"]["experiment"]["task_id"], True)
+    other = propose_equal(service, proposal)
+    inspect = proposal | {"action": "inspect", "proposal": None}
+    listed = service.handle(inspect | {"idempotency_key": str(uuid4())})["experiments"]
+    assert [(row["occurrence_count"], row["priority_score"]) for row in listed] == [(2, "6")]
+    service.storage.restrict_learning(scope, other, False)
+    listed = service.handle(inspect | {"idempotency_key": str(uuid4())})["experiments"]
+    assert [(row["occurrence_count"], row["priority_score"]) for row in listed] == [(1, "3")]
+    with sqlite3.connect(service.storage.path) as connection:
+        rows = connection.execute(
+            "SELECT count(*) FROM experiment_occurrences WHERE identity=?", (identity,)
+        ).fetchone()
+    assert rows == (2,)
+    assert service.execute(request)["status"] == "recorded"
+
+
+def test_first_proposer_opting_out_leaves_the_proposal_listed_and_unadmittable(setup):
+    service, request, _, host, _, proposal = setup
+    scope, identity = proposal["scope"], request["comparison_experiment_id"]
+    propose_equal(service, proposal)
+    service.storage.restrict_learning(scope, proposal["proposal"]["experiment"]["task_id"], False)
+    listed = service.handle(
+        proposal | {"action": "inspect", "proposal": None, "idempotency_key": str(uuid4())}
+    )["experiments"]
+    assert [(row["occurrence_count"], row["priority_score"]) for row in listed] == [(1, "3")]
+    assert listed[0]["proposal"]["experiment"]["comparison_experiment_id"] == identity
+    result = service.execute(request)
+    assert result["status"] == "denied"
+    assert result["reasons"] == ["experiment_context_deleted_or_opted_out"]
+    assert service.storage.experiment_execution(scope, identity) is None
+    assert host.starts == 0
+
+
+def test_opt_out_lowers_a_proposal_in_the_order(setup):
+    service, _, _, _, _, proposal = setup
+    earlier = proposal["proposal"]["experiment"]["comparison_experiment_id"]
+    later = "f" + earlier[1:]  # Sorts last, so a tie on priority lists it second.
+    different = copy.deepcopy(proposal)
+    different["idempotency_key"] = str(uuid4())
+    # A distinct context keeps the two from being one proposal; it has no rank.
+    different["proposal"]["experiment"].update(
+        comparison_experiment_id=later, context_ref="another-context"
+    )
+    assert service.handle(different)["status"] == "recorded"
+    other = propose_equal(service, different)
+    inspect = proposal | {"action": "inspect", "proposal": None}
+    listed = service.handle(inspect | {"idempotency_key": str(uuid4())})["experiments"]
+    assert [
+        (row["proposal"]["experiment"]["comparison_experiment_id"], row["occurrence_count"])
+        for row in listed
+    ] == [(later, 2), (earlier, 1)]
+    service.storage.restrict_learning(proposal["scope"], other, False)
+    listed = service.handle(inspect | {"idempotency_key": str(uuid4())})["experiments"]
+    assert [
+        (row["proposal"]["experiment"]["comparison_experiment_id"], row["occurrence_count"])
+        for row in listed
+    ] == [(earlier, 1), (later, 1)]
+
+
+def test_proposal_leaves_the_list_when_every_counted_task_opted_out(setup):
+    service, _, _, _, _, proposal = setup
+    scope = proposal["scope"]
+    other = propose_equal(service, proposal)
+    inspect = proposal | {"action": "inspect", "proposal": None}
+    listed = service.handle(inspect | {"idempotency_key": str(uuid4())})["experiments"]
+    assert [row["occurrence_count"] for row in listed] == [2]
+    for task in (proposal["proposal"]["experiment"]["task_id"], other):
+        service.storage.restrict_learning(scope, task, False)
+    assert service.handle(inspect | {"idempotency_key": str(uuid4())})["experiments"] == []
 
 
 def test_cross_producer_objective_delete_denies_existing_proposal(tmp_path, discovery_inputs):
