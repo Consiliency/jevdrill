@@ -131,7 +131,7 @@ verified.
 | --- | --- | --- | --- |
 | Companion extras | HI `test_windows_locking.py`, `test_launcher_liveness.py`; on Windows also `test_windows_processes.py`, `test_windows_storage.py`; collected ids equal to that platform's list (SL-5) | An id missing, extra, duplicated or not passed | native CI run; needs the host integration |
 | LEARN reducer rejects invalid receipts (plan-level) | D `tests/verification/test_learn_phase.py::test_reducer_rejects_missing_stale_wrong_origin_and_boolean_substitutes` [21, plus one per new rejection], `::test_reducer_accepts_complete_synthetic_input`, `::test_reducer_binds_sorted_groups_and_applied_alternatives_to_authoritative_runs` [3], `::test_windows_extra_command_requires_process_and_storage_controls`, `::test_reducer_rejects_missing_inherited_route_parameter` [one per control counted from the HOST call] | A fault that passes or does not raise its own error, a receipt missing an inherited ROUTE control passing, or a valid one failing | native CI run |
-| IF-0-LEARN-1 | Reducer: every clause covered but the deferred one, its controls passed where they run, three receipts of one run, their HOST part reduced without error | A gate produced with a clause not covered, another clause deferred, a platform missing, receipts of different runs or the HOST part failing | native CI run, no model called; needs the host integration |
+| IF-0-LEARN-1 | Reducer: every clause covered but the deferred one, its controls passed where they run, three receipts of one run, their HOST part reduced without error | A gate produced with a `not_covered` clause, another clause deferred, a platform missing, receipts of different runs or the HOST part failing | native CI run, no model called; needs the host integration |
 
 ## Readings and points settled
 
@@ -404,7 +404,7 @@ against each platform's list; module provenance; the coverage record and a
 `no_spec_delta` closeout; each part's time recorded: HOST's call
 within its two bounds, LEARN's part within 600 seconds;
 flagging proof over five minutes; a malformed receipt reported, not raised. A
-clause of EC-LEARN-1 to 5 that is not covered is reported so, never as passed,
+clause of EC-LEARN-1 to 5 whose status is `not_covered` is reported so, never as passed,
 and blocks IF-0-LEARN-1. The deferred clause is reported as
 `deferred`, never as covered, and does not block. While
 `evidence/HOST/coverage.json` records a HOST clause as not covered, the
@@ -513,16 +513,19 @@ artifact of the run that made it and is never committed.
 
 ## Owner inputs
 
-- **Closing the LEARN gate.** On 2026-12-01 the owner chose that the roadmap's
-  amendment:
+- **Closing the LEARN gate** stays the owner's decision, including whether the
+  substitute evidence satisfies EC-LEARN-2 and 3. On 2026-12-01 the owner chose
+  that the roadmap's amendment:
   - names the generated scheduler configuration of EC-LEARN-2 and the simulated
     keys and key-store states of EC-LEARN-3 as substitute evidence under
     `specs/phase-plans-v1.md:354`;
   - defers EC-LEARN-5's "comparable evidence can inform later discovery and task
     selection": not required for IF-0-LEARN-1, an open requirement for a later
-    phase. No path on `main` for either half. For selection the candidate
-    fields exist and nothing fills them from analysis; for discovery a contract
-    change would be needed, which is the owner's.
+    phase.
+- **The amendment's text** is at `specs/phase-plans-v1.md:359-360`. The
+  deferred clause has no path on `main` for either half: for selection the
+  candidate fields exist and nothing fills them from analysis; for discovery a
+  contract change would be needed, which is the owner's.
 - **The options not chosen** in Consiliency/jevdrill#53 and #58: each changes
   the ratified contract.
 - **Making a decline visible to learning**, as in the HOST plan.

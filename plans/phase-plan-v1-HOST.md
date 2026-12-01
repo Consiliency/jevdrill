@@ -283,8 +283,9 @@ pull request's correctness seat recomputes it, and every collection checks it
 against the checkout. If the commit breaks an item of R5, this plan gets one
 amendment of one round.
 
-**Where the evidence comes from.** One dispatched `host.yml` run on GitHub's
-hosted Linux, macOS and Windows runners, JEV Drill on Python 3.14. Only if
+**Where the evidence comes from.** Dispatched `host.yml` runs on GitHub's
+hosted Linux, macOS and Windows runners, JEV Drill on Python 3.14; a verdict
+rests on one, a gate on one after the roadmap's amendment. Only if
 hosted runners prove unable to run the host integration
 would a host run be requested, then and not now: one collection per machine on
 one Linux, one macOS and one Windows machine; both commits as full SHAs with
@@ -552,9 +553,9 @@ and JD-084 (`specs/phase-plans-v1.md:216`).
   `insufficient_evidence` closes EC-HOST-3, and what to do about each clause left
   not covered: each blocks the verifier's gate.
 - **A live evaluation:** on 2026-11-30 the owner chose a roadmap amendment that
-  names EC-HOST-3's synthetic evidence, with no live evaluation and no spend
-  (`specs/phase-plans-v1.md:358`). One would need an authority naming budget,
-  models and expiry, by amendment.
+  names EC-HOST-3's synthetic evidence, with no live evaluation and no spend.
+  The amendment's text is at `specs/phase-plans-v1.md:358`. A live evaluation
+  would need an authority naming budget, models and expiry, by amendment.
 - **Making a decline visible to learning**: a contract change. Without it, the
   limit stands.
 - **A host run**, only if hosted runners prove unable.
