@@ -1,0 +1,521 @@
+"""EXPERIMENT SL-2: admission, deadline, runtime and policy-scope controls.
+
+Each enters through `Experiments`, `Application`, `DevelopmentRunner` or `PolicyLifecycle`
+and tests `main` as it is. Requests go to a stand-in on an explicit 127.0.0.1 address, the
+container is the fake one, and no process is started. The file shows software conformance on
+simulated and synthetic inputs. It shows no isolation and verifies no criterion.
+"""
+
+import copy
+import json
+import subprocess
+from datetime import timedelta
+from pathlib import Path
+from time import monotonic
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+
+from jevdrill.application import Application
+from jevdrill.contracts import ContractError
+from jevdrill.integrations import development as development_module
+from jevdrill.integrations import experiments as container_module
+from jevdrill.storage import SQLiteStorage
+from tests.application.test_experiments import proposal as queue_proposal
+from tests.experiments.test_development import Container
+from tests.experiments.test_development import development as development  # noqa: PLC0414
+from tests.experiments.test_development import provider as provider  # noqa: PLC0414
+from tests.experiments.test_execution import advance, seed_task
+from tests.experiments.test_execution import setup as setup  # noqa: PLC0414
+from tests.promotion.test_lifecycle import action, evaluate, ordering
+from tests.promotion.test_lifecycle import setup as lifecycle  # noqa: F401 -- pytest fixture
+
+DAY_MS = 86_400_000
+GIB = 1024**3
+RESERVED = 600_000  # What the fixture host reserves for one run, in microdollars.
+DOCKER_INFO = ["docker", "info", "--format", "{{json .}}"]
+ENGINE = {"OSType": "linux", "NCPU": 2, "MemTotal": 2 * GIB}
+# Each fault and the reason `DevelopmentRunner.prepare` gives for it. `prepare` replaces the three
+# reasons `_runtime` states itself with this one.
+RUNTIME_FAULTS = {
+    "not_linux": "development_runtime_unavailable",
+    "docker_missing": "development_runtime_unavailable",
+    "docker_fails": "development_runtime_unavailable",
+    "docker_times_out": "development_runtime_unavailable",
+    "docker_prints_no_json": "development_runtime_unavailable",
+    "engine_not_linux": "development_runtime_unavailable",
+    "probe_fails": "development_runtime_unavailable",
+}
+
+
+@pytest.fixture(autouse=True)
+def simulated_only(monkeypatch):
+    """Before `development` is built: the fake container only, and no process of any kind."""
+    monkeypatch.delenv("JEVDRILL_DEVELOPMENT_IMAGE", raising=False)
+    started = []
+
+    def forbidden(*args, **kwargs):
+        started.append(args)
+        pytest.fail("a process was started")
+
+    for module in (development_module, container_module):
+        monkeypatch.setattr(module, "subprocess", processes(forbidden, forbidden))
+    yield
+    assert started == []
+
+
+def processes(run, popen):
+    """A replacement for a module's `subprocess`: every way it can start a process."""
+    return SimpleNamespace(
+        run=run,
+        Popen=popen,
+        PIPE=subprocess.PIPE,
+        DEVNULL=subprocess.DEVNULL,
+        TimeoutExpired=subprocess.TimeoutExpired,
+    )
+
+
+def relabeled(proposal, label):
+    """A further proposal for the same task, with its own identity and a distinct context."""
+    value = copy.deepcopy(proposal)
+    value["idempotency_key"] = str(uuid4())
+    value["proposal"]["experiment"].update(comparison_experiment_id=str(uuid4()), context_ref=label)
+    return value
+
+
+def identities(result):
+    return [
+        row["proposal"]["experiment"]["comparison_experiment_id"] for row in result["experiments"]
+    ]
+
+
+def for_experiment(request, proposal):
+    return request | {
+        "comparison_experiment_id": proposal["proposal"]["experiment"]["comparison_experiment_id"]
+    }
+
+
+def empty_store(setup, tmp_path):
+    """The service on a store that holds the task and no proposal."""
+    service, request, _, _, _, proposal = setup
+    service.storage = SQLiteStorage(tmp_path / "empty.db")
+    seed_task(service.storage, request["scope"], proposal["proposal"]["experiment"]["task_id"])
+
+
+def listed(service, proposal):
+    """The proposals an inspect lists."""
+    return service.handle(
+        proposal | {"idempotency_key": str(uuid4()), "action": "inspect", "proposal": None}
+    )["experiments"]
+
+
+def execution(service, request):
+    return service.storage.experiment_execution(
+        request["scope"], request["comparison_experiment_id"]
+    )
+
+
+def assert_denied(service, request, reason):
+    """Denied for this reason alone, with nothing recorded, so nothing to advance."""
+    assert service.execute(request) == {
+        "schema_version": "1",
+        "status": "denied",
+        "reasons": [reason],
+        "record": None,
+    }
+    assert execution(service, request) is None
+    assert advance(service, request)["status"] == "not_found"
+
+
+@pytest.mark.parametrize("factor", ["recurrence", "uncertainty", "benefit"])
+def test_order_follows_each_factor_alone(tmp_path, factor):
+    """EC-EXPERIMENT-1 "prioritize recurring uncertainty and expected benefit": an order
+    ignoring one of the three."""
+    app = Application(SQLiteStorage(tmp_path / "db"))
+    lower = queue_proposal()
+    scope = lower["scope"]
+    earlier = lower["proposal"]["experiment"]["comparison_experiment_id"]
+    later = "f" + earlier[1:]  # Sorts last, so a tie on priority would list it second.
+    seed_task(app.storage, scope, lower["proposal"]["experiment"]["task_id"])
+    higher = copy.deepcopy(lower)
+    higher["idempotency_key"] = str(uuid4())
+    higher["proposal"]["experiment"]["comparison_experiment_id"] = later
+    if factor == "recurrence":
+        # A distinct context keeps the two from being one proposal; it has no rank.
+        higher["proposal"]["experiment"]["context_ref"] = "another-context"
+    else:
+        lower["proposal"][f"{factor}_rank"] -= 1
+    app.experiment(lower)
+    result = app.experiment(higher)
+    if factor == "recurrence":
+        assert identities(result) == [earlier, later]  # Nothing differs yet but identity.
+        again = copy.deepcopy(higher)
+        again["idempotency_key"] = str(uuid4())
+        again["proposal"]["experiment"].update(
+            comparison_experiment_id=str(uuid4()), task_id=str(uuid4())
+        )
+        seed_task(app.storage, scope, again["proposal"]["experiment"]["task_id"])
+        result = app.experiment(again)
+    assert identities(result) == [later, earlier]
+    assert [row["occurrence_count"] for row in result["experiments"]] == (
+        [2, 1] if factor == "recurrence" else [1, 1]
+    )
+    assert [row["proposal"]["estimated_cost_microusd"] for row in result["experiments"]] == [
+        100,
+        100,
+    ]
+
+
+@pytest.mark.parametrize("stated", ["plans", "admissions"])
+def test_stated_counts_bound_plans_and_admissions(setup, tmp_path, stated):
+    """EC-EXPERIMENT-1 "default limits allow one background experiment/two candidates": a
+    stated count exceeded. The counts are those of the proposal being parsed or admitted, at
+    that moment; nothing is said here of what an earlier run stated."""
+    service, request, authority, host, _, proposal = setup
+    if stated == "plans":
+        empty_store(setup, tmp_path)
+        experiment = proposal["proposal"]["experiment"]
+        third = copy.deepcopy(experiment["candidate_plans"][0])
+        third["execution_plan_id"] = str(uuid4())
+        experiment["candidate_plans"].append(third)
+        assert experiment["limits"]["max_candidates"] == 2
+        with pytest.raises(ContractError, match="^experiment_authority$"):
+            service.handle(proposal)
+        assert (
+            service.storage.experiment_proposal(
+                request["scope"], experiment["comparison_experiment_id"]
+            )
+            is None
+        )
+        assert listed(service, proposal) == []
+        experiment["limits"]["max_candidates"] = 3
+        assert service.handle(proposal)["status"] == "recorded"
+        return
+    authority["limits"]["max_concurrency"] = 2
+    host.readiness_change = {"max_concurrency": 2}
+    proposals = {}
+    for label, count in (("first", 2), ("second", 1), ("third", 2)):
+        proposals[label] = relabeled(proposal, label)
+        proposals[label]["proposal"]["experiment"]["limits"]["max_concurrency"] = count
+        service.handle(proposals[label])
+    first, second, third = (for_experiment(request, value) for value in proposals.values())
+    assert service.execute(first)["status"] == "recorded"
+    assert_denied(service, second, "experiment_concurrency_exhausted")
+    # The authority, the host and the budget all had room: the stated 1 refused it.
+    assert service.execute(third)["status"] == "recorded"
+    assert host.starts == 0
+
+
+@pytest.mark.parametrize("limit", ["max_duration_ms", "cpu_limit", "memory_limit_bytes"])
+def test_each_compute_or_time_limit_above_authority_is_refused(setup, limit):
+    """EC-EXPERIMENT-1 "with explicit compute/time": a run admitted beyond its authority."""
+    service, request, authority, host, _, _ = setup
+    authority["limits"][limit] -= 1
+    assert_denied(service, request, "experiment_limit_exceeds_authority")
+    assert host.starts == 0
+    authority["limits"][limit] += 1
+    assert service.execute(request)["status"] == "recorded"
+
+
+def test_host_memory_below_the_stated_limit_is_refused(setup):
+    """EC-EXPERIMENT-1 "with explicit compute/time": a run admitted beyond the host's
+    resources."""
+    service, request, _, host, _, _ = setup
+    host.readiness_change = {"available_memory_bytes": 2 * GIB - 1}
+    assert_denied(service, request, "experiment_resources_unavailable")
+    assert host.starts == 0
+    host.readiness_change = {}
+    assert service.execute(request)["status"] == "recorded"
+
+
+@pytest.mark.parametrize("day", ["today", "tomorrow"])
+def test_daily_cap_alone_today_and_tomorrow(setup, day):
+    """EC-EXPERIMENT-1 "external per-experiment/daily caps": a reservation above the daily
+    cap."""
+    service, request, authority, host, now, proposal = setup
+    authority["limits"]["daily_spend"] = {"amount": "1", "currency": "USD"}
+    authority["total_spend_microusd"] = 100 * RESERVED  # Never near in either case.
+    service.execute(request)
+    service.execute(request | {"action": "cancel"})
+    earlier = execution(service, request)["record"]
+    assert earlier["execution_status"] == "canceled"  # Nothing is active,
+    assert earlier["reserved_microusd"] == RESERVED  # and its reservation stays.
+    another = relabeled(proposal, "another")
+    service.handle(another)
+    following = for_experiment(request, another)
+    # The last millisecond of the first run's UTC day, or exactly one day after it.
+    now[0] = DAY_MS - 1 if day == "today" else now[0] + DAY_MS
+    if day == "today":
+        assert_denied(service, following, "experiment_budget_exhausted")
+    else:
+        admitted = service.execute(following)
+        assert admitted["status"] == "recorded"
+        assert admitted["record"]["reserved_microusd"] == RESERVED
+    assert host.starts == 0
+
+
+@pytest.mark.parametrize(
+    "limit",
+    ["max_candidates", "max_concurrency", "max_duration_ms", "cpu_limit", "memory_limit_bytes"],
+)
+def test_proposal_missing_a_limit_stores_nothing(setup, tmp_path, limit):
+    """EC-EXPERIMENT-1 "missing limits block execution": a proposal stored with a limit
+    missing, or a count supplied for a proposal that stated none."""
+    service, request, _, host, _, proposal = setup
+    empty_store(setup, tmp_path)
+    experiment = proposal["proposal"]["experiment"]
+    value = experiment["limits"].pop(limit)
+    with pytest.raises(ContractError, match="schema violation"):
+        service.handle(proposal)
+    assert (
+        service.storage.experiment_proposal(
+            request["scope"], experiment["comparison_experiment_id"]
+        )
+        is None
+    )
+    assert listed(service, proposal) == []
+    assert service.execute(request)["status"] == "not_found"
+    experiment["limits"][limit] = value
+    assert service.handle(proposal)["status"] == "recorded"
+    assert host.starts == 0
+
+
+@pytest.mark.parametrize("holder", ["proposal", "authority"])
+@pytest.mark.parametrize("cap", ["per_experiment_spend", "daily_spend"])
+def test_admission_missing_a_cap_reserves_nothing(setup, tmp_path, cap, holder):
+    """EC-EXPERIMENT-1 "missing limits block execution": a reservation made with a limit
+    missing."""
+    service, request, authority, host, _, proposal = setup
+    empty_store(setup, tmp_path)
+    limits = (
+        proposal["proposal"]["experiment"]["limits"]
+        if holder == "proposal"
+        else authority["limits"]
+    )
+    limits[cap] = None
+    assert service.handle(proposal)["status"] == "recorded"
+    assert_denied(service, request, "experiment_raw_usd_cap_required")
+    assert host.starts == 0
+
+
+@pytest.mark.parametrize(
+    "moment",
+    ["before_the_first_request", "between_requests", "between_requests_by_elapsed_time"],
+)
+def test_immediate_mode_sends_nothing_after_the_deadline(development, monkeypatch, moment):
+    """EC-EXPERIMENT-2 "Immediate host-accepted ... paths respect deadlines": a request after
+    the deadline, by the injected clock or by elapsed time, at the check before each request."""
+    service, runner, request, proposal, authority, now, observed = development
+    assert type(runner.container) is Container and runner.base_url.startswith("http://127.0.0.1:")
+    runner.execution_mode = "immediate"
+    accepted = relabeled(proposal, proposal["proposal"]["experiment"]["context_ref"])
+    accepted["proposal"]["experiment"]["execution_path"] = "harness_assisted"
+    authority["allowed_execution_paths"] = ["harness_assisted"]
+    service.handle(accepted)
+    request = for_experiment(request, accepted)
+    admitted = service.execute(request)["record"]
+    started, credentials = [], []
+    by_elapsed_time = moment == "between_requests_by_elapsed_time"
+    elapsed = [0.0]
+    if by_elapsed_time:
+        monkeypatch.setattr(development_module, "monotonic", lambda: monotonic() + elapsed[0])
+
+    def authorize(record):
+        # The host keeps granting, so that only the runner's own clock check can refuse.
+        started.append(record["dispatch_token"])
+        return True
+
+    def credential():
+        credentials.append(now[0])
+        return "synthetic-secret"
+
+    inputs, evaluation = runner._inputs, runner.container.evaluate
+
+    def revalidated(*args):
+        value = inputs(*args)
+        if moment == "before_the_first_request" and started:
+            now[0] = admitted["deadline_ms"]  # `start` is entered; nothing is sent yet.
+        return value
+
+    def evaluated(*args, **kwargs):
+        if moment == "between_requests":
+            now[0] = admitted["deadline_ms"]  # The first candidate's request is over.
+        if by_elapsed_time:
+            # So is the run's whole time, while the injected clock stays where it was.
+            elapsed[0] = (admitted["deadline_ms"] - now[0]) / 1000
+        return evaluation(*args, **kwargs)
+
+    runner.authorize, runner.credential = authorize, credential
+    runner._inputs, runner.container.evaluate = revalidated, evaluated
+    sent = 0 if moment == "before_the_first_request" else 1
+    finished = service.execute(request | {"action": "advance"})
+    if by_elapsed_time:
+        assert now[0] < admitted["deadline_ms"] and started
+    else:
+        assert now[0] == admitted["deadline_ms"] and started
+    assert len(observed["requests"]) == sent
+    # A missing key has the same error as a late send: no key was asked for beyond these.
+    assert len(credentials) == sent
+    assert finished["record"]["execution_status"] == "incomplete", finished
+    assert finished["record"]["receipt"]["host_status"] == "failed"
+    assert finished["record"]["receipt"]["cleanup_verified"] is True
+    assert runner.container.cleanups == [admitted["dispatch_token"]]
+    assert service.execute(request | {"action": "advance"}) == finished
+    assert len(observed["requests"]) == sent
+
+
+@pytest.mark.parametrize("missing_from", ["declared_capabilities", "runtime_capabilities"])
+@pytest.mark.parametrize("capability", ["restricted_container", "network_disabled"])
+def test_internal_readiness_needs_container_and_no_network(setup, capability, missing_from):
+    """EC-EXPERIMENT-2 "Internal code runs require restricted containers": an internal start
+    without either."""
+    service, request, _, host, _, proposal = setup
+    experiment = proposal["proposal"]["experiment"]
+    assert experiment["execution_path"] == "internal"
+    complete = host.prepare(experiment, 0)[missing_from]
+    host.readiness_change = {missing_from: [name for name in complete if name != capability]}
+    assert len(host.readiness_change[missing_from]) == len(complete) - 1
+    assert_denied(service, request, "experiment_capability_mismatch")
+    assert host.starts == 0
+    host.readiness_change = {}
+    assert service.execute(request)["status"] == "recorded"
+
+
+@pytest.mark.parametrize("fault", RUNTIME_FAULTS)
+def test_prepare_refused_without_a_container_runtime(development, monkeypatch, fault):
+    """EC-EXPERIMENT-2 "absent runtimes disable code experiments": a code experiment readied
+    with no Linux container runtime."""
+    service, runner, request, proposal, _, now, observed = development
+    reason = RUNTIME_FAULTS[fault]
+    assert type(runner.container) is Container and runner.base_url.startswith("http://127.0.0.1:")
+    del runner._runtime  # The fixture's replacement; the product's own check runs below.
+    experiment = proposal["proposal"]["experiment"]
+    deadline = now[0] + experiment["limits"]["max_duration_ms"]
+    faults, calls, probes, others = {fault}, [], [], []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if command != DOCKER_INFO:
+            pytest.fail("a process other than `docker info` was started")
+        if "docker_missing" in faults:
+            raise FileNotFoundError("docker")
+        if "docker_times_out" in faults:
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        engine = ENGINE | ({"OSType": "windows"} if "engine_not_linux" in faults else {})
+        return SimpleNamespace(
+            returncode=int("docker_fails" in faults),
+            stdout=b"no json" if "docker_prints_no_json" in faults else json.dumps(engine).encode(),
+        )
+
+    def popen(*args, **kwargs):
+        others.append(args)
+        pytest.fail("a process other than `docker info` was started")
+
+    def probe(source, inputs, *args, **kwargs):
+        probes.append(inputs)
+        if "probe_fails" in faults:
+            return {"status": "incomplete", "answers": None}
+        return {"status": "completed", "answers": [1]}
+
+    platform = SimpleNamespace(platform="darwin" if fault == "not_linux" else "linux")
+    monkeypatch.setattr(development_module, "sys", platform)
+    monkeypatch.setattr(development_module, "subprocess", processes(run, popen))
+    runner.container.evaluate = probe
+    with pytest.raises(ContractError, match=f"^{reason}$"):
+        runner.prepare(experiment, deadline)
+    assert_denied(service, request, reason)
+    assert calls == ([] if fault == "not_linux" else [DOCKER_INFO] * 2)
+    assert probes == ([[[1]]] * 2 if fault == "probe_fails" else [])
+    assert observed["requests"] == [] and others == []
+    # With that one fault gone the same runner is ready: nothing else refused it.
+    faults.clear()
+    platform.platform = "linux"
+    assert runner.prepare(experiment, deadline)["context_available"] is True
+    assert observed["requests"] == [] and others == []
+
+
+def test_regression_leaves_another_task_group_active(lifecycle):  # noqa: F811 -- pytest fixture
+    """EC-EXPERIMENT-3 "Regression rolls back affected scopes and suspends the version": an
+    unaffected scope rolled back."""
+    service, request, authority, evidence, now = lifecycle
+    other = copy.deepcopy(request)
+    other["policy_revision"] = other["definition"]["policy_revision"] = "two"
+    other["definition"]["task_group"] = "another-group"
+    for case in other["definition"]["cases"]:
+        case["related_group"] += "-another"
+    # Both groups and both revisions before any promotion: the authority never changes.
+    authority["allowed_task_groups"] = [
+        request["definition"]["task_group"],
+        other["definition"]["task_group"],
+    ]
+    assert authority["allowed_policy_revisions"] == ["one", "two"]
+    assert evaluate(lifecycle)["status"] == "recorded"
+    assert action(service, request, "promote")["record"]["policy_status"] == "active"
+    assert service.handle(other)["status"] == "recorded"
+    now[0] += timedelta(seconds=1)
+    assert action(service, other, "evaluate")["status"] == "recorded"
+    assert action(service, other, "promote")["record"]["policy_status"] == "active"
+    # Before any regression, the other group is ordered by its own policy.
+    assert ordering(service, other)["policy_revision"] == "two"
+    unaffected = action(service, other, "inspect")["record"]
+    evidence.health["one"] = "critical_regression"
+    assert ordering(service, request)["status"] != "ready"
+    regressed = action(service, request, "inspect")["record"]
+    assert regressed["policy_status"] == "suspended"
+    assert regressed["reasons"] == ["policy_critical_regression"]
+    assert action(service, other, "inspect")["record"] == unaffected
+    assert unaffected["policy_status"] == "active"
+    selected = ordering(service, other)
+    assert selected["status"] == "ready" and selected["policy_revision"] == "two"
+
+
+def test_policy_orders_nothing_for_another_objective(lifecycle):  # noqa: F811 -- pytest fixture
+    """EC-EXPERIMENT-3 "Regression rolls back affected scopes and suspends the version": a
+    policy applied across objectives. The policy is healthy and active throughout."""
+    service, request, _, _, _ = lifecycle
+    definition = request["definition"]
+    evaluate(lifecycle)
+    assert action(service, request, "promote")["record"]["policy_status"] == "active"
+    before = action(service, request, "inspect")["record"]
+    payload = json.loads(
+        (Path(__file__).parents[1] / "contracts/fixtures/route-application.json").read_text(
+            encoding="utf-8"
+        )
+    )[0]["payload"]
+    another = payload["request"]["optimization_objective"]
+    assert another["objective_id"] != definition["objective"]["objective_id"]
+    assert service.ordering(
+        request["scope"], definition["task_group"], another, str(uuid4()), str(uuid4())
+    ) == {"status": "inactive"}
+    assert action(service, request, "inspect")["record"] == before
+    assert before["used_routes"] == 0
+    groups = []
+
+    def task_group(routed):
+        groups.append(routed["optimization_objective"])
+        return definition["task_group"]
+
+    app = Application(service.storage, policy_task_group=task_group)
+    app.policy_lifecycle = service
+
+    def route(objective):
+        value = copy.deepcopy(payload)
+        value["request"].update(task_id=str(uuid4()), optimization_objective=objective)
+        value["request"]["envelope"].update(
+            {key: request["scope"][key] for key in ("project_id", "workspace_id")},
+            harness_id=request["scope"]["producer"],
+            request_id=str(uuid4()),
+            idempotency_key=str(uuid4()),
+        )
+        result = app.route(value)
+        app.storage.deadline = None
+        assert result["status"] == "ready", result
+        return [row["code"] for row in result["details"]["diagnostics"]]
+
+    assert "learned_policy_ordering" not in route(another)
+    assert groups == [another]  # The active policy's own group was asked about.
+    assert action(service, request, "inspect")["record"] == before
+    # The same route under the policy's own objective is ordered by it.
+    assert "learned_policy_ordering" in route(definition["objective"])
+    assert action(service, request, "inspect")["record"]["used_routes"] == 1
