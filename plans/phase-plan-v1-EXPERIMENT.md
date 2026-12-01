@@ -10,7 +10,10 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > Review status: draft written by Claude Opus 5.5. Board: a Fable 5.2 president
 > with three seats (correctness; security and privacy; alternate vendor).
 > Rounds: two; the second confirmed the first's fixes. Pull request:
-> Consiliency/jevdrill#98. This is a reviewed plan. It verifies no criterion.
+> Consiliency/jevdrill#98; changed with the roadmap's amendment by
+> Consiliency/jevdrill#180; amended by Consiliency/jevdrill#AMEND after one
+> round of the same three seats, its fixes confirmed. This is a reviewed plan.
+> It verifies no criterion.
 
 ## Context
 
@@ -83,9 +86,13 @@ integration; the "D new" controls; a completed study record.
 - Consumed: IF-0-LEARN-1, as the LEARN plan defines it.
 - By the roadmap's amendment (`specs/phase-plans-v1.md:359`) this phase must
   meet EC-LEARN-5's deferred clause, "Comparable evidence can inform later
-  discovery and task selection", for IF-0-EXPERIMENT-1. Not covered: no row,
-  lane or control; for discovery it needs a contract change, which is the
-  owner's. It blocks this gate like any other clause not covered.
+  discovery and task selection", for IF-0-EXPERIMENT-1. Not covered: the rows
+  headed "EC-LEARN-5's deferred clause", lanes SL-6 to SL-8 and their controls
+  are planned and nothing is built; for discovery it needs a contract change,
+  which is the owner's. It blocks this gate like any other clause not covered.
+  On 2026-12-01 the owner chose a direction for it, "Selection, governed path".
+  It is a direction and not an authorisation to build. The clause stays
+  deferred and not covered; no criterion is met and no gate is nearer by it.
 
 ## Criteria, clause by clause
 
@@ -100,7 +107,7 @@ verified.
 | P | Clause | Implementation | Control | Falsifier | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Deduplicated proposals | `storage.py:502`, `:530` | main `tests/application/test_experiments.py::test_queue_survives_restart_deduplicates_and_counts_distinct_tasks` | An equal proposal listed twice, or a second task uncounted | native CI run |
-| 1 | Prioritize recurring uncertainty and expected benefit | `experiments.py:417-430` | main the queue test, `::test_queue_priority_and_scope_isolation`, `tests/storage/test_experiments.py::test_opted_out_equivalent_recurrence_cannot_increase_priority`; D new, SL-2: order follows each of recurrence, uncertainty and benefit varied alone | An order ignoring one of the three, or counting an opted-out task | native CI run |
+| 1 | Prioritize recurring uncertainty and expected benefit | `experiments.py:417-430` | main the queue test, `::test_queue_priority_and_scope_isolation`, `tests/storage/test_experiments.py::test_opted_out_equivalent_recurrence_cannot_increase_priority`; D new, SL-2: order follows each of recurrence, uncertainty and benefit varied alone; D new, SL-6: a task that opts out after it was counted is left out of the count and the score | An order ignoring one of the three, or counting an opted-out task | native CI run |
 | 1 | Only after explicit experiment enablement | Off by default, `settings.py:26`; `experiments.py:81-85` | main `tests/storage/test_experiments.py::test_resolved_settings_disable_even_an_enabled_grant`, `::test_settings_opt_out_after_admission_prevents_dispatch` | Admission or a start with experiments off | native CI run |
 | 1 | And applicable standing authorization | `experiments.py:77-117`; none in the command line's application, `application.py:1384-1386` | main `tests/experiments/test_execution.py::test_authority_denials_never_dispatch_or_reserve` [8], `::test_default_has_no_authority_or_runner`, `tests/storage/test_experiments.py::test_all_grant_scope_fields_bind_admission` [4] | A reservation or start without a current, in-scope authority | native CI run |
 | 1 | Default limits allow one background experiment/two candidates | No default, as decided (under "Readings"): both counts are required (`baml_src/contracts.baml:99`), at least two and one (`baml_src/boundary.json:137-142`) | D new, SL-2: this table's last row; more plans or concurrent admissions than the stated counts refused | A count supplied for a proposal that stated none, or a stated count exceeded | native CI run |
@@ -169,6 +176,52 @@ grader checks and the runtime tests of
 [2], with the image. Falsifiers: a container with network, a writable root, a
 capability, root or a mount; a process outliving its worker; a missing image
 that readies; any of those tests failing, skipped or missing.
+
+**EC-LEARN-5's deferred clause** (`specs/phase-plans-v1.md:359`): deferred and
+not covered. The rows bind SL-6 to SL-8; SL-7's scope decides its design.
+Their controls can pass and the clause still reads "not covered: needs an owner
+input" (its two items under "Owner inputs"). "One rule for this plan" does not
+reach it by its own words, since these rows have software controls: this plan
+applies that rule's label here, and the rule's last sentence blocks the gate.
+The builder is SL-7's method, which proposes comparisons from a group of saved
+evidence; a contributor is a task that a source of the group names
+(`baml_src/contracts.baml:200-205`). Lines in these rows and in SL-6 to SL-8
+are those of `7408fc56c`.
+
+| P | Item | Implementation | Control | Falsifier | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| 1 | The builder runs only on request | None; D, SL-7: a Python method; no new `action` (`baml_src/contracts.baml:257`). It reads valid evidence (`storage.py:1131-1137`) and uses a group only when every source is local (`:1055`): a group is keyed by its conditions alone (`analysis.py:681`). A group holds no candidate plan, limit, isolation, evaluator or context (`baml_src/contracts.baml:99-108`, `:193-201`): the request states them, equal for every contributor, and the builder supplies no count or limit (JD-079, under "Readings"). It makes its own check, on the settings layers its request carries, of analysis off, any excluded path and task opt-outs, and rests on no other command's check; the one at `application.py:1278` is `analyze`'s | D new, SL-8: nothing proposed after a queue read, `analyze`, `maintain`, a route or a discovery; on request, a proposal, and none with each refused source or setting, alone; the contributor's opt-out is placed after the evidence is read, since an opt-out purges the evidence (`storage.py:787-788`, `:835`, `:1604`) and placed earlier it never reaches the builder's check; none when the request lacks a plan, limit, isolation, evaluator or context | A proposal built with no request; from evidence that is not valid; from a group with a source that is not local; with analysis off or any path excluded in the request's settings, or a contributor opted out; with a count, limit, plan, isolation, evaluator or context that the request did not state | native CI run |
+| 1 | Contributors as occurrences | Existing rows, `storage.py:46`; D, SL-7: one proposal request for each contributor, equal but for identities and task, so that they merge into one proposal (`:487-523`, `:534-537`), in one scope (`:560-562`). Each request is its own transaction (`:471`) and is refused for a task deleted or opted out (`:70-71`): a build is whole or leaves nothing of its own, and SL-7's scope decides how. No new table or column; a build leaves `user_version` as it found it (4 today, `:736`) | D new, SL-8: a group with several contributors gives one proposal with one row for each, and that count; a task outside the group gives no row; a contributor deleted, a contributor opted out and a request refused, each alone, between the evidence read and the build's last request: no proposal that the build made and no row that it wrote remains; `user_version` and the store's tables and columns read the same before and after a build | A contributor without a row; a row for a task that is neither a contributor nor a proposer; a second proposal for one unchanged group; a proposal or row of a build left in the store when a contributor was deleted or opted out, or a request was refused, before the build's last request; `user_version`, a table or a column changed by a build | native CI run |
+| 1 | A contributor's deletion | Existing, `storage.py:2454-2472`: the evidence, and the whole proposal with its rows, requests and lineage, in the deletion's own transaction (erasure from the file can need the request again, `:2494-2502`); a run's experiment and receipts are wiped (`:449-458`). D, SL-7: a rebuilt proposal takes a fresh identity, since an execution record outlives its proposal and admission under its identity returns it (`:346-351`) | D new, SL-8: each contributor deleted, by request and by import (`:1445-1449`), the first proposer or not, before admission, with a run admitted and with a run finished; then built again from evidence then valid; an objective deleted (`:1930-1944`): the proposal stays, and admission is refused where a decision of the first proposer is linked to it (`:81-83`, `:377-380`) | A proposal that outlives a contributor's deletion; a request, lineage row or receipt of it kept; a rebuilt proposal under an earlier identity or with a row for the deleted task; a proposal admitted after the deletion of an objective that a decision of its first proposer is linked to | simulated; native CI run |
+| 1 | A contributor's opt-out | Evidence purged (`storage.py:787-788`, `:830-835`; on import `:1604`); D, SL-6: the count leaves the task out when it is read (`:558-563`); its row stays, since deletion finds a task's proposals only through it (`:2455-2461`) | D new, SL-6: as in EC-EXPERIMENT-1; D new, SL-8: opted out by each writer (`:783-788`, `:830-835`, `:1440-1444`), the count falls and the row stays; deleted afterwards, the proposal goes | An opted-out task counted; an entry listed with no task counted; a row removed at opt-out, or a proposal that outlives the opted-out task's later deletion | native CI run |
+| 1 | No discovery or route result changed | None: the builder writes only to the queue; an order changes only as EC-EXPERIMENT-3's rows say | main `tests/application/test_learning_limits.py::test_identical_inputs_give_the_same_later_discovery_and_route` [2], as written: it never calls the builder; D new, SL-8: the same comparison with the builder run in one copy of the store, and no policy record written | A discovery or route result that differs on identical inputs after the builder ran, or a policy record written by it | native CI run |
+
+Stated limits of these rows. One contributor's deletion removes the whole
+proposal, the others' support and a finished run's receipts with it; where a
+build merged into a caller's equal proposal, the caller's goes too, and a
+canceled equal proposal refuses the build (`storage.py:521-522`). An active
+policy that rests on the comparison is made stale at once when one of its
+cases names the deleted task (`storage.py:242-259`, `:760-776`), and is
+otherwise suspended at its next ordering (`analysis.py:154-155`, `:375`,
+`:633-640`). The task's tombstone outlives deletion, and so does an execution
+record with its first proposer's task id and the experiment's digest
+(`storage.py:459-462`). Task deletion removes nothing from
+`learning_dependencies`, `policy_dependencies`, `policy_records` (made stale
+only where a case names the task), `policy_support`, `policy_uses`,
+`policy_exposures` or `objective_history`, and these rows do not change that.
+Each contributor is a recurrence and multiplies the score
+(`experiments.py:421-424`). Admission checks the first proposer alone
+(`storage.py:371-380`): after the opt-out of a contributor that is not the
+first proposer, the proposal stays listed with ranks drawn in part from that
+task's purged evidence and is admitted and run like any other; only its count
+falls. An objective's deletion purges evidence (`storage.py:1930-1944`) and
+removes no proposal; admission is then refused only where a decision of the
+first proposer is linked to that objective (`:81-83`). Valid evidence does not
+record the settings it was saved under, and `maintain` saves it through
+`analyze` with the product's layer alone (`application.py:1346-1362`). The
+builder checks the settings of its own request; no row here has a falsifier
+for a proposal from evidence saved under other settings. What `maintain` does
+there is not this plan's.
 
 **Scope notes and gates**
 
@@ -239,8 +292,11 @@ deliverable and no other runner is requested.
 - SL-1 — Tooling defect fixes; Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-2 — Admission and runtime controls; Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-3 — Runtime proof; Depends on: (none); Blocks: SL-4; Parallel-safe: no
-- SL-4 — Verifier and workflow; Depends on: SL-1, SL-2, SL-3, LEARN's verifier lane on `main`; Blocks: SL-5; Parallel-safe: no
+- SL-4 — Verifier and workflow; Depends on: SL-1, SL-2, SL-3, SL-6, SL-7, SL-8, LEARN's verifier lane on `main`; Blocks: SL-5; Parallel-safe: no
 - SL-5 — Readiness doc; Depends on: SL-4 and one dispatched run; Blocks: (none); Parallel-safe: no
+- SL-6 — Opted-out tasks left out of the count; Depends on: (none); Blocks: SL-4, SL-7; Parallel-safe: no
+- SL-7 — Proposals from learned evidence; Depends on: SL-6; Blocks: SL-4, SL-8; Parallel-safe: no
+- SL-8 — Controls on those proposals; Depends on: SL-7; Blocks: SL-4; Parallel-safe: no
 
 ## Lanes
 
@@ -292,7 +348,8 @@ deliverable and no other runner is requested.
 ### SL-4 — Verifier and workflow
 
 - **Needs:** LEARN's verifier lane on `main` (this verifier loads LEARN's,
-  which loads HOST's), HOST's pinned commit, SL-3; GitHub CI and a container.
+  which loads HOST's), HOST's pinned commit, and every lane the index gives it
+  (SL-1 to SL-3, SL-6 to SL-8); GitHub CI and a container.
 - **Owned files:** `scripts/verify_experiment_phase.py`,
   `tests/verification/test_experiment_phase.py`,
   `.github/workflows/experiment-phase.yml` (new),
@@ -316,20 +373,69 @@ deliverable and no other runner is requested.
   inputs; no
   October receipt, image or study record.
 
+### SL-6 — Opted-out tasks left out of the count
+
+- **Needs:** GitHub CI alone.
+- **Owned files:** `src/jevdrill/storage.py` (the count in
+  `experiment_queue`), `tests/storage/test_experiments.py`.
+- **Delivers:** fix lane for Consiliency/jevdrill#186: the count is filtered
+  against `task_learning_policy` when it is read (`storage.py:558-563`), and an
+  opt-out removes no occurrence row. A proposal whose only counted task opted
+  out leaves the list; the contract's minimum of 1 does not change
+  (`baml_src/boundary.json:564-566`), and
+  `test_opted_out_equivalent_recurrence_cannot_increase_priority`, which
+  asserts that count (`tests/storage/test_experiments.py:85`), changes with the
+  fix. A queued rank is not touched. A proposal whose first proposer opted out
+  cannot be admitted while other tasks count for it, as today
+  (`storage.py:67-71`, `:377-380`): the lane states what it does about that and
+  pins it with a test. The fix has a test that fails without it. Its tests make
+  no request.
+
+### SL-7 — Proposals from learned evidence
+
+- **Needs:** SL-6; GitHub CI alone.
+- **Owned files:** `src/jevdrill/experiments.py`,
+  `src/jevdrill/application.py`, `src/jevdrill/storage.py`,
+  `tests/experiments/test_evidence_proposals.py` (new).
+- **Delivers:** the builder, as its rows state, with a test that fails without
+  it. It only proposes into the existing queue; what follows a proposal stays
+  as EC-EXPERIMENT-1 to 3's rows have it. No public contract changes: no new
+  `action`, no proposal that names its evidence or contributors, no change to
+  the scoring formula, its revision or the count's minimum, no experiment row in
+  the recovery bundle (`baml_src/contracts.baml:244-262`). A lane that needs one
+  stops, and the change goes to the owner first. Its scope settles what happens when changed
+  evidence gives changed ranks, which today makes a second proposal beside the
+  first (`storage.py:507-532`); how a build is kept whole when a contributor is
+  deleted, opts out or is refused during it; what a contributor's opt-out, or
+  an objective's deletion, does to a rank already queued and to that
+  proposal's admission, which the lane states and SL-8 pins with a test; what
+  the builder does with evidence that `maintain` saved; whether the wider count
+  deserves a new priority revision, which would be such a change; and whether
+  the method is reachable from the command line or the host's transport,
+  either a public surface. The builder and its tests make no request.
+
+### SL-8 — Controls on those proposals
+
+- **Needs:** SL-7; GitHub CI alone.
+- **Owned files:** `tests/experiments/test_evidence_proposal_limits.py` (new).
+- **Delivers:** the "D new, SL-8" controls, on synthetic stores, with replaced
+  functions and the fake host, none through a command line. LEARN's no-change
+  test stays as written. `unit.yml` runs them unedited.
+
 ## Verification
 
 Runs on `main` today (the second line with the pinned compiler that
 `contracts.yml` installs):
 
 ```sh
-uv run python -m pytest -q tests/experiments tests/promotion tests/storage/test_experiments.py tests/application/test_experiments.py tests/cli/test_experiments.py tests/verification/test_discovery_calibration.py
+uv run python -m pytest -q tests/experiments tests/promotion tests/storage/test_experiments.py tests/application/test_experiments.py tests/cli/test_experiments.py tests/verification/test_discovery_calibration.py tests/application/test_learning_limits.py::test_identical_inputs_give_the_same_later_discovery_and_route
 uv run python -m pytest -q tests/evaluation/test_policy_evaluation.py tests/contracts/test_boundaries.py::test_terminal_events_and_experiment_authority_transitions
 ```
 
 Deliverables (the verifier commands are `experiment-phase.yml` steps):
 
 ```sh
-uv run python -m pytest -q tests/experiments/test_experiment_limits.py tests/experiments/test_development_keys.py
+uv run python -m pytest -q tests/experiments/test_experiment_limits.py tests/experiments/test_development_keys.py tests/experiments/test_evidence_proposals.py tests/experiments/test_evidence_proposal_limits.py
 uv run python -m pytest -q tests/verification/test_experiment_phase.py tests/verification/test_development_runtime.py
 uv run python scripts/verify_experiment_phase.py --local-only --agent-harness .host/companion
 uv run python scripts/verify_development_runtime.py --image-id <local image id of the pinned digest>
@@ -428,6 +534,7 @@ never committed.
 | Consiliency/jevdrill#80 | EC-EXPERIMENT-4's controls named afresh; declared change 4 |
 | Consiliency/jevdrill#50 | Stated limit; no row rests on the flag |
 | Consiliency/jevdrill#87 | Verified as built; stated limit |
+| Consiliency/jevdrill#186 | Fix lane, SL-6 |
 | The image; the held evidence inputs; malformed receipts and receipt-building tests; the runtime proof that `docs/contract-decisions.md:48` says is not run | Declared changes 1 to 3, 5 and 7; SL-3 and SL-4 |
 | Blocked by design | The rule under "The verifier" |
 | ROUTE verifier not reopened except for a defect this verifier exposes; the deadline-failure rule | Stated limits, standing |
@@ -437,7 +544,8 @@ never committed.
 None is asked here; each blocks what it names.
 
 - **Who takes the host integration to a merged state**, as in the HOST plan.
-  Without it only SL-1 to SL-3 can run.
+  Only SL-1 to SL-3 and SL-6 to SL-8 do not wait for it. That is a dependency
+  and starts no lane ("Execution Notes").
 - **The Q-12 and Q-13 tolerances.** Without them EC-EXPERIMENT-3's floors and
   tolerances and every EC-EXPERIMENT-4 clause stay not covered.
 - **A study authority naming every number anew.** Without it every
@@ -447,6 +555,11 @@ None is asked here; each blocks what it names.
 - **A promotion authority.** Without it no policy is promoted.
 - **A container host**, only if hosted Linux cannot run the container.
   Without it part 2's rows block the gate.
+- **What is chosen for discovery** in EC-LEARN-5's deferred clause. Without it
+  the clause stays not covered.
+- **Whether anything in that clause's rows counts toward it.** This plan does
+  not say. Without the owner's reading the clause stays not covered, whatever
+  its controls show.
 - **Closing the EXPERIMENT gate**, including whether simulated and synthetic
   evidence satisfies EC-EXPERIMENT-2 and 3 under `specs/phase-plans-v1.md:354`,
   whether the JD-079 decision meets EC-EXPERIMENT-1, and each software clause
@@ -459,7 +572,9 @@ providers in background experiments.
 ## Execution Notes
 
 Execute serially, one writer per lane; each lane's scope is fixed before it is
-cut and reviewed as this plan was. No edit to `specs/phase-plans-v1.md`,
+cut and reviewed as this plan was.
+This plan starts no lane: each is cut on its own scope ruling.
+No edit to `specs/phase-plans-v1.md`,
 `plans/manifest.json` or `scripts/verify_route_phase.py` beyond the backlog's
 standing limits. Tests use synthetic stores and keys only. No study is
 planned; one would be added by amendment after the owner's authority.
