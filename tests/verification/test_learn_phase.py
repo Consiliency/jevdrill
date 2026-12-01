@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -616,11 +617,11 @@ def test_reducer_accepts_complete_synthetic_input(evidence):
     receipts, reference, calls = evidence
     assert verifier.receipt_errors(receipts, reference, ROOT) == ([], [])
     report = verifier.verdict(receipts, reference, ROOT)
-    # The run has no lists and one clause not covered: it produces no gate (SL-4 note, section 6).
+    # The run has no lists: it produces no gate. The deferred clause is named and does not block.
     assert report["status"] == "blocked" and report["produced_if_gates"] == []
     assert report["controls_passed"] is True and report["errors"] == []
     assert report["missing_lists"] == ["Darwin", "Linux", "Windows"]
-    assert report["not_covered"] == ["EC-LEARN-5/evidence-informs-later-discovery-and-selection"]
+    assert report["not_covered"] == [] and report["deferred"] == [verifier.DEFERRED_CLAUSE]
     assert report["proof_cost_over_five_minutes"] == ["Darwin", "Linux", "Windows"]
     inherited = report["inherited_host_reduction"]
     assert set(inherited) == {"errors", "not_covered", "companion"} and inherited["errors"] == []
@@ -651,7 +652,7 @@ def test_verdict_keeps_a_failed_control_a_missing_list_and_a_clause_apart(eviden
     monkeypatch.setattr(verifier, "missing_lists", lambda _root: [])
     monkeypatch.setattr(verifier, "not_covered", list)
     monkeypatch.setattr(verifier, "clause_errors", list)
-    # With every list present, every clause covered and nothing failed, the gate is produced...
+    # With every list present, no clause not covered and nothing failed, the gate is produced...
     lists = {name: sorted(r["node_id"] for r in extras_rows(name)) for name, _ in PLATFORMS}
     monkeypatch.setattr(verifier, "extra_list_or_error", lambda _root, name: lists[name])
     assert verifier.verdict(receipts, reference, ROOT)["produced_if_gates"] == ["IF-0-LEARN-1"]
@@ -668,6 +669,163 @@ def test_verdict_keeps_a_failed_control_a_missing_list_and_a_clause_apart(eviden
     report = verifier.verdict(receipts, reference, ROOT)
     assert not report["controls_passed"] and report["missing_lists"] == []
     assert report["errors"] == ["Linux: LEARN learn command failed"]
+
+
+@pytest.fixture
+def at_root(evidence, tmp_path, monkeypatch):
+    """The fixture's receipts with every list present, and a root of copies that a test may
+    change: the records, the roadmap, the handoff and the product's modules."""
+    receipts, reference, _ = evidence
+    lists = {name: sorted(r["node_id"] for r in extras_rows(name)) for name, _ in PLATFORMS}
+    monkeypatch.setattr(verifier, "missing_lists", lambda _root: [])
+    monkeypatch.setattr(verifier, "extra_list_or_error", lambda _root, name: lists[name])
+    root = tmp_path / "root"
+    for name in (
+        "evidence/HOST/adapter-handoff.json",
+        "evidence/LEARN/coverage.json",
+        "evidence/LEARN/spec-delta.json",
+        "specs/phase-plans-v1.md",
+    ):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, root / name)
+    shutil.copytree(
+        ROOT / "src/jevdrill",
+        root / "src/jevdrill",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    return receipts, reference, root
+
+
+def in_fields(value, name):
+    """The top-level fields of a verdict that hold `name`."""
+    return sorted(key for key, item in value.items() if name in json.dumps(item))
+
+
+def test_a_verdict_that_lists_the_gate_names_the_deferred_clause_and_nothing_else_does(at_root):
+    receipts, reference, root = at_root
+    report = verifier.verdict(receipts, reference, root)
+    assert report["status"] == "passed" and report["produced_if_gates"] == ["IF-0-LEARN-1"]
+    assert report["errors"] == [] and report["not_covered"] == []
+    assert report["deferred"] == [verifier.DEFERRED_CLAUSE]
+    assert in_fields(report, verifier.DEFERRED_CLAUSE) == ["deferred"]
+
+
+def test_a_verdict_blocked_for_another_reason_still_names_the_deferred_clause(at_root, monkeypatch):
+    receipts, reference, root = at_root
+    monkeypatch.setattr(verifier, "missing_lists", lambda _root: ["Windows"])
+    report = verifier.verdict(receipts, reference, root)
+    assert report["status"] == "blocked" and report["produced_if_gates"] == []
+    assert report["deferred"] == [verifier.DEFERRED_CLAUSE]
+    monkeypatch.setattr(verifier, "missing_lists", lambda _root: [])
+    linux(receipts)["learn_controls"]["exit_code"] = 1
+    report = verifier.verdict(receipts, reference, root)
+    assert not report["controls_passed"] and report["produced_if_gates"] == []
+    assert report["deferred"] == [verifier.DEFERRED_CLAUSE]
+
+
+@pytest.mark.parametrize("change", ["absent", "altered", "wrapped", "no_roadmap"])
+def test_a_clause_is_deferred_only_while_the_roadmap_holds_the_words(at_root, change):
+    receipts, reference, root = at_root
+    path = root / "specs/phase-plans-v1.md"
+    text = path.read_text(encoding="utf-8")
+    assert text.count(verifier.DEFERRAL_WORDS) == 1
+    altered = {
+        "absent": "",
+        "altered": verifier.DEFERRAL_WORDS.replace("IF-0-LEARN-1", "IF-0-LEARN-2"),
+        "wrapped": verifier.DEFERRAL_WORDS.replace("covered. It", "covered.\nIt"),
+    }
+    if change == "no_roadmap":
+        path.unlink()
+    else:
+        path.write_text(text.replace(verifier.DEFERRAL_WORDS, altered[change]), encoding="utf-8")
+    report = verifier.verdict(receipts, reference, root)
+    assert report["errors"] == [
+        "clause deferred without the roadmap's words: " + verifier.DEFERRED_CLAUSE
+    ]
+    assert report["status"] == "blocked" and report["produced_if_gates"] == []
+    assert report["deferred"] == [verifier.DEFERRED_CLAUSE]
+
+
+@pytest.mark.parametrize("held", [True, False])
+def test_the_clause_put_back_to_not_covered_blocks_with_no_error(at_root, monkeypatch, held):
+    receipts, reference, root = at_root
+    name = verifier.DEFERRED_CLAUSE
+    monkeypatch.setitem(verifier.CLAUSES, name, ("EC-LEARN-5", verifier.NOT_COVERED, ()))
+    path = root / "evidence/LEARN/coverage.json"
+    coverage = json.loads(path.read_text(encoding="utf-8"))
+    coverage["clauses"][name]["status"] = "not_covered"
+    path.write_text(json.dumps(coverage), encoding="utf-8")
+    if not held:
+        roadmap = root / "specs/phase-plans-v1.md"
+        text = roadmap.read_text(encoding="utf-8")
+        roadmap.write_text(text.replace(verifier.DEFERRAL_WORDS, ""), encoding="utf-8")
+    report = verifier.verdict(receipts, reference, root)
+    assert report["errors"] == [] and report["controls_passed"] is True
+    assert report["not_covered"] == [name] and report["deferred"] == []
+    assert report["status"] == "blocked" and report["produced_if_gates"] == []
+
+
+def test_no_other_clause_may_be_deferred(at_root, monkeypatch):
+    receipts, reference, root = at_root
+    others = [name for name in sorted(verifier.CLAUSES) if name != verifier.DEFERRED_CLAUSE]
+    assert len(others) == 32
+    for name in others:
+        criterion = verifier.CLAUSES[name][0]
+        with monkeypatch.context() as patch:
+            patch.setitem(verifier.CLAUSES, name, (criterion, verifier.DEFERRED, ()))
+            assert "clause that may not be deferred: " + name in verifier.clause_errors()
+    name = "EC-LEARN-4/persistent-local-notices"
+    monkeypatch.setitem(verifier.CLAUSES, name, ("EC-LEARN-4", verifier.DEFERRED, ()))
+    report = verifier.verdict(receipts, reference, root)
+    assert "clause that may not be deferred: " + name in report["errors"]
+    assert report["deferred"] == [name, verifier.DEFERRED_CLAUSE]
+    assert report["status"] == "blocked" and report["produced_if_gates"] == []
+
+
+def test_a_deferred_clause_binds_no_control(monkeypatch):
+    name = verifier.DEFERRED_CLAUSE
+    monkeypatch.setitem(
+        verifier.CLAUSES, name, ("EC-LEARN-5", verifier.DEFERRED, (verifier._BATCH,))
+    )
+    assert verifier.clause_errors() == ["clause deferred but bound to a control: " + name]
+
+
+@pytest.mark.parametrize(
+    "row",
+    [{"status": "not_covered"}, {"status": "covered"}, {"controls": [verifier._BATCH]}],
+)
+def test_a_record_that_disagrees_on_the_deferred_clause_is_an_error(at_root, row):
+    receipts, reference, root = at_root
+    path = root / "evidence/LEARN/coverage.json"
+    coverage = json.loads(path.read_text(encoding="utf-8"))
+    coverage["clauses"][verifier.DEFERRED_CLAUSE].update(row)
+    path.write_text(json.dumps(coverage), encoding="utf-8")
+    report = verifier.verdict(receipts, reference, root)
+    assert report["errors"] == [
+        "LEARN clause coverage disagrees with the verifier: " + verifier.DEFERRED_CLAUSE
+    ]
+    assert report["produced_if_gates"] == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"roadmap_text_amended": False},
+        {"roadmap_text_amended_for": ["EC-LEARN-2", "EC-LEARN-3", "EC-LEARN-5"]},
+        {"roadmap_text_amended_for": None},
+    ],
+)
+def test_a_closeout_record_must_say_what_roadmap_text_was_amended_for(at_root, change):
+    _, _, root = at_root
+    assert verifier.coverage_errors(root) == []
+    path = root / "evidence/LEARN/spec-delta.json"
+    delta = json.loads(path.read_text(encoding="utf-8"))
+    delta.update(change)
+    path.write_text(
+        json.dumps({key: value for key, value in delta.items() if value is not None}),
+        encoding="utf-8",
+    )
+    assert verifier.coverage_errors(root) == ["malformed LEARN spec-delta"]
 
 
 def test_a_list_binds_the_extras_ids_and_a_missing_one_is_no_error(evidence, monkeypatch):
@@ -850,7 +1008,8 @@ def test_gate_control_counts_are_this_files_own():
 
 def test_controls_bind_the_plans_rows_once_and_no_test_runs_in_two_commands():
     assert verifier.clause_errors() == []
-    assert verifier.not_covered() == ["EC-LEARN-5/evidence-informs-later-discovery-and-selection"]
+    assert verifier.not_covered() == []
+    assert verifier.deferred() == [verifier.DEFERRED_CLAUSE]
     learn, host_paths = verifier.learn_test_paths(), verifier.host_call_paths()
     assert not any(verifier._selected(path, host_paths) for path in learn)
     for node in verifier.ALL_CONTROL_COUNTS:
@@ -924,6 +1083,8 @@ def test_records_must_agree_with_the_verifier(tmp_path):
         (tmp_path / "evidence/LEARN" / name).write_bytes(
             (ROOT / "evidence/LEARN" / name).read_bytes()
         )
+    (tmp_path / "specs").mkdir()
+    shutil.copyfile(ROOT / "specs/phase-plans-v1.md", tmp_path / "specs/phase-plans-v1.md")
     assert verifier.coverage_errors(tmp_path) == []
     coverage = json.loads((ROOT / "evidence/LEARN/coverage.json").read_text())
     path = tmp_path / "evidence/LEARN/coverage.json"

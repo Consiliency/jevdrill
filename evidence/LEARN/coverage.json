@@ -385,10 +385,10 @@
     },
     "EC-LEARN-5/evidence-informs-later-discovery-and-selection": {
       "criterion": "EC-LEARN-5",
-      "status": "not_covered",
+      "status": "deferred",
       "controls": [],
-      "evidence": "needs an owner input",
-      "reason": "Not covered, as the plan says: no path carries LEARN evidence into DiscoveryInputs or into selection, no test sends it either way, and no contract change is planned. It blocks IF-0-LEARN-1 until the owner decides."
+      "evidence": "none",
+      "reason": "Deferred and not covered, by the roadmap's amendment (specs/phase-plans-v1.md:359): not required for IF-0-LEARN-1, and an open requirement that EXPERIMENT must meet for IF-0-EXPERIMENT-1. Nothing carries LEARN's observations or analysis into DiscoveryInputs or into selection, no test sends it either way, and no contract change is planned."
     },
     "EC-LEARN-5/missing-preference-substitution-failure-distinct": {
       "criterion": "EC-LEARN-5",

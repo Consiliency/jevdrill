@@ -2,7 +2,13 @@
   "schema": "spec_delta_closeout.v1",
   "phase": "LEARN",
   "decision": "no_spec_delta",
-  "roadmap_text_amended": false,
+  "roadmap_text_amended": true,
+  "roadmap_text_amended_for": [
+    "EC-LEARN-2",
+    "EC-LEARN-3",
+    "EC-LEARN-4",
+    "EC-LEARN-5"
+  ],
   "target_surfaces": [
     "learning/retention contracts"
   ],

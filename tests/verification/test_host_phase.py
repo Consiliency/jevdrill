@@ -1058,6 +1058,9 @@ def test_constants_name_every_control_once_and_records_agree():
         ("spec_delta_decision", "malformed HOST spec-delta"),
         ("spec_delta_downstream", "malformed HOST spec-delta"),
         ("spec_delta_absent", "malformed HOST spec-delta"),
+        ("spec_delta_text_not_amended", "malformed HOST spec-delta"),
+        ("spec_delta_amended_for_another", "malformed HOST spec-delta"),
+        ("spec_delta_amended_for_missing", "malformed HOST spec-delta"),
     ],
 )
 def test_records_must_agree_with_the_verifier(tmp_path, mutation, error):
@@ -1081,6 +1084,12 @@ def test_records_must_agree_with_the_verifier(tmp_path, mutation, error):
         delta["decision"] = "canonical_spec_update"
     elif mutation == "spec_delta_downstream":
         delta["downstream_handling"] = "none"
+    elif mutation == "spec_delta_text_not_amended":
+        delta["roadmap_text_amended"] = False
+    elif mutation == "spec_delta_amended_for_another":
+        delta["roadmap_text_amended_for"] = ["EC-HOST-3", "EC-HOST-4"]
+    elif mutation == "spec_delta_amended_for_missing":
+        del delta["roadmap_text_amended_for"]
     (records / "coverage.json").write_text(json.dumps(coverage))
     (records / "spec-delta.json").write_text(json.dumps(delta))
     if mutation == "coverage_absent":
