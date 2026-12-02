@@ -1,6 +1,7 @@
 """Durable comparison proposals, deterministic priority and explicit cancellation."""
 
 import copy
+import re
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from decimal import Decimal
@@ -32,6 +33,8 @@ class ExperimentRunner(Protocol):
 ExperimentAuthority = Callable[[Mapping[str, str]], Mapping[str, Any] | None]
 ExperimentSettings = Callable[[Mapping[str, str]], Mapping[str, Any]]
 _TERMINAL = {"completed", "incomplete", "canceled"}
+# A runner's refusal reaches the host only as a reason code: an adapter's text may hold a secret.
+_REASON_CODE = re.compile(r"[a-z_]{1,64}")
 _HOST_CAPABILITIES = {
     "bounded_execution",
     "durable_dispatch",
@@ -205,6 +208,8 @@ class Experiments:
             now = self.clock()
             deadline = now + experiment["limits"]["max_duration_ms"]
             authority = self._authorization(scope, experiment, request["background"], deadline)
+            if not self.storage.experiment_source_available(scope, experiment["task_id"]):
+                raise ContractError("experiment_context_deleted_or_opted_out")
             ready = self._readiness(experiment, authority, deadline)
             record = {
                 "comparison_experiment_id": identity,
@@ -318,14 +323,43 @@ class Experiments:
             )
         if self.runner is None:
             return self._result(following, "experiment_runner_unavailable")
+        starting = following["record"]["execution_status"] == "running" and (
+            record["execution_status"] == "accepted"
+        )
         try:
             if following["record"]["execution_status"] == "cancel_pending":
                 receipt = self.runner.cancel(copy.deepcopy(record))
-            elif record["execution_status"] == "accepted":
+            elif starting:
                 assert experiment is not None
                 receipt = self.runner.start(copy.deepcopy(experiment), copy.deepcopy(record))
             else:
                 receipt = self.runner.poll(copy.deepcopy(record))
+        except ContractError as error:
+            reason = (
+                str(error) if _REASON_CODE.fullmatch(str(error)) else "experiment_receipt_invalid"
+            )
+            if not starting:
+                return self._result(self.storage.experiment_execution(scope, identity), reason)
+            # Nothing else runs a refused start, and start is never retried: cancel it now.
+            canceling = copy.deepcopy(following)
+            canceling["record"]["execution_status"] = "cancel_pending"
+            if not self.storage.update_experiment_execution(scope, identity, following, canceling):
+                return self._result(
+                    self.storage.experiment_execution(scope, identity),
+                    "experiment_concurrent_update",
+                )
+            try:
+                receipt = self.runner.cancel(copy.deepcopy(record))
+                return self._receipt(scope, identity, canceling, receipt, [reason])
+            except ContractError, OSError:
+                # Left cancel_pending: the next call cancels again.
+                return self._result(self.storage.experiment_execution(scope, identity), reason)
+        except OSError:
+            # Dispatch may already have happened. A restart must poll, never retry start.
+            return self._result(
+                self.storage.experiment_execution(scope, identity), "experiment_host_unavailable"
+            )
+        try:
             return self._receipt(scope, identity, following, receipt, reasons)
         except ContractError:
             return self._result(
