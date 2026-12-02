@@ -107,6 +107,15 @@ class Application:
     def discover(self, payload: Mapping[str, Any], deadline: float | None = None) -> dict[str, Any]:
         started = monotonic()
         inputs = parse_contract("DiscoveryInputs", payload).payload()
+        if any(
+            type(value) is not int
+            for value in (
+                inputs["limits"]["active_branch_width"],
+                inputs["limits"]["max_candidates"],
+                inputs["judgment_policy"]["max_candidates"],
+            )
+        ):
+            raise ContractError("discovery width and candidate limits must be integers")
         settings = resolve_settings(
             [(row["source"], row["values"]) for row in inputs["settings_layers"]]
         )
@@ -597,6 +606,15 @@ class Application:
                 "settings_layers": [],
                 "judgment_policy": None,
             }
+        judgment = inputs["judgment_policy"]
+        query = inputs.get("catalog_query")
+        bounds: list[Any] = []
+        if judgment is not None:
+            bounds += [judgment["max_candidates"], judgment["max_calls"]]
+        if query is not None:
+            bounds.append(query["max_branches"])
+        if any(type(value) is not int for value in bounds):
+            raise ContractError("route judgment and catalog limits must be integers")
         request_digest = (
             canonical_digest(dict(payload))
             if linked is None
