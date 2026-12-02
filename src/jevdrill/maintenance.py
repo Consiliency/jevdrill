@@ -145,6 +145,8 @@ class Maintenance:
 
     def run(self, request: Mapping[str, Any]) -> dict[str, Any]:
         request = parse_contract("MaintenanceRequest", request).payload()
+        if request["action"] == "run" and type(request["max_items"]) is not int:
+            raise ContractError("maintenance max_items must be an integer")
         scope = request["scope"]
         pair = self.storage._task_scope(scope)
         now = self.clock()
