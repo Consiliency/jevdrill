@@ -249,6 +249,11 @@ class SQLiteStorage:
                 ),
             )
             for case in definition["cases"]:
+                deleted = connection.execute(
+                    "SELECT deleted FROM tasks WHERE scope=? AND task=?", (pair, case["task_id"])
+                ).fetchone()
+                if deleted is not None and deleted[0]:
+                    continue
                 rows = connection.execute(
                     "SELECT bundle FROM decisions_v1 WHERE task_scope=? AND task=?",
                     (pair, case["task_id"]),
@@ -2509,6 +2514,22 @@ class SQLiteStorage:
             (pair,),
         )
         self._invalidate_learning(connection, pair, task_id, purge=True)
+        # These rows are how the step above finds what a deletion makes stale, so they go only
+        # after it. A policy with a deleted case never leaves stale or suspended, so its support
+        # row has no reader (#216).
+        for table in ("learning_dependencies", "policy_dependencies"):
+            connection.execute(
+                f"DELETE FROM {table} WHERE source_scope=? AND task=?", (pair, task_id)
+            )
+        for revision, payload in connection.execute(
+            "SELECT revision,payload FROM policy_records WHERE scope=?", (pair,)
+        ).fetchall():
+            if any(
+                case["task_id"] == task_id for case in json.loads(payload)["definition"]["cases"]
+            ):
+                connection.execute(
+                    "DELETE FROM policy_support WHERE scope=? AND revision=?", (pair, revision)
+                )
         identities = [
             row[0]
             for row in connection.execute(
