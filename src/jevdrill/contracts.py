@@ -285,13 +285,19 @@ def parse_contract(name: str, payload: Any) -> ValidatedDocument:
     if name not in bundle["boundary.json"]["contracts"]:
         raise ContractError("unknown contract")
     _walk(payload)
+    written = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    # Check plain values read back from the text the caller's object writes, and keep the
+    # text of those. A caller's subclass of a JSON type can answer the checks as one value,
+    # be written as another, and write a key twice.
+    parsed = json.loads(written)
+    _walk(parsed)
     validator = _Validator(bundle[name + ".json"], format_checker=FormatChecker())
-    errors = sorted(validator.iter_errors(payload), key=lambda error: str(error.path))
+    errors = sorted(validator.iter_errors(parsed), key=lambda error: str(error.path))
     if errors:
         # Never echo task content, credential-like data, or invalid values in errors.
         raise ContractError(f"{name}: schema violation ({errors[0].validator})")
-    _semantics(payload)
-    serialized = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    _semantics(parsed)
+    serialized = json.dumps(parsed, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     return ValidatedDocument(name, serialized)
 
 
