@@ -58,16 +58,25 @@ class SQLiteStorage:
             ):
                 connection.execute(statement)
 
-    def _experiment_source(
-        self, connection: sqlite3.Connection, pair: str, task: str
-    ) -> dict[str, Any]:
+    @staticmethod
+    def _source_available(connection: sqlite3.Connection, pair: str, task: str) -> bool:
         live = connection.execute(
             "SELECT deleted FROM tasks WHERE scope=? AND task=?", (pair, task)
         ).fetchone()
         policy = connection.execute(
             "SELECT enabled FROM task_learning_policy WHERE scope=? AND task=?", (pair, task)
         ).fetchone()
-        if not live or live[0] or (policy is not None and not policy[0]):
+        return bool(live and not live[0] and (policy is None or policy[0]))
+
+    def experiment_source_available(self, scope: Mapping[str, str], task_id: str) -> bool:
+        """Whether a proposal's first proposer is live and has not opted out of learning."""
+        with self._connect() as connection:
+            return self._source_available(connection, self._task_scope(scope), task_id)
+
+    def _experiment_source(
+        self, connection: sqlite3.Connection, pair: str, task: str
+    ) -> dict[str, Any]:
+        if not self._source_available(connection, pair, task):
             raise ContractError("experiment_context_deleted_or_opted_out")
         rows = connection.execute(
             "SELECT scope,bundle FROM decisions_v1 WHERE task_scope=? AND task=? ORDER BY decision_id",

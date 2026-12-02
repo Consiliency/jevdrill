@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from jevdrill.contracts import canonical_digest
+from jevdrill.contracts import ContractError, canonical_digest
 from jevdrill.experiments import Experiments
 from jevdrill.settings import resolve_settings
 from jevdrill.storage import SQLiteStorage
@@ -42,8 +42,16 @@ class Host:
         self.cleaned = True
         self.readiness_change = {}
         self.on_start = lambda: None
+        self.prepares = 0
+        self.refusals = {}
+
+    def refuse(self, method):
+        if method in self.refusals:
+            raise self.refusals[method]
 
     def prepare(self, experiment, deadline_ms):
+        self.prepares += 1
+        self.refuse("prepare")
         capabilities = [
             "bounded_execution",
             "durable_dispatch",
@@ -75,6 +83,7 @@ class Host:
     def start(self, experiment, record):
         self.on_start()
         self.starts += 1
+        self.refuse("start")
         if self.receipt is None:
             self.receipt = {
                 "schema_version": "1",
@@ -91,6 +100,7 @@ class Host:
         return copy.deepcopy(self.receipt)
 
     def poll(self, record):
+        self.refuse("poll")
         if self.receipt is None:
             return {
                 "schema_version": "1",
@@ -106,6 +116,7 @@ class Host:
 
     def cancel(self, record):
         self.cancels += 1
+        self.refuse("cancel")
         self.receipt = {
             "schema_version": "1",
             "dispatch_token": record["dispatch_token"],
@@ -467,3 +478,111 @@ def test_queue_cancel_reaches_running_execution(setup):
     )
     assert advance(service, request)["record"]["execution_status"] == "canceled"
     assert host.cancels == 1
+
+
+def stored_status(service, request):
+    with service.storage._connect() as connection:
+        return connection.execute(
+            "SELECT status FROM experiment_executions WHERE identity=?",
+            (request["comparison_experiment_id"],),
+        ).fetchone()[0]
+
+
+@pytest.mark.parametrize("prepare", ["ready", "refusing"])
+def test_admission_refuses_an_opted_out_first_proposer_before_the_runner_prepares(setup, prepare):
+    service, request, _, host, _, proposal = setup
+    if prepare == "refusing":
+        host.refusals["prepare"] = ContractError("development_worker_busy")
+    task = proposal["proposal"]["experiment"]["task_id"]
+    service.storage.restrict_learning(request["scope"], task, False)
+    result = service.execute(request)
+    assert result["status"] == "denied"
+    assert result["reasons"] == ["experiment_context_deleted_or_opted_out"]
+    assert (
+        service.storage.experiment_execution(request["scope"], request["comparison_experiment_id"])
+        is None
+    )
+    assert host.prepares == 0
+
+
+@pytest.mark.parametrize("source", ["unchanged", "lineage_changed"])
+def test_admission_still_prepares_for_a_first_proposer_that_has_not_opted_out(setup, source):
+    service, request, _, host, _, proposal = setup
+    if source == "lineage_changed":
+        seed_task(service.storage, request["scope"], proposal["proposal"]["experiment"]["task_id"])
+    result = service.execute(request)
+    if source == "unchanged":
+        assert result["status"] == "recorded"
+    else:
+        assert result["status"] == "denied"
+        assert result["reasons"] == ["experiment_context_changed"]
+    assert host.prepares == 1
+
+
+def test_a_refusal_raised_by_start_reaches_the_host_and_cancels_the_run(setup):
+    service, request, _, host, _, _ = setup
+    service.execute(request)
+    host.refusals["start"] = ContractError("development_worker_busy")
+    result = advance(service, request)
+    assert result["status"] == "denied"
+    assert result["reasons"] == ["development_worker_busy"]
+    assert result["record"]["execution_status"] == "canceled"
+    assert stored_status(service, request) == "canceled"
+    assert host.cancels == 1
+    following = advance(service, request)
+    assert following["record"] == result["record"]
+    assert host.starts == 1 and host.cancels == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["development worker busy", "Development_Worker_Busy_2", "a" * 65],
+    ids=["spaces", "capitals_and_digits", "sixty_five_letters"],
+)
+def test_a_refusal_whose_text_is_not_a_reason_code_reads_experiment_receipt_invalid(setup, text):
+    service, request, _, host, _, _ = setup
+    service.execute(request)
+    host.refusals["start"] = ContractError(text)
+    result = advance(service, request)
+    assert result["status"] == "denied"
+    assert result["reasons"] == ["experiment_receipt_invalid"]
+    assert text not in json.dumps(result)
+    assert result["record"]["execution_status"] == "canceled"
+
+
+@pytest.mark.parametrize("method", ["poll", "cancel"])
+def test_a_refusal_raised_by_poll_or_cancel_reaches_the_host_and_leaves_the_record(setup, method):
+    service, request, _, host, _, _ = setup
+    service.execute(request)
+    assert advance(service, request)["record"]["execution_status"] == "running"
+    host.refusals[method] = ContractError("development_worker_busy")
+    if method == "poll":
+        result, status = advance(service, request), "running"
+    else:
+        result, status = service.execute(request | {"action": "cancel"}), "cancel_pending"
+    assert result["status"] == "denied"
+    assert result["reasons"] == ["development_worker_busy"]
+    stored = service.storage.experiment_execution(
+        request["scope"], request["comparison_experiment_id"]
+    )
+    assert result["record"] == stored["record"]
+    assert result["record"]["execution_status"] == status
+    assert stored_status(service, request) == status
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [ContractError("development_dispatch_not_found"), OSError("host unreachable")],
+    ids=["contract_error", "os_error"],
+)
+def test_a_cancel_that_fails_after_a_refused_start_is_tried_again_on_the_next_call(setup, failure):
+    service, request, _, host, _, _ = setup
+    service.execute(request)
+    host.refusals.update(start=ContractError("development_worker_busy"), cancel=failure)
+    first = advance(service, request)
+    assert first["status"] == "denied"
+    assert first["reasons"] == ["development_worker_busy"]
+    assert first["record"]["execution_status"] == "cancel_pending"
+    del host.refusals["cancel"]
+    assert advance(service, request)["record"]["execution_status"] == "canceled"
+    assert host.starts == 1

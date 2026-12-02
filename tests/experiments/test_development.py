@@ -13,9 +13,11 @@ from uuid import uuid4
 
 import pytest
 
+import jevdrill
 from jevdrill.application import Application
 from jevdrill.contracts import ContractError, canonical_digest
 from jevdrill.experiments import Experiments
+from jevdrill.integrations.archive import maintenance_lock
 from jevdrill.integrations.development import DevelopmentModel, DevelopmentRunner
 from jevdrill.integrations.experiments import RestrictedContainerRunner
 from jevdrill.storage import SQLiteStorage
@@ -631,3 +633,53 @@ def test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reser
         ]["reserved_microusd"]
         == record["reserved_microusd"]
     )
+
+
+def immediate_request(development):
+    service, runner, request, proposal, authority, _, _ = development
+    runner.execution_mode = "immediate"
+    changed = copy.deepcopy(proposal)
+    changed["idempotency_key"] = str(uuid4())
+    experiment = changed["proposal"]["experiment"]
+    experiment.update(comparison_experiment_id=str(uuid4()), execution_path="harness_assisted")
+    authority["allowed_execution_paths"] = ["harness_assisted"]
+    service.handle(changed)
+    return request | {"comparison_experiment_id": experiment["comparison_experiment_id"]}
+
+
+@pytest.mark.parametrize("code", ["development_profiling_not_known_off", "development_worker_busy"])
+def test_immediate_mode_refusal_by_the_worker_reaches_the_host_and_cancels_the_run(
+    development, monkeypatch, code
+):
+    service, runner, _, _, _, _, observed = development
+    request = immediate_request(development)
+    assert service.execute(request)["status"] == "recorded"
+    if code == "development_profiling_not_known_off":
+        monkeypatch.setattr(jevdrill, "profiling_known_off", False)
+        result = service.execute(request | {"action": "advance"})
+        monkeypatch.undo()
+    else:
+        with maintenance_lock(runner.lock_path) as held:
+            assert held
+            result = service.execute(request | {"action": "advance"})
+    assert result["status"] == "denied"
+    assert result["reasons"] == [code]
+    assert result["record"]["execution_status"] == "canceled"
+    assert observed["requests"] == []
+    assert runner.run(result["record"])["host_status"] == "canceled"
+    assert observed["requests"] == []
+
+
+@pytest.mark.parametrize("mode", ["deferred", "immediate"])
+def test_a_refusal_by_start_itself_reaches_the_host_in_both_modes(development, mode):
+    service, runner, request, _, _, _, observed = development
+    if mode == "immediate":
+        request = immediate_request(development)
+    runner.authorize = lambda _record: False
+    assert service.execute(request)["status"] == "recorded"
+    result = service.execute(request | {"action": "advance"})
+    assert result["status"] == "denied"
+    assert result["reasons"] == ["development_dispatch_not_authorized"]
+    assert result["record"]["execution_status"] == "canceled"
+    assert runner.poll(result["record"])["host_status"] == "canceled"
+    assert observed["requests"] == []
