@@ -1,14 +1,23 @@
 import copy
 import json
+import sqlite3
+from fractions import Fraction
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
 from jevdrill.application import Application
-from jevdrill.contracts import ContractError, canonical_digest
+from jevdrill.contracts import ContractError, canonical_digest, parse_contract
 from jevdrill.storage import SQLiteStorage
 from tests.experiments.test_execution import seed_task
+
+BUILD_TABLES = (
+    "experiment_proposals",
+    "experiment_occurrences",
+    "experiment_lineage",
+    "experiment_requests",
+)
 
 
 def test_recovered_learned_route_cannot_bypass_missing_policy_verification(tmp_path):
@@ -169,3 +178,62 @@ def test_proposal_cannot_self_authorize(tmp_path, field, value):
     request["proposal"]["experiment"][field] = value
     with pytest.raises(ContractError):
         Application(SQLiteStorage(tmp_path / "db")).experiment(request)
+
+
+def rows(app, table):
+    with sqlite3.connect(app.storage.path) as connection:
+        return connection.execute(f"SELECT * FROM {table}").fetchall()
+
+
+@pytest.mark.parametrize("field", ["uncertainty_rank", "benefit_rank", "estimated_cost_microusd"])
+def test_a_rank_or_cost_written_as_a_float_is_refused_and_nothing_stored(tmp_path, field):
+    app = Application(SQLiteStorage(tmp_path / "db"))
+    request = proposal()
+    seed_task(app.storage, request["scope"], request["proposal"]["experiment"]["task_id"])
+    request["proposal"][field] = 2.0
+    with pytest.raises(ContractError, match="^experiment rank and cost must be integers$"):
+        app.experiment(request)
+    for table in BUILD_TABLES:
+        assert rows(app, table) == []
+    inspect = copy.deepcopy(request)
+    inspect.update(action="inspect", proposal=None, idempotency_key=str(uuid4()))
+    assert app.experiment(inspect)["experiments"] == []
+
+
+@pytest.mark.parametrize("field", ["uncertainty_rank", "benefit_rank", "estimated_cost_microusd"])
+def test_a_stored_rank_or_cost_written_as_a_float_is_listed_as_an_integer(tmp_path, field):
+    app = Application(SQLiteStorage(tmp_path / "db"))
+    request = proposal()
+    seed_task(app.storage, request["scope"], request["proposal"]["experiment"]["task_id"])
+    written = copy.deepcopy(request)
+    written["proposal"][field] = 2.0
+    stored = dict(parse_contract("ExperimentRequest", written).payload())
+    app.storage.experiment_queue(stored, canonical_digest(stored))
+    [(_, _, _, text)] = rows(app, "experiment_proposals")
+    assert f'"{field}":2.0' in text
+    inspect = copy.deepcopy(request)
+    inspect.update(action="inspect", proposal=None, idempotency_key=str(uuid4()))
+    [listed] = app.experiment(inspect)["experiments"]
+    assert listed["proposal"][field] == 2
+    assert type(listed["proposal"][field]) is int
+    ranks = request["proposal"] | {field: 2}
+    assert listed["priority_score"] == str(
+        Fraction(
+            ranks["uncertainty_rank"] * ranks["benefit_rank"],
+            1 + ranks["estimated_cost_microusd"],
+        )
+    )
+    request["proposal"][field] = 2
+    request["idempotency_key"] = str(uuid4())
+    result = app.experiment(request)
+    assert result["status"] == "duplicate"
+    assert len(result["experiments"]) == 1
+    assert len(rows(app, "experiment_proposals")) == 1
+    cancel = copy.deepcopy(request)
+    cancel.update(
+        action="cancel",
+        proposal=None,
+        idempotency_key=str(uuid4()),
+        comparison_experiment_id=request["proposal"]["experiment"]["comparison_experiment_id"],
+    )
+    assert app.experiment(cancel)["status"] == "canceled"
