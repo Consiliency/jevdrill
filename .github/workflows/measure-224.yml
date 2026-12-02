@@ -1,0 +1,48 @@
+# Measurement only, not for merge (Consiliency/jevdrill#224). Runs scripts/measure_first_open.py
+# on six Windows machines, one Linux and one macOS, and uploads each job's JSON. A slow or failed
+# sample does not fail the job; only a failure of the measuring itself does.
+name: Measurement 224 (not for merge)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, label: windows-1}
+          - {os: windows-latest, label: windows-2}
+          - {os: windows-latest, label: windows-3}
+          - {os: windows-latest, label: windows-4, first: '--stages-first'}
+          - {os: windows-latest, label: windows-5, first: '--stages-first'}
+          - {os: windows-latest, label: windows-6, first: '--stages-first'}
+          - {os: ubuntu-latest, label: linux}
+          - {os: macos-latest, label: macos}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with: {python-version: '3.14'}
+      - run: uv sync --locked
+      # The script keeps within its own 600-second budget; the step limit leaves time to upload.
+      - name: Measure
+        timeout-minutes: 12
+        shell: bash
+        env:
+          LABEL: ${{ matrix.label }}
+          FIRST: ${{ matrix.first }}
+        run: uv run python scripts/measure_first_open.py --out "$RUNNER_TEMP/measure-224/$LABEL.json" --label "$LABEL" --budget-seconds 600 $FIRST
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: measure-224-${{ matrix.label }}
+          path: ${{ runner.temp }}/measure-224/
+          if-no-files-found: error
