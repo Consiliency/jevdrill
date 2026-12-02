@@ -75,11 +75,15 @@ a task's own text into a requirement description. A request whose settings
 exclude a path or do not enable local analysis is given no stored objective
 version: the `objective_history` of its result holds the request's own
 objectives only, whether it answers `denied` or `recorded`, and the stored
-versions stay as they were (Consiliency/jevdrill#191). A task's opt-out or
-deletion also leaves the task's identifier in the rows that record which tasks
-an analysis or a policy drew on (`learning_dependencies`, `policy_dependencies`,
-`policy_support`); they hold identifiers and digests, no content
-(Consiliency/jevdrill#216).
+versions stay as they were (Consiliency/jevdrill#191). A task's opt-out leaves
+the task's identifier in the rows that record which tasks an analysis or a
+policy drew on (`learning_dependencies`, `policy_dependencies`,
+`policy_support`); they hold identifiers and digests, no content. A task's
+deletion removes its rows from the first two and the `policy_support` row of
+every policy that has the task among its cases, once those policies have been
+made stale. A stale policy record is kept and still names the task among its
+cases, and the record that stops a deleted task from returning holds its
+identifier (Consiliency/jevdrill#216).
 
 `jevdrill maintenance` consumes `MaintenanceRequest`. `max_items` bounds each
 resumable batch; process-owned file locks prevent overlap. Pause/cancel and the
