@@ -518,8 +518,14 @@ class SQLiteStorage:
                     raise ContractError("immutable experiment identity conflict")
                 if existing:
                     identity = existing[0]
-                    if json.loads(existing[1])["experiment"]["experiment_state"] != "proposed":
+                    stored = json.loads(existing[1])["experiment"]
+                    if stored["experiment_state"] != "proposed":
                         raise ContractError("experiment is terminal")
+                    if connection.execute(
+                        "SELECT 1 FROM task_learning_policy WHERE scope=? AND task=? AND enabled=0",
+                        (pair, stored["task_id"]),
+                    ).fetchone():
+                        raise ContractError("experiment_context_deleted_or_opted_out")
                     status = "duplicate"
                 else:
                     connection.execute(
@@ -559,7 +565,10 @@ class SQLiteStorage:
                 "SELECT p.payload,count(o.task) FROM experiment_proposals p "
                 "JOIN experiment_occurrences o ON p.scope=o.scope AND p.identity=o.identity "
                 "LEFT JOIN task_learning_policy l ON o.scope=l.scope AND o.task=l.task "
-                "WHERE p.scope=? AND coalesce(l.enabled,1)=1 GROUP BY p.identity",
+                "LEFT JOIN task_learning_policy f ON p.scope=f.scope "
+                "AND f.task=json_extract(p.payload,'$.experiment.task_id') "
+                "WHERE p.scope=? AND coalesce(l.enabled,1)=1 AND coalesce(f.enabled,1)!=0 "
+                "GROUP BY p.identity",
                 (pair,),
             ).fetchall()
         return {

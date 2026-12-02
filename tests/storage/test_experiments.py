@@ -92,8 +92,8 @@ def test_opted_out_equivalent_recurrence_cannot_increase_priority(setup):
     assert host.starts == 0
 
 
-def propose_equal(service, proposal):
-    """Another seeded task proposes the equal experiment under a new id; returns that task."""
+def equal_proposal(service, proposal):
+    """Another seeded task's request for the equal experiment under a new id, and that task."""
     from tests.experiments.test_execution import seed_task
 
     changed = copy.deepcopy(proposal)
@@ -105,8 +105,21 @@ def propose_equal(service, proposal):
     for plan in experiment["candidate_plans"]:
         for guidance in plan["required_guidance"] + plan["optional_guidance"]:
             guidance["task_id"] = task
+    return changed, task
+
+
+def propose_equal(service, proposal):
+    """Another seeded task proposes the equal experiment under a new id; returns that task."""
+    changed, task = equal_proposal(service, proposal)
     assert service.handle(changed)["status"] == "duplicate"
     return task
+
+
+def occurrence_rows(service, identity):
+    with sqlite3.connect(service.storage.path) as connection:
+        return connection.execute(
+            "SELECT count(*) FROM experiment_occurrences WHERE identity=?", (identity,)
+        ).fetchone()[0]
 
 
 def test_task_opting_out_after_it_was_counted_leaves_the_count_and_the_score(setup):
@@ -128,7 +141,7 @@ def test_task_opting_out_after_it_was_counted_leaves_the_count_and_the_score(set
     assert service.execute(request)["status"] == "recorded"
 
 
-def test_first_proposer_opting_out_leaves_the_proposal_listed_and_unadmittable(setup):
+def test_first_proposer_opting_out_takes_the_proposal_off_the_list(setup):
     service, request, _, host, _, proposal = setup
     scope, identity = proposal["scope"], request["comparison_experiment_id"]
     propose_equal(service, proposal)
@@ -136,13 +149,46 @@ def test_first_proposer_opting_out_leaves_the_proposal_listed_and_unadmittable(s
     listed = service.handle(
         proposal | {"action": "inspect", "proposal": None, "idempotency_key": str(uuid4())}
     )["experiments"]
-    assert [(row["occurrence_count"], row["priority_score"]) for row in listed] == [(1, "3")]
-    assert listed[0]["proposal"]["experiment"]["comparison_experiment_id"] == identity
+    assert listed == []
+    assert occurrence_rows(service, identity) == 2
     result = service.execute(request)
     assert result["status"] == "denied"
     assert result["reasons"] == ["experiment_context_deleted_or_opted_out"]
     assert service.storage.experiment_execution(scope, identity) is None
     assert host.starts == 0
+
+
+def test_equal_proposal_is_refused_when_the_first_proposer_opted_out(setup):
+    service, request, _, _, _, proposal = setup
+    scope, identity = proposal["scope"], request["comparison_experiment_id"]
+    propose_equal(service, proposal)
+    service.storage.restrict_learning(scope, proposal["proposal"]["experiment"]["task_id"], False)
+    inspect = proposal | {"action": "inspect", "proposal": None}
+    changed, _ = equal_proposal(service, proposal)
+    from jevdrill.contracts import ContractError
+
+    with pytest.raises(ContractError) as refused:
+        service.handle(changed)
+    assert str(refused.value) == "experiment_context_deleted_or_opted_out"
+    assert occurrence_rows(service, identity) == 2
+    assert service.handle(inspect | {"idempotency_key": str(uuid4())})["experiments"] == []
+
+
+def test_hidden_proposal_does_not_return_through_an_equal_proposal(setup):
+    service, _, _, _, _, proposal = setup
+    scope = proposal["scope"]
+    other = propose_equal(service, proposal)
+    for task in (proposal["proposal"]["experiment"]["task_id"], other):
+        service.storage.restrict_learning(scope, task, False)
+    inspect = proposal | {"action": "inspect", "proposal": None}
+    assert service.handle(inspect | {"idempotency_key": str(uuid4())})["experiments"] == []
+    changed, _ = equal_proposal(service, proposal)
+    from jevdrill.contracts import ContractError
+
+    with pytest.raises(ContractError) as refused:
+        service.handle(changed)
+    assert str(refused.value) == "experiment_context_deleted_or_opted_out"
+    assert service.handle(inspect | {"idempotency_key": str(uuid4())})["experiments"] == []
 
 
 def test_opt_out_lowers_a_proposal_in_the_order(setup):
