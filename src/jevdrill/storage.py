@@ -394,7 +394,7 @@ class SQLiteStorage:
                 raise ContractError("experiment_context_changed")
             active = ("accepted", "running", "cancel_pending")
             count = connection.execute(
-                "SELECT count(*) FROM experiment_executions WHERE (scope=? OR harness=?) AND status IN (?,?,?)",
+                "SELECT count(*) FROM experiment_executions WHERE (scope=? OR harness=?) AND status IN (?,?,?) AND json_extract(payload,'$.released') IS NOT 1",
                 (pair, record["harness_id"], *active),
             ).fetchone()[0]
             if count >= concurrency:
@@ -467,6 +467,10 @@ class SQLiteStorage:
         if status != "canceled":
             job["record"]["execution_status"] = "cancel_pending"
         if deleted:
+            # A run that had finished, or was never given to the host, is not at the host: it waits
+            # for cleanup only and holds no slot (#227). One that was running may still be there.
+            if status in {"accepted", "completed", "incomplete"}:
+                job["released"] = True
             job["experiment"] = None
             job["record"]["receipt"] = None
             job["receipts"] = []
