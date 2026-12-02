@@ -525,6 +525,7 @@ def test_a_deleted_contributor_takes_the_proposal_and_a_rebuild_is_new(
         expected["experiment"] = None
         expected["receipts"] = []
         expected["record"].update(execution_status="cancel_pending", receipt=None)
+        expected["released"] = True  # Both stages were `accepted` or `completed` (#227).
         assert app.storage.experiment_execution(scope, identity) == expected
     remaining = [task for task in tasks if task != gone]
     reanalyze(app, scope, synthetic)
