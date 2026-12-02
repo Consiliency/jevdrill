@@ -1294,7 +1294,8 @@ class Application:
         assessments = assess_objectives(groups, request["objectives"])
         history = {
             canonical_digest(o): o
-            for o in self.storage.objective_versions(scope) + request["objectives"]
+            for o in (self.storage.objective_versions(scope) if enabled else [])
+            + request["objectives"]
         }
         digest = canonical_digest(observations)
         response = {
@@ -1347,9 +1348,9 @@ class Application:
         result = Maintenance(self.storage).run(request)
         if request["action"] == "run" and result["status"] == "completed":
             previous = self.storage.latest_evidence(request["scope"])
-            # The credential check on the stored objectives (#58), and no more than the saved
-            # evidence and objective history it already read: the request carries no
-            # settings, so no observation is read or saved (#192).
+            # The credential check on the stored objectives of the last analysis (#58), and no more:
+            # the request carries no settings, so no observation and no stored objective version
+            # is read and nothing is saved (#192, #191).
             self.analyze(
                 {
                     "schema_version": "1",

@@ -65,6 +65,22 @@ cross-domain claims. No route, navigation, experiment or promotion action is
 performed. Model-assisted analysis is unavailable; enabling its setting cannot
 launch it.
 
+Objective versions are kept for the project and workspace that sent them and
+name no task. One is stored when an analysis saves evidence, after the
+credential check, with its acceptance requirements and their free-text
+descriptions. Nothing removes a stored objective version: not a task's opt-out,
+not a task's deletion, not the deletion of a discovery objective and not an
+import. A recovery export does not carry them. A host should therefore not copy
+a task's own text into a requirement description. A request whose settings
+exclude a path or do not enable local analysis is given no stored objective
+version: the `objective_history` of its result holds the request's own
+objectives only, whether it answers `denied` or `recorded`, and the stored
+versions stay as they were (Consiliency/jevdrill#191). A task's opt-out or
+deletion also leaves the task's identifier in the rows that record which tasks
+an analysis or a policy drew on (`learning_dependencies`, `policy_dependencies`,
+`policy_support`); they hold identifiers and digests, no content
+(Consiliency/jevdrill#216).
+
 `jevdrill maintenance` consumes `MaintenanceRequest`. `max_items` bounds each
 resumable batch; process-owned file locks prevent overlap. Pause/cancel and the
 host's interactive flag are rechecked between items. `schedule` requires an
