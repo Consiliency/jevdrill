@@ -483,10 +483,17 @@ class SQLiteStorage:
         self, connection: sqlite3.Connection, pair: str, request: Mapping[str, Any], digest: str
     ) -> dict[str, Any]:
         producer, key = request["scope"]["producer"], request["idempotency_key"]
-        previous = connection.execute(
-            "SELECT digest FROM experiment_requests WHERE scope=? AND producer=? AND key=?",
-            (pair, producer, key),
-        ).fetchone()
+        # A read changes nothing, so its request is neither looked up nor recorded: it always
+        # answers `listed`, and its key is not held against a later request.
+        recorded = request["action"] != "inspect"
+        previous = (
+            connection.execute(
+                "SELECT digest FROM experiment_requests WHERE scope=? AND producer=? AND key=?",
+                (pair, producer, key),
+            ).fetchone()
+            if recorded
+            else None
+        )
         if previous and previous[0] != digest:
             raise ContractError("experiment idempotency conflict")
         identity = request["comparison_experiment_id"]
@@ -570,7 +577,7 @@ class SQLiteStorage:
                     (self._encode(proposal), pair, identity),
                 )
                 status = "canceled"
-        if not previous:
+        if recorded and not previous:
             connection.execute(
                 "INSERT INTO experiment_requests VALUES (?,?,?,?,?)",
                 (pair, producer, key, digest, identity),

@@ -266,9 +266,8 @@ def schema(app):
 
 @pytest.mark.parametrize("action", ["inspect", "analyze", "maintain", "route", "discover"])
 def test_nothing_is_proposed_without_a_request(synthetic, store, action):
-    """A queue read stores the record of its own request (its producer, key and digest, with
-    no identity), so that the same read answers `duplicate`; it stores no proposal. Every
-    other action stores nothing in the four tables."""
+    """Nothing is stored in the four tables by a queue read, `analyze`, `maintain`, a route or
+    a discovery. A queue read sent again answers `listed`."""
     app, scope, group_id, tasks, _ = store
     if action == "inspect":
         read = {
@@ -281,17 +280,12 @@ def test_nothing_is_proposed_without_a_request(synthetic, store, action):
         }
         listed = app.experiment(read)
         assert (listed["status"], listed["experiments"]) == ("listed", [])
-        recorded = tables(app)
-        assert {table: recorded[table] for table in BUILD_TABLES[:3]} == {
-            table: [] for table in BUILD_TABLES[:3]
-        }
-        ((pair, producer, key, _, identity),) = recorded["experiment_requests"]
-        assert (producer, key, identity) == (scope["producer"], read["idempotency_key"], None)
-        assert app.experiment(read)["status"] == "duplicate"
-        assert tables(app) == recorded
+        assert tables(app) == NOTHING
+        assert app.experiment(read)["status"] == "listed"
+        assert tables(app) == NOTHING
         assert build(app, scope, group_id, tasks[1])["status"] == "recorded"
         requests = rows(app, "experiment_requests")
-        assert len(requests) == 4 and {row[0] for row in requests} == {pair}
+        assert len(requests) == 3 and len({row[0] for row in requests}) == 1
         assert len(rows(app, "experiment_proposals")) == 1
         return
     if action == "analyze":
