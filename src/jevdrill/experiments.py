@@ -11,7 +11,7 @@ from typing import Any, Protocol
 from uuid import uuid4
 
 from .contracts import ContractError, canonical_digest, parse_contract
-from .storage import SQLiteStorage
+from .storage import NIL_EXPERIMENT_DIGEST, NIL_TASK_ID, SQLiteStorage
 
 
 class ExperimentRunner(Protocol):
@@ -427,6 +427,10 @@ class Experiments:
             )
         elif receipt["host_status"] != "running":
             following["record"]["execution_status"] = "cancel_pending"
+        if experiment is None and following["record"]["execution_status"] == "canceled":
+            # A deletion removed the comparison and the cancel is done: nothing is bound to these
+            # any more (#212).
+            following["record"].update(task_id=NIL_TASK_ID, experiment_digest=NIL_EXPERIMENT_DIGEST)
         if not self.storage.update_experiment_execution(scope, identity, job, following):
             return self._result(
                 self.storage.experiment_execution(scope, identity), "experiment_concurrent_update"

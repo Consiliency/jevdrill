@@ -645,6 +645,10 @@ class DevelopmentRunner:
                 job.pop(key, None)
             job["observations"] = []
             job["results"] = []
+        if job["state"] == "canceled":
+            # Its token and state answer `canceled` to any later call; nothing else of the
+            # record is kept (#212). A canceled job still executing keeps it until then.
+            job["record"] = {"dispatch_token": job["record"]["dispatch_token"]}
         db.execute(
             "INSERT OR REPLACE INTO development_runs VALUES (?, ?)",
             (job["record"]["dispatch_token"], json.dumps(job, allow_nan=False)),
@@ -652,9 +656,11 @@ class DevelopmentRunner:
 
     @staticmethod
     def _bind(job: dict[str, Any], record: Mapping[str, Any]) -> None:
-        if any(
-            job["record"][key] != record[key]
-            for key in (
+        # A canceled job keeps only its token, so the token alone binds it.
+        keys = (
+            ("dispatch_token",)
+            if job["state"] == "canceled"
+            else (
                 "dispatch_token",
                 "experiment_digest",
                 "deadline_ms",
@@ -664,7 +670,8 @@ class DevelopmentRunner:
                 "task_id",
                 "harness_id",
             )
-        ):
+        )
+        if any(job["record"][key] != record[key] for key in keys):
             raise ContractError("development_dispatch_binding_mismatch")
 
     def _inputs(
@@ -835,7 +842,7 @@ class DevelopmentRunner:
             prior = self._load(db, record["dispatch_token"])
             if prior:
                 self._bind(prior, record)
-                return self._receipt(prior)
+                return self._receipt(prior, record)
             case, bound, config = self._inputs(experiment, record["deadline_ms"])
             if bound > record["reserved_microusd"] or not self.authorize(record):
                 raise ContractError("development_dispatch_not_authorized")
@@ -857,18 +864,22 @@ class DevelopmentRunner:
                 "cleanup": False,
             }
             self._save(db, job)
-        return self.run(record) if self.execution_mode == "immediate" else self._receipt(job)
+        return (
+            self.run(record) if self.execution_mode == "immediate" else self._receipt(job, record)
+        )
 
     @staticmethod
-    def _receipt(job: Mapping[str, Any]) -> dict[str, Any]:
+    def _receipt(job: Mapping[str, Any], record: Mapping[str, Any]) -> dict[str, Any]:
         status = {"queued": "running", "executing": "running"}.get(job["state"], job["state"])
+        # A canceled job keeps only its token, so its receipt carries the caller's digest.
+        bound = record if job["state"] == "canceled" else job["record"]
         return dict(
             parse_contract(
                 "ExperimentHostReceipt",
                 {
                     "schema_version": "1",
                     "dispatch_token": job["record"]["dispatch_token"],
-                    "experiment_digest": job["record"]["experiment_digest"],
+                    "experiment_digest": bound["experiment_digest"],
                     "host_status": status,
                     "cleanup_verified": job["cleanup"],
                     "candidates": job["results"] if status != "running" else [],
@@ -890,7 +901,7 @@ class DevelopmentRunner:
             or not job["cleanup"]
             or job["state"] not in {"completed", "failed"}
             or record["execution_status"] not in {"completed", "incomplete"}
-            or canonical_digest(self._receipt(job)) != canonical_digest(record["receipt"])
+            or canonical_digest(self._receipt(job, record)) != canonical_digest(record["receipt"])
         ):
             raise ContractError("development_observations_not_terminal")
         return copy.deepcopy(
@@ -931,7 +942,8 @@ class DevelopmentRunner:
             job = self._load(db, record["dispatch_token"])
             if job is None:
                 return self._receipt(
-                    {"record": record, "state": "absent", "results": [], "cleanup": False}
+                    {"record": record, "state": "absent", "results": [], "cleanup": False},
+                    record,
                 )
             self._bind(job, record)
             if (
@@ -944,7 +956,7 @@ class DevelopmentRunner:
                 self.container.cleanup(record["dispatch_token"])
                 job.update(state="canceled" if job["canceled"] else "failed", cleanup=True)
                 self._save(db, job)
-            return self._receipt(job)
+            return self._receipt(job, record)
 
     def run(self, record: Mapping[str, Any]) -> dict[str, Any]:
         """Bounded worker entrypoint; call outside the short-lived request transport."""
@@ -961,7 +973,7 @@ class DevelopmentRunner:
                     raise ContractError("development_dispatch_not_found")
                 self._bind(job, record)
                 if job["state"] != "queued":
-                    return self._receipt(job)
+                    return self._receipt(job, record)
                 for (payload,) in db.execute("SELECT payload FROM development_runs"):
                     prior = json.loads(payload)
                     if prior["state"] == "executing":
@@ -1041,7 +1053,7 @@ class DevelopmentRunner:
                     # Recovery will retry cleanup under exclusive worker custody.
                     job["state"] = "executing"
                 self._checkpoint(job)
-            return self._receipt(job)
+            return self._receipt(job, record)
 
     def _checkpoint(self, job: dict[str, Any]) -> None:
         with self._db() as db:

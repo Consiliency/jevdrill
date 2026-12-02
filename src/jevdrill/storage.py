@@ -18,6 +18,10 @@ from .contracts import ContractError, canonical_digest, parse_contract
 
 # Must equal routing.DRY_RUN_DIAGNOSTIC; storage may not import routing.
 DRY_RUN_DIAGNOSTIC = "dry_run_decision"
+# What a canceled run's record holds in place of the task id and the experiment's digest once a
+# deletion removed its comparison (#212).
+NIL_TASK_ID = "00000000-0000-0000-0000-000000000000"
+NIL_EXPERIMENT_DIGEST = "0" * 64
 
 
 def _open_private(path: str, flags: int) -> int:
@@ -436,9 +440,10 @@ class SQLiteStorage:
     ) -> bool:
         with self._connect(True) as connection:
             changed = connection.execute(
-                "UPDATE experiment_executions SET status=?,payload=? WHERE scope=? AND identity=? AND payload=?",
+                "UPDATE experiment_executions SET status=?,task=?,payload=? WHERE scope=? AND identity=? AND payload=?",
                 (
                     following["record"]["execution_status"],
+                    following["record"]["task_id"],
                     self._encode(following),
                     self._task_scope(scope),
                     identity,
@@ -471,12 +476,21 @@ class SQLiteStorage:
             # for cleanup only and holds no slot (#227). One that was running may still be there.
             if status in {"accepted", "completed", "incomplete"}:
                 job["released"] = True
+            if status == "canceled":
+                # Its cancel is done: nothing is bound to these any more (#212).
+                job["record"].update(task_id=NIL_TASK_ID, experiment_digest=NIL_EXPERIMENT_DIGEST)
             job["experiment"] = None
             job["record"]["receipt"] = None
             job["receipts"] = []
         connection.execute(
-            "UPDATE experiment_executions SET status=?,payload=? WHERE scope=? AND identity=?",
-            (job["record"]["execution_status"], SQLiteStorage._encode(job), pair, identity),
+            "UPDATE experiment_executions SET status=?,task=?,payload=? WHERE scope=? AND identity=?",
+            (
+                job["record"]["execution_status"],
+                job["record"]["task_id"],
+                SQLiteStorage._encode(job),
+                pair,
+                identity,
+            ),
         )
 
     def cancel_experiment_execution(self, scope: Mapping[str, str], identity: str) -> None:
