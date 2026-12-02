@@ -416,6 +416,10 @@ class Experiments:
                 raise ContractError("new experiment must be proposed")
             if experiment["authorization_revision"] is not None or experiment["host_accepted"]:
                 raise ContractError("a proposal cannot declare execution authority")
+            if any(
+                type(proposal[rank]) is not int for rank in ("uncertainty_rank", "benefit_rank")
+            ) or type(proposal["estimated_cost_microusd"]) not in (int, type(None)):
+                raise ContractError("experiment rank and cost must be integers")
         elif proposal is not None or (action == "cancel") != (identity is not None):
             raise ContractError("invalid experiment action fields")
         return dict(request)
@@ -425,6 +429,9 @@ class Experiments:
         ranked = []
         for row in result["experiments"]:
             proposal = row["proposal"]
+            for field in ("uncertainty_rank", "benefit_rank", "estimated_cost_microusd"):
+                if type(proposal[field]) is float and proposal[field].is_integer():
+                    proposal[field] = int(proposal[field])
             cost = proposal["estimated_cost_microusd"]
             score = Fraction(
                 row["occurrence_count"] * proposal["uncertainty_rank"] * proposal["benefit_rank"],
