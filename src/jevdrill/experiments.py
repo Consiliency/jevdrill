@@ -1,7 +1,7 @@
 """Durable comparison proposals, deterministic priority and explicit cancellation."""
 
 import copy
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from decimal import Decimal
 from fractions import Fraction
@@ -400,6 +400,11 @@ class Experiments:
         return self._result(following, *reasons)
 
     def handle(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        request = self._checked(payload)
+        return self._ranked(self.storage.experiment_queue(request, canonical_digest(request)))
+
+    @staticmethod
+    def _checked(payload: Mapping[str, Any]) -> dict[str, Any]:
         request = parse_contract("ExperimentRequest", payload).payload()
         action, proposal = request["action"], request["proposal"]
         identity = request["comparison_experiment_id"]
@@ -413,7 +418,10 @@ class Experiments:
                 raise ContractError("a proposal cannot declare execution authority")
         elif proposal is not None or (action == "cancel") != (identity is not None):
             raise ContractError("invalid experiment action fields")
-        result = self.storage.experiment_queue(request, canonical_digest(request))
+        return dict(request)
+
+    @staticmethod
+    def _ranked(result: dict[str, Any]) -> dict[str, Any]:
         ranked = []
         for row in result["experiments"]:
             proposal = row["proposal"]
@@ -431,3 +439,100 @@ class Experiments:
         result["schema_version"] = "1"
         result["execution_authorized"] = False
         return dict(parse_contract("ExperimentResult", result).payload())
+
+    def propose_from_evidence(
+        self,
+        payload: Mapping[str, Any],
+        resolve_settings: Callable[[Sequence[tuple[str, Mapping[str, Any]]]], Mapping[str, Any]],
+    ) -> dict[str, Any]:
+        """Propose the caller's comparison for one group of the latest saved evidence, once for
+        each local task the group names. The evidence decides whether it may be built, for which
+        tasks, and so the count; the plans, limits, isolation, evaluator, context, both ranks,
+        the cost and the proposing task are the caller's. Python only: no command reaches it."""
+        if not isinstance(payload, Mapping):
+            raise ContractError("evidence_proposal_input_required")
+        scope, layers, group_id, proposal = (
+            payload.get(key) for key in ("scope", "settings_layers", "group_id", "proposal")
+        )
+        experiment = proposal.get("experiment") if isinstance(proposal, Mapping) else None
+        if (
+            not scope
+            or not group_id
+            or not isinstance(layers, list)
+            or not layers
+            or any(
+                not isinstance(layer, Mapping) or not isinstance(layer.get("values"), Mapping)
+                for layer in layers
+            )
+            or not isinstance(proposal, Mapping)
+            or not isinstance(experiment, Mapping)
+            or any(
+                not experiment.get(field)
+                for field in (
+                    "task_id",
+                    "candidate_plans",
+                    "limits",
+                    "isolation_ref",
+                    "evaluator_ref",
+                    "rubric_revision",
+                    "context_ref",
+                    "context_hash",
+                )
+            )
+            or any(
+                type(proposal.get(rank)) is not int for rank in ("uncertainty_rank", "benefit_rank")
+            )
+            or type(proposal.get("estimated_cost_microusd")) not in (int, type(None))
+        ):
+            raise ContractError("evidence_proposal_input_required")
+        template = self._checked(self._evidence_request(scope, proposal, experiment["task_id"]))
+        settings = resolve_settings([(layer.get("source"), layer["values"]) for layer in layers])
+        if not settings["local_analysis_enabled"] or settings["excluded_paths"]:
+            raise ContractError("evidence_proposal_local_analysis_disabled")
+        if not settings["experiment_enabled"]:
+            raise ContractError("experiment_settings_disabled")
+        checked = template["proposal"]
+
+        def requests(group: Mapping[str, Any]) -> list[tuple[Mapping[str, Any], str]]:
+            sources = group["sources"]
+            if any(s["origin"] != "local" or not s["task_id"] for s in sources):
+                raise ContractError("evidence_proposal_local_sources_required")
+            conditions, stated = group["conditions"], checked["experiment"]
+            if (
+                conditions.get("task_group") != checked["task_group"]
+                or conditions.get("evaluator_ref") != stated["evaluator_ref"]
+                or conditions.get("rubric_revision") != stated["rubric_revision"]
+            ):
+                raise ContractError("evidence_proposal_conditions_differ")
+            first, contributors = stated["task_id"], {s["task_id"] for s in sources}
+            if first not in contributors:
+                raise ContractError("evidence_proposal_task_not_contributor")
+            built: list[tuple[Mapping[str, Any], str]] = []
+            for task in [first, *sorted(contributors - {first})]:
+                request = self._checked(self._evidence_request(template["scope"], checked, task))
+                built.append((request, canonical_digest(request)))
+            return built
+
+        results = self.storage.propose_from_evidence(template["scope"], group_id, requests)
+        return self._ranked(results[-1] | {"status": results[0]["status"]})
+
+    @staticmethod
+    def _evidence_request(
+        scope: Mapping[str, Any], proposal: Mapping[str, Any], task: str
+    ) -> dict[str, Any]:
+        """One contributor's request: equal but for its identity, key, task and guidance task."""
+        proposal = copy.deepcopy(dict(proposal))
+        experiment = proposal["experiment"]
+        experiment.update(task_id=task, comparison_experiment_id=str(uuid4()))
+        for plan in experiment.get("candidate_plans") or []:
+            for field in ("optional_guidance", "required_guidance"):
+                for row in plan.get(field) or []:
+                    row["task_id"] = task
+        return {
+            "schema_version": "1",
+            "scope": scope,
+            "idempotency_key": str(uuid4()),
+            "action": "propose",
+            "proposal": proposal,
+            "comparison_experiment_id": None,
+        }

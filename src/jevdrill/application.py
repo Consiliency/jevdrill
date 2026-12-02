@@ -1259,6 +1259,10 @@ class Application:
     def experiment(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         return self.experiments.handle(_sanitize(payload))
 
+    def propose_from_evidence(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """A Python method only: no command or transport reaches it (EXPERIMENT SL-7b)."""
+        return self.experiments.propose_from_evidence(_sanitize(payload), resolve_settings)
+
     def execute_experiment(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         return self.experiments.execute(_sanitize(payload))
 

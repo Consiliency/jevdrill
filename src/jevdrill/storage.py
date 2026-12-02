@@ -467,116 +467,147 @@ class SQLiteStorage:
 
     def experiment_queue(self, request: Mapping[str, Any], digest: str) -> dict[str, Any]:
         pair = self._task_scope(request["scope"])
-        producer, key = request["scope"]["producer"], request["idempotency_key"]
         with self._connect(True) as connection:
-            previous = connection.execute(
-                "SELECT digest FROM experiment_requests WHERE scope=? AND producer=? AND key=?",
-                (pair, producer, key),
+            return self._experiment_queue(connection, pair, request, digest)
+
+    def _experiment_queue(
+        self, connection: sqlite3.Connection, pair: str, request: Mapping[str, Any], digest: str
+    ) -> dict[str, Any]:
+        producer, key = request["scope"]["producer"], request["idempotency_key"]
+        previous = connection.execute(
+            "SELECT digest FROM experiment_requests WHERE scope=? AND producer=? AND key=?",
+            (pair, producer, key),
+        ).fetchone()
+        if previous and previous[0] != digest:
+            raise ContractError("experiment idempotency conflict")
+        identity = request["comparison_experiment_id"]
+        status = "duplicate" if previous else "listed"
+        if not previous and request["action"] == "propose":
+            proposal = request["proposal"]
+            experiment = proposal["experiment"]
+            task = experiment["task_id"]
+            source = self._experiment_source(connection, pair, task)
+            if not self._admit(connection, pair, task):
+                raise ContractError("task deleted")
+            # Only identities differ across equivalent occurrences; preserve every semantic input.
+            semantic = dict(experiment)
+            for field in ("comparison_experiment_id", "task_id"):
+                semantic.pop(field)
+            plans = []
+            plan_keys = {}
+            for index, plan in enumerate(experiment["candidate_plans"]):
+                normalized = dict(plan)
+                plan_keys[normalized.pop("execution_plan_id")] = str(index)
+                for field in ("optional_guidance", "required_guidance"):
+                    normalized[field] = [
+                        {key: value for key, value in row.items() if key != "task_id"}
+                        for row in normalized[field]
+                    ]
+                plans.append(normalized)
+            semantic["candidate_plans"] = plans
+            semantic["assignment_probabilities"] = {
+                plan_keys[key]: value
+                for key, value in experiment["assignment_probabilities"].items()
+            }
+            dedup = canonical_digest(dict(proposal) | {"experiment": semantic})
+            existing = connection.execute(
+                "SELECT identity,payload FROM experiment_proposals WHERE scope=? AND dedup=?",
+                (pair, dedup),
             ).fetchone()
-            if previous and previous[0] != digest:
-                raise ContractError("experiment idempotency conflict")
-            identity = request["comparison_experiment_id"]
-            status = "duplicate" if previous else "listed"
-            if not previous and request["action"] == "propose":
-                proposal = request["proposal"]
-                experiment = proposal["experiment"]
-                task = experiment["task_id"]
-                source = self._experiment_source(connection, pair, task)
-                if not self._admit(connection, pair, task):
-                    raise ContractError("task deleted")
-                # Only identities differ across equivalent occurrences; preserve every semantic input.
-                semantic = dict(experiment)
-                for field in ("comparison_experiment_id", "task_id"):
-                    semantic.pop(field)
-                plans = []
-                plan_keys = {}
-                for index, plan in enumerate(experiment["candidate_plans"]):
-                    normalized = dict(plan)
-                    plan_keys[normalized.pop("execution_plan_id")] = str(index)
-                    for field in ("optional_guidance", "required_guidance"):
-                        normalized[field] = [
-                            {key: value for key, value in row.items() if key != "task_id"}
-                            for row in normalized[field]
-                        ]
-                    plans.append(normalized)
-                semantic["candidate_plans"] = plans
-                semantic["assignment_probabilities"] = {
-                    plan_keys[key]: value
-                    for key, value in experiment["assignment_probabilities"].items()
-                }
-                dedup = canonical_digest(dict(proposal) | {"experiment": semantic})
-                existing = connection.execute(
-                    "SELECT identity,payload FROM experiment_proposals WHERE scope=? AND dedup=?",
-                    (pair, dedup),
-                ).fetchone()
-                identity = experiment["comparison_experiment_id"]
-                collision = connection.execute(
-                    "SELECT dedup FROM experiment_proposals WHERE scope=? AND identity=?",
-                    (pair, identity),
-                ).fetchone()
-                if collision and collision[0] != dedup:
-                    raise ContractError("immutable experiment identity conflict")
-                if existing:
-                    identity = existing[0]
-                    stored = json.loads(existing[1])["experiment"]
-                    if stored["experiment_state"] != "proposed":
-                        raise ContractError("experiment is terminal")
-                    if connection.execute(
-                        "SELECT 1 FROM task_learning_policy WHERE scope=? AND task=? AND enabled=0",
-                        (pair, stored["task_id"]),
-                    ).fetchone():
-                        raise ContractError("experiment_context_deleted_or_opted_out")
-                    status = "duplicate"
-                else:
-                    connection.execute(
-                        "INSERT INTO experiment_proposals VALUES (?,?,?,?)",
-                        (pair, identity, dedup, self._encode(proposal)),
-                    )
-                    connection.execute(
-                        "INSERT INTO experiment_lineage VALUES (?,?,?)",
-                        (pair, identity, self._encode(source)),
-                    )
-                    status = "recorded"
+            identity = experiment["comparison_experiment_id"]
+            collision = connection.execute(
+                "SELECT dedup FROM experiment_proposals WHERE scope=? AND identity=?",
+                (pair, identity),
+            ).fetchone()
+            if collision and collision[0] != dedup:
+                raise ContractError("immutable experiment identity conflict")
+            if existing:
+                identity = existing[0]
+                stored = json.loads(existing[1])["experiment"]
+                if stored["experiment_state"] != "proposed":
+                    raise ContractError("experiment is terminal")
+                if connection.execute(
+                    "SELECT 1 FROM task_learning_policy WHERE scope=? AND task=? AND enabled=0",
+                    (pair, stored["task_id"]),
+                ).fetchone():
+                    raise ContractError("experiment_context_deleted_or_opted_out")
+                status = "duplicate"
+            else:
                 connection.execute(
-                    "INSERT OR IGNORE INTO experiment_occurrences VALUES (?,?,?)",
-                    (pair, identity, task),
+                    "INSERT INTO experiment_proposals VALUES (?,?,?,?)",
+                    (pair, identity, dedup, self._encode(proposal)),
                 )
-            elif not previous and request["action"] == "cancel":
-                self._cancel_experiment(connection, pair, identity)
-                row = connection.execute(
-                    "SELECT payload FROM experiment_proposals WHERE scope=? AND identity=?",
-                    (pair, identity),
-                ).fetchone()
-                status = "not_found"
-                if row:
-                    proposal = json.loads(row[0])
-                    proposal["experiment"]["experiment_state"] = "canceled"
-                    connection.execute(
-                        "UPDATE experiment_proposals SET payload=? WHERE scope=? AND identity=?",
-                        (self._encode(proposal), pair, identity),
-                    )
-                    status = "canceled"
-            if not previous:
                 connection.execute(
-                    "INSERT INTO experiment_requests VALUES (?,?,?,?,?)",
-                    (pair, producer, key, digest, identity),
+                    "INSERT INTO experiment_lineage VALUES (?,?,?)",
+                    (pair, identity, self._encode(source)),
                 )
-            rows = connection.execute(
-                "SELECT p.payload,count(o.task) FROM experiment_proposals p "
-                "JOIN experiment_occurrences o ON p.scope=o.scope AND p.identity=o.identity "
-                "LEFT JOIN task_learning_policy l ON o.scope=l.scope AND o.task=l.task "
-                "LEFT JOIN task_learning_policy f ON p.scope=f.scope "
-                "AND f.task=json_extract(p.payload,'$.experiment.task_id') "
-                "WHERE p.scope=? AND coalesce(l.enabled,1)=1 AND coalesce(f.enabled,1)!=0 "
-                "GROUP BY p.identity",
-                (pair,),
-            ).fetchall()
+                status = "recorded"
+            connection.execute(
+                "INSERT OR IGNORE INTO experiment_occurrences VALUES (?,?,?)",
+                (pair, identity, task),
+            )
+        elif not previous and request["action"] == "cancel":
+            self._cancel_experiment(connection, pair, identity)
+            row = connection.execute(
+                "SELECT payload FROM experiment_proposals WHERE scope=? AND identity=?",
+                (pair, identity),
+            ).fetchone()
+            status = "not_found"
+            if row:
+                proposal = json.loads(row[0])
+                proposal["experiment"]["experiment_state"] = "canceled"
+                connection.execute(
+                    "UPDATE experiment_proposals SET payload=? WHERE scope=? AND identity=?",
+                    (self._encode(proposal), pair, identity),
+                )
+                status = "canceled"
+        if not previous:
+            connection.execute(
+                "INSERT INTO experiment_requests VALUES (?,?,?,?,?)",
+                (pair, producer, key, digest, identity),
+            )
+        rows = connection.execute(
+            "SELECT p.payload,count(o.task) FROM experiment_proposals p "
+            "JOIN experiment_occurrences o ON p.scope=o.scope AND p.identity=o.identity "
+            "LEFT JOIN task_learning_policy l ON o.scope=l.scope AND o.task=l.task "
+            "LEFT JOIN task_learning_policy f ON p.scope=f.scope "
+            "AND f.task=json_extract(p.payload,'$.experiment.task_id') "
+            "WHERE p.scope=? AND coalesce(l.enabled,1)=1 AND coalesce(f.enabled,1)!=0 "
+            "GROUP BY p.identity",
+            (pair,),
+        ).fetchall()
         return {
             "status": status,
             "experiments": [
                 {"proposal": json.loads(row[0]), "occurrence_count": row[1]} for row in rows
             ],
         }
+
+    def propose_from_evidence(
+        self,
+        scope: Mapping[str, str],
+        group_id: str,
+        build: Callable[[Mapping[str, Any]], list[tuple[Mapping[str, Any], str]]],
+    ) -> list[dict[str, Any]]:
+        """One transaction from the evidence read to the last proposal request, so that any
+        refusal leaves nothing of the build. `build` turns the group into the requests."""
+        pair = self._task_scope(scope)
+        with self._connect(True) as connection:
+            row = connection.execute(
+                "SELECT payload FROM learning_evidence WHERE scope=? AND valid=1 ORDER BY created DESC,revision DESC LIMIT 1",
+                (pair,),
+            ).fetchone()
+            if row is None:
+                raise ContractError("evidence_proposal_evidence_missing")
+            group = next(
+                (g for g in json.loads(row[0])["groups"] if g["group_id"] == group_id), None
+            )
+            if group is None:
+                raise ContractError("evidence_proposal_group_not_found")
+            return [
+                self._experiment_queue(connection, pair, request, digest)
+                for request, digest in build(group)
+            ]
 
     def _remaining(self) -> float:
         remaining = 1.0 if self.deadline is None else min(1.0, self.deadline - monotonic())
