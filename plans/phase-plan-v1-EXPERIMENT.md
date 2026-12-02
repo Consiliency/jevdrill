@@ -233,7 +233,7 @@ Each contributor is a recurrence and multiplies the score
 (`experiments.py:436-439`). Admission checks the first proposer alone
 (`storage.py:371-380`): after the opt-out of a contributor that is not the
 first proposer, the proposal stays listed and is admitted and run like any
-other; only its count falls, and with it its score, and so its place in the
+other; only its count falls; its score can fall with it, and so its place in the
 list can fall (`experiments.py:436-445`). Its ranks and cost are the caller's
 and were never drawn from evidence. After the first proposer's opt-out the
 proposal is not listed, admission is refused, and an equal proposal or a
