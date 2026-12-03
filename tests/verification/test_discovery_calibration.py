@@ -7,9 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from jevdrill.contracts import canonical_digest
-from jevdrill.evaluation import evaluate_host_artifact
-
 ROOT = Path(__file__).parents[2]
 SPEC = importlib.util.spec_from_file_location(
     "discovery_development_checks", ROOT / "scripts/verify_discovery_calibration.py"
@@ -60,83 +57,229 @@ def test_software_only_cannot_become_authorized_empirical_study(diagnostic):
     assert checks.validate_study(diagnostic, checks.read_protocol()) == [
         "new study authority missing"
     ]
-    assert checks.validate_study(diagnostic, checks.read_protocol(), {"enabled": True})
+    assert set(checks.validate_study(diagnostic, checks.read_protocol(), {"enabled": True})) == {
+        "Q12/Q13 family-specific empirical calibration unresolved",
+        "malformed or incomplete linked study",
+        "new trusted study authority differs from bounded preview",
+    }
+
+
+@pytest.fixture(scope="module")
+def complete_record(tmp_path_factory):
+    # A complete synthetic record, made once by the driver against a loopback stand-in. The setup
+    # is copied from the loopback driver test below, for case 0 and no fault. Every replacement is
+    # undone before the fixture returns.
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from jevdrill.integrations import development, experiments
+
+    root = tmp_path_factory.mktemp("complete-record")
+    protocol = copy.deepcopy(checks.read_protocol())
+    protocol["cases"] = [protocol["cases"][0]]
+    for name in ("discovery.json", "route-application.json"):
+        destination = root / "tests/contracts/fixtures" / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / "tests/contracts/fixtures" / name, destination)
+    expires_at = (
+        checks.datetime.fromtimestamp(time.time() + 3600, checks.UTC)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(checks, "read_protocol", lambda root=ROOT: copy.deepcopy(protocol))
+        original_preview = checks.authority_preview
+
+        def synthetic_authority(root=ROOT):
+            return original_preview(root) | {
+                "authorization_revision": "synthetic-loopback-only",
+                "study_id": "synthetic-loopback-only",
+                "expires_at": expires_at,
+            }
+
+        patch.setattr(checks, "authority_preview", synthetic_authority)
+        state = {"candidate_calls": 0, "judgment_calls": 0, "prompts": []}
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path.endswith("systemone"):
+                    state["judgment_calls"] += 1
+                    body = {
+                        "model": "jev-1.13.0",
+                        "answers": {"result": {"type": "noul", "noul": 0.9}},
+                        "usage": {"input_tokens": 100, "output_tokens": 1},
+                    }
+                else:
+                    state["candidate_calls"] += 1
+                    state["prompts"].append(request["messages"])
+                    body = {
+                        "id": "synthetic",
+                        "model": request["model"],
+                        "object": "chat.completion",
+                        "choices": [
+                            {
+                                "index": 0,
+                                "message": {
+                                    "role": "assistant",
+                                    "content": protocol["cases"][0]["reference_program"],
+                                },
+                                "finish_reason": "stop",
+                            }
+                        ],
+                        "usage": {
+                            "prompt_tokens": 100,
+                            "completion_tokens": 10,
+                            "total_tokens": 110,
+                        },
+                    }
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(body).encode())
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{server.server_port}/v1"
+        original_judge = development.DevelopmentJudge
+        original_runner = development.DevelopmentRunner
+        original_grader = development.IndependentDevelopmentGrader
+
+        def local_judge(*args, **kwargs):
+            return original_judge(*args, **kwargs, base_url=url)
+
+        def local_runner(*args, **kwargs):
+            runner = original_runner(*args, **kwargs, base_url=url)
+            runner._runtime = lambda: None
+            return runner
+
+        class FixtureContainer(experiments.RestrictedContainerRunner):
+            def evaluate(self, source, inputs, deadline, **kwargs):
+                return {
+                    "status": "completed",
+                    "answers": protocol["cases"][0]["expected"]["results"],
+                    "inputs_unchanged": True,
+                }
+
+            def cleanup(self, run_id):
+                pass
+
+        class FixtureGrader(original_grader):
+            def grade(self, key, outputs):
+                from types import SimpleNamespace
+
+                with pytest.MonkeyPatch.context() as context:
+                    context.setattr(development, "sys", SimpleNamespace(platform="linux"))
+                    return super().grade(key, outputs)
+
+        patch.setattr(development, "DevelopmentJudge", local_judge)
+        patch.setattr(development, "DevelopmentRunner", local_runner)
+        patch.setattr(experiments, "RestrictedContainerRunner", FixtureContainer)
+        patch.setattr(development, "IndependentDevelopmentGrader", FixtureGrader)
+        authority = checks.authority_preview(root) | {"enabled": True}
+        path = root / "new-synthetic-grant.json"
+        path.write_text(json.dumps(authority))
+        try:
+            study = checks.run_authorized_study(
+                path,
+                root,
+                candidate_credential=lambda: "synthetic",
+                judgment_credential=lambda: "synthetic",
+            )
+        finally:
+            server.shutdown()
+            thread.join(timeout=2)
+            server.server_close()
+    assert study["failure"] is None, study
+    return root, study, protocol, authority, expires_at
 
 
 @pytest.fixture
-def synthetic_study(diagnostic):
-    # A mutation-test structure, never a native/runtime/study acceptance artifact.
-    protocol = checks.read_protocol()
-    authority = {
-        "enabled": True,
-        "max_candidate_calls": 60,
-        "max_judgment_calls": 768,
-        "total_spend_microusd": 26_000_000,
-        "whole_study_deadline_ms": 2_400_000,
-    }
-    rows = []
-    for actual, case in zip(diagnostic["cases"], protocol["cases"], strict=True):
-        plan = actual["decision"]["execution_plan"]
-        arm = {
-            "independent_grader_revision": protocol["evaluator_revision"],
-            "rubric_revision": protocol["rubric_revision"],
-            "related_group": case["related_group"],
-            "split": "development",
-            "execution_origin": "bounded_adapter_provider_receipt",
-            "output": case["reference_artifact"],
-            "output_digest": canonical_digest(case["reference_artifact"]),
-            "critical_checks": evaluate_host_artifact(
-                case["task_family"], case["expected"], case["reference_artifact"]
-            ),
-            "reservation_receipt_digest": "fixture-only",
-            "provider_receipt_digest": "fixture-only",
-            "configuration_digest": canonical_digest(plan),
-            "measurements": {
-                "discovery": 1,
-                "routing": 1,
-                "execution": 1,
-                "grading": 1,
-                "total": 4,
-                "raw_cost": 0.1,
-                "tokens": None,
-            },
+def complete_study(complete_record, monkeypatch):
+    # The two replacements the validator needs, put back for one case, and copies of the record.
+    root, study, protocol, authority, expires_at = complete_record
+    monkeypatch.setattr(checks, "read_protocol", lambda root=ROOT: copy.deepcopy(protocol))
+    original_preview = checks.authority_preview
+
+    def synthetic_authority(root=ROOT):
+        return original_preview(root) | {
+            "authorization_revision": "synthetic-loopback-only",
+            "study_id": "synthetic-loopback-only",
+            "expires_at": expires_at,
         }
-        names = {
-            name for name, applicable in case["baseline_applicability"].items() if applicable
-        } | {"actual_discovery_route"}
-        rows.append(
-            {
-                "case_id": case["id"],
-                "discovery": actual["discovery"],
-                "decision": actual["decision"],
-                "routing_decision_id": actual["decision"]["details"]["routing_decision_id"],
-                "applied_configuration_digest": canonical_digest(plan),
-                "arms": {name: copy.deepcopy(arm) for name in names},
-                "exposure_receipt_digest": "fixture-only",
-                "judgment_configuration_digest": "fixture-only",
-                "judgment_origin": "bounded_model_adapter",
-            }
-        )
-    study = {
-        "schema_version": 1,
-        "origin": "authorized_recorded_development",
-        "protocol_digest": canonical_digest(protocol),
-        "authority_digest": canonical_digest(authority),
-        "promotion_authorized": False,
-        "identities_blinded": True,
-        "holdouts_opened": False,
-        "cases": rows,
-        "uncertainty_by_family": {"fixture": "unknown"},
-        "reservation_ledger": {
-            "authority_digest": canonical_digest(authority),
-            "candidate_attempts": 60,
-            "judgment_attempts": 768,
-            "reserved_microusd": 26_000_000,
-            "observed_duration_ms": 100,
-            "uncertain_refunded": False,
-        },
-    }
-    return study, protocol, authority
+
+    monkeypatch.setattr(checks, "authority_preview", synthetic_authority)
+    return copy.deepcopy(study), copy.deepcopy(protocol), copy.deepcopy(authority), root
+
+
+CALIBRATION = "Q12/Q13 family-specific empirical calibration unresolved"
+EXECUTION = "execution endpoint/configuration differs from trusted official adapter"
+NAVIGATION = "navigation endpoint/configuration differs from trusted official adapter"
+MALFORMED = "malformed or incomplete linked study"
+PROVENANCE = "study provenance or authority mismatch"
+OUTCOME = "missing independent execution/outcome provenance"
+BASE = {CALIBRATION, EXECUTION, NAVIGATION}
+# The whole set of reasons the validator gives today for each case on the complete record.
+EXPECTED = {
+    None: BASE,
+    "origin": BASE | {PROVENANCE},
+    "authority": BASE | {PROVENANCE},
+    "membership": {
+        CALIBRATION,
+        NAVIGATION,
+        "study membership mismatch",
+        "candidate calls omitted from paired outcomes",
+        "uncertainty differs from independently derived paired groups",
+        "navigation calls omitted from total objective overhead/cost",
+    },
+    "lineage": BASE
+    | {
+        "missing authoritative discovery/task lineage",
+        "actual navigation/task record differs from frozen authoritative lineage",
+    },
+    "configuration": BASE | {"executed configuration differs from actual route"},
+    "baseline": BASE
+    | {
+        "missing applicable paired baseline",
+        "candidate calls omitted from paired outcomes",
+        "uncertainty differs from independently derived paired groups",
+    },
+    "grader": BASE | {OUTCOME},
+    "output": BASE | {OUTCOME},
+    "overhead": BASE | {"omitted overhead"},
+    "unknown": BASE
+    | {
+        "objective cost/time differs from actual recorded measurements",
+        "required objective telemetry unknown or invalid",
+        "required objective telemetry unknown",
+    },
+    "scripted": BASE | {"unverified actual navigation or exposure"},
+    "reservation": BASE | {"unbound whole-study durable ledger"},
+    "refund": BASE | {"invalid whole-study reservation or uncertainty"},
+    "holdout": BASE | {OUTCOME},
+    "unblinded": BASE | {PROVENANCE},
+    "executor_only": {CALIBRATION, NAVIGATION, MALFORMED},
+    "authority_field": BASE
+    | {
+        "new trusted study authority differs from bounded preview",
+        "immutable exposure/source/grant mismatch",
+        PROVENANCE,
+        "invalid whole-study reservation or uncertainty",
+    },
+    "directory_outside": {CALIBRATION, NAVIGATION, MALFORMED},
+    "artifact_bytes": {CALIBRATION, NAVIGATION, MALFORMED},
+    "actual_arm_omitted": BASE
+    | {
+        "missing applicable paired baseline",
+        "candidate calls omitted from paired outcomes",
+        "navigation calls omitted from total objective overhead/cost",
+        MALFORMED,
+    },
+}
 
 
 @pytest.mark.parametrize(
@@ -162,9 +305,9 @@ def synthetic_study(diagnostic):
     ],
 )
 def test_linked_study_rejects_provenance_configuration_overhead_and_executor_substitutes(
-    synthetic_study, fault
+    complete_study, fault
 ):
-    study, protocol, authority = synthetic_study
+    study, protocol, authority, root = complete_study
     row = study["cases"][0]
     arm = row["arms"]["actual_discovery_route"]
     if fault == "origin":
@@ -199,9 +342,38 @@ def test_linked_study_rejects_provenance_configuration_overhead_and_executor_sub
         study["identities_blinded"] = False
     elif fault == "executor_only":
         row.pop("discovery")
-    # Even the unchanged synthetic structure has no immutable runtime artifacts,
-    # bounded trusted grant or calibrated independent group evidence.
-    assert checks.validate_study(study, protocol, authority)
+    assert set(checks.validate_study(study, protocol, authority, root)) == EXPECTED[fault]
+
+
+@pytest.mark.parametrize(
+    "refusal", ["authority_field", "directory_outside", "artifact_bytes", "actual_arm_omitted"]
+)
+def test_each_refusal_of_a_complete_record_gives_todays_reasons(complete_study, refusal):
+    study, protocol, authority, root = complete_study
+    studies = root / "evidence/EXPERIMENT/studies"
+    if refusal == "authority_field":
+        changed = authority | {"total_spend_microusd": authority["total_spend_microusd"] + 1}
+        errors = checks.validate_study(study, protocol, changed, root)
+    elif refusal == "directory_outside":
+        outside = root / "evidence/EXPERIMENT/elsewhere" / study["study_id"]
+        try:
+            shutil.copytree(studies / study["study_id"], outside)
+            study["study_id"] = "../elsewhere/" + study["study_id"]
+            errors = checks.validate_study(study, protocol, authority, root)
+        finally:
+            shutil.rmtree(outside.parent)
+    elif refusal == "artifact_bytes":
+        artifact = studies / study["study_id"] / study["artifacts"]["lineage"]["path"]
+        original = artifact.read_bytes()
+        try:
+            artifact.write_bytes(original + b"\n")
+            errors = checks.validate_study(study, protocol, authority, root)
+        finally:
+            artifact.write_bytes(original)
+    else:
+        study["cases"][0]["arms"].pop("actual_discovery_route")
+        errors = checks.validate_study(study, protocol, authority, root)
+    assert set(errors) == EXPECTED[refusal]
 
 
 @pytest.mark.parametrize(
