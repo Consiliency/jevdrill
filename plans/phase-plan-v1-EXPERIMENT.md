@@ -18,7 +18,9 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > controls (Consiliency/jevdrill#215) by the pull request that adds this clause,
 > read by two seats; the rows on a contributor's opt-out were changed for
 > Consiliency/jevdrill#204 by the pull request that adds this clause, read by
-> three seats. This is a reviewed plan. It verifies no criterion.
+> three seats; the row on discovery lineage was given its control, with
+> Consiliency/jevdrill#77's tests, by the pull request that adds this clause,
+> read by two seats. This is a reviewed plan. It verifies no criterion.
 
 ## Context
 
@@ -72,8 +74,8 @@ records are re-made (SL-4); receipts, verdicts and history are never committed.
 **Exists nowhere.** A run of the restricted container on `main`'s code; a run
 of `tests/promotion/runtime_recorded_evidence.py`, which no workflow, script
 or test on `main` names and pytest does not collect by its file name; a comparison path in the host
-integration; the two "D new" controls left (EC-EXPERIMENT-4's, SL-1b; the
-reducer's owner-input report, SL-4); a completed study record.
+integration; the one "D new" control left (the reducer's owner-input report,
+SL-4); a completed study record.
 
 **History, once.** On 2026-09-29 the owner made an exception for a development calibration pilot (`specs/jevdrill-design-input.md:588`). The roadmap's JD-078 note (`specs/phase-plans-v1.md:277`) names that pilot's caps: they are the record of the pilot, not a limit for or a grant of anything here. On 2026-10-09 the owner approved one study authority of at most 28.20 USD; it expired on 2026-10-15, and its one run stopped incomplete (`docs/evaluation-protocol.md:21`). The October authority names the image `sha256:70af8b01bcbd3a008522f36ea07b679f14f9ad3fb721868cf0cc3f80b7e3f958` (`scripts/verify_discovery_calibration.py:417`), a local id with no registry reference. None of this carries forward.
 
@@ -182,7 +184,7 @@ clause. Protocol:
 | 3 | Predeclare acceptable choices and independent outcome checks | Each case's acceptable guidance, model ids and expected result; `evaluation.py:102` | — | — |
 | 3 | Known unsuitable controls must expose always-admit/all-default behavior | The protocol's `unsuitable_controls`, derived offline from its own checks without the application (`:285-306`) | — | — |
 | 1, 3 | Report selection errors, downstream outcomes, total routing overhead and objective-specific cost/time/quality with uncertainty | `:469`, `:538` | main `tests/verification/test_discovery_calibration.py::test_produced_duration_accepts_complete_overhead_and_rejects_omission` [2], `::test_critical_regression_is_observed_but_missing_outcome_remains_unknown` | An omitted overhead component accepted; a missing outcome counted as a critical failure |
-| 1, 3 | Executor bug-fixing scores alone cannot close this criterion | Each row needs discovery lineage (`:756-760`) | D new, SL-1b (Consiliency/jevdrill#77) | A record without discovery lineage accepted |
+| 1, 3 | Executor bug-fixing scores alone cannot close this criterion | Each row needs discovery lineage (`:756-760`) | main `tests/verification/test_discovery_calibration.py::test_linked_study_rejects_provenance_configuration_overhead_and_executor_substitutes` [17] (its cases `lineage` and `executor_only`, on a complete synthetic record that the driver makes against a loopback stand-in; `executor_only` is refused as malformed, with no reason of its own) | A record without discovery lineage accepted |
 | 3 | Null results cannot justify benefit or promotion claims | The protocol's `performance_claims` is `insufficient_evidence` (`:46`); `promotion_authorized` must be false (`:731`) | — | — |
 
 **Part 2: the restricted-runtime proof** (D, SL-3; a real container, a
@@ -417,6 +419,20 @@ SL-8 are on `main`.
   amendment after the owner's authority). Each fix has a test that fails
   without it. Tests use synthetic keys and a stand-in server at an explicit
   `127.0.0.1` URL; none routes through a command line.
+- **On `main`, the first of its two lanes** (Consiliency/jevdrill#77, by the
+  pull request that adds this item):
+  `tests/verification/test_discovery_calibration.py` only; no script changed.
+  The 17 fault cases are applied to a complete synthetic record, made once by
+  the driver against a stand-in at an explicit `127.0.0.1` URL, and each
+  asserts the whole set of reasons the validator gives today. Four cases were
+  added for the refusals that had none. Each case fails when the part of the
+  validator that refuses its fault is taken out; for the row with no discovery
+  that part is the shared handler of a missing field, not a check of its own.
+  Three faults share one reason, three share another, and three cases (a row
+  with no discovery, a study directory outside the grant, an artifact whose
+  bytes changed) are refused only as malformed; where
+  Consiliency/jevdrill#78's lane changes a reason, it changes the assertion
+  and says so.
 
 ### SL-2 — Admission and runtime controls
 
@@ -651,7 +667,8 @@ never committed.
 
 | Item | Disposition |
 | --- | --- |
-| Consiliency/jevdrill#77, #78 | Fix lanes, SL-1b |
+| Consiliency/jevdrill#77 | Its tests fixed by SL-1b's first lane (the pull request that changes this row) |
+| Consiliency/jevdrill#78 | Fix lane, SL-1b |
 | Consiliency/jevdrill#79, #47, #188 | Fixed by SL-1a (Consiliency/jevdrill#199); closed |
 | Consiliency/jevdrill#80 | EC-EXPERIMENT-4's controls named afresh; declared change 4 |
 | Consiliency/jevdrill#50 | Stated limit; no row rests on the flag |
