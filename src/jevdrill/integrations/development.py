@@ -580,7 +580,7 @@ class IndependentDevelopmentGrader:
         return grades
 
 
-# How long a finished run's inputs and outputs are kept after its deadline (#227).
+# How long the inputs and outputs of a run that finished, or never ran, are kept after its deadline (#227).
 _FINISHED_RUN_PERIOD_MS = 30 * 24 * 60 * 60 * 1000
 
 
@@ -640,13 +640,14 @@ class DevelopmentRunner:
                 raise
 
     def _expire(self) -> bool:
-        """Clear the finished runs past their period; report whether any row changed."""
+        """Clear the runs past their period that finished or never ran; report whether any row changed."""
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
             rows = db.execute(
                 "SELECT payload FROM development_runs"
-                " WHERE json_extract(payload, '$.state') IN ('completed', 'failed')"
-                " AND json_extract(payload, '$.cleanup') = 1"
+                " WHERE ((json_extract(payload, '$.state') IN ('completed', 'failed')"
+                " AND json_extract(payload, '$.cleanup') = 1)"
+                " OR json_extract(payload, '$.state') = 'queued')"
                 " AND json_extract(payload, '$.canceled') = 0"
                 " AND json_extract(payload, '$.experiment') IS NOT NULL"
                 " AND json_extract(payload, '$.record.deadline_ms') + ? <= ?",
@@ -654,6 +655,9 @@ class DevelopmentRunner:
             ).fetchall()
             for (payload,) in rows:
                 job = json.loads(payload)
+                # It never ran and can make no provider call now; a late `run` would end it `failed` too.
+                if job["state"] == "queued":
+                    job.update(state="failed", cleanup=True)
                 for key in ("experiment", "config", "frozen_inputs"):
                     job.pop(key, None)
                 job["observations"] = []
@@ -679,8 +683,8 @@ class DevelopmentRunner:
             job["observations"] = []
             job["results"] = []
         if job["state"] == "canceled":
-            # Its token and state answer `canceled` to any later call; nothing else of the
-            # record is kept (#212). A canceled job still executing keeps it until then.
+            # Its token answers `canceled` to a later `start`, `run`, `poll` or `cancel` that reaches the row;
+            # nothing else of the record is kept (#212). A canceled job still executing keeps it until then.
             job["record"] = {"dispatch_token": job["record"]["dispatch_token"]}
         db.execute(
             "INSERT OR REPLACE INTO development_runs VALUES (?, ?)",
