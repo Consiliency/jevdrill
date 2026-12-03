@@ -211,7 +211,8 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError, TypeError, UnicodeError, RecursionError:
         print(json.dumps({"schema_version": "1", "status": "invalid", "code": "invalid_input"}))
         return 2
-    except OSError, sqlite3.Error:
+    except (OSError, sqlite3.Error) as error:
+        elapsed_ms = int((monotonic() - _STARTED) * 1000)
         print(
             json.dumps(
                 {
@@ -221,6 +222,19 @@ def main(argv: list[str] | None = None) -> int:
                 }
             )
         )
+        # Standard error gets the class and the time only: no path, key or message text. The line
+        # is one unbuffered write to file descriptor 2, so a write that fails leaves nothing for
+        # interpreter exit to flush and the exit code stays 4. When Python has no standard error,
+        # nothing is written: descriptor 2 may then be another file. A class name that is not a
+        # plain ASCII identifier is not copied.
+        if sys.stderr is not None:
+            name = type(error).__name__
+            if not (name.isascii() and name.isidentifier()):
+                name = "OSError" if isinstance(error, OSError) else "Error"
+            try:
+                os.write(2, f"jevdrill: {name} after {elapsed_ms} ms\n".encode("ascii"))
+            except OSError:
+                pass
         return 4
     except KeyboardInterrupt:
         print(json.dumps({"schema_version": "1", "status": "canceled"}))

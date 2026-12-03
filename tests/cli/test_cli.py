@@ -1,5 +1,8 @@
 import copy
 import json
+import os
+import re
+import sqlite3
 import subprocess
 import sys
 import time
@@ -7,7 +10,25 @@ from pathlib import Path
 
 import pytest
 
+from jevdrill import cli
+
 ROOT = Path(__file__).resolve().parents[2]
+STORAGE_FAILURE = {
+    "schema_version": "1",
+    "status": "storage_failure",
+    "code": "infrastructure_failure",
+}
+
+
+def failure_class(stderr):
+    # The one line a storage_failure writes to standard error: the class and a number, no more.
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode()
+    lines = stderr.splitlines()
+    assert len(lines) == 1, stderr
+    line = re.fullmatch(r"jevdrill: ([A-Za-z_][A-Za-z0-9_]*) after ([0-9]+) ms", lines[0])
+    assert line is not None, stderr
+    return line.group(1)
 
 
 def test_route_cli_emits_one_json_response(tmp_path):
@@ -290,7 +311,10 @@ def test_text_that_cannot_be_checked_in_time_ends_in_the_deadline_outcome(tmp_pa
         result.stdout[-200:],
     )
     assert elapsed < budget_ms / 1000 + 6, f"{elapsed:.2f} seconds"
-    assert result.stderr == b""
+    if deadline_outcome:
+        assert failure_class(result.stderr) == "TimeoutError"
+    else:
+        assert result.stderr == b""
 
 
 @pytest.mark.parametrize(
@@ -361,6 +385,7 @@ def test_storage_creation_failure_and_stalled_input_are_bounded(tmp_path):
     )
     assert result.returncode == 4
     assert json.loads(result.stdout)["status"] == "storage_failure"
+    assert failure_class(result.stderr) != "TimeoutError"
     process = subprocess.Popen(
         [sys.executable, "-m", "jevdrill.cli", "--remaining-budget-ms", "100", "route"],
         stdin=subprocess.PIPE,
@@ -373,4 +398,113 @@ def test_storage_creation_failure_and_stalled_input_are_bounded(tmp_path):
     stdout, stderr = process.communicate()
     assert process.returncode == 4
     assert json.loads(stdout)["status"] == "storage_failure"
-    assert stderr == ""
+    assert failure_class(stderr) == "TimeoutError"
+
+
+@pytest.mark.parametrize("failure", ["an expired budget", "a store that cannot be opened"])
+def test_a_storage_failure_names_only_its_class_on_standard_error(tmp_path, failure):
+    marker = "MARKER-7f3c9a1e"
+    if failure == "an expired budget":
+        request = tmp_path / f"request-{marker}.json"
+        request.write_text("{}")
+        arguments = ["--storage", str(tmp_path / f"store-{marker}" / "route.db")]
+        arguments += ["--remaining-budget-ms", "1", "--request-file", str(request), "maintenance"]
+    else:
+        blocked = tmp_path / f"file-{marker}"
+        blocked.write_text("synthetic")
+        arguments = ["--storage", str(blocked / "route.db"), "route"]
+    result = subprocess.run(
+        [sys.executable, "-m", "jevdrill.cli", *arguments],
+        input="{}",
+        check=False,
+        text=True,
+        capture_output=True,
+        cwd=tmp_path,
+        timeout=30,
+    )
+    assert result.returncode == 4
+    assert result.stdout.splitlines() == [json.dumps(STORAGE_FAILURE)]
+    named = failure_class(result.stderr)
+    if failure == "an expired budget":
+        assert named == "TimeoutError"
+    else:
+        assert named != "TimeoutError"
+    assert marker not in result.stderr
+
+
+def test_standard_error_that_nobody_reads_changes_nothing(tmp_path):
+    # Standard error is a pipe whose reading end is closed, so the write fails in the operating
+    # system. The store is under a file, so the answer is storage_failure whatever the timing.
+    blocked = tmp_path / "file"
+    blocked.write_text("synthetic")
+    reader, writer = os.pipe()
+    os.close(reader)
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "jevdrill.cli", "--storage", str(blocked / "route.db"), "route"],
+            input="{}",
+            check=False,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=writer,
+            cwd=tmp_path,
+            timeout=30,
+        )
+    finally:
+        os.close(writer)
+    assert result.returncode == 4
+    assert result.stdout.splitlines() == [json.dumps(STORAGE_FAILURE)]
+
+
+def test_without_standard_error_nothing_is_written(tmp_path, capfd, monkeypatch):
+    request = tmp_path / "request.json"
+    request.write_text("{}")
+    # The budget is spent by construction: the command's start is put a minute back, so the
+    # check before opening the store raises TimeoutError without reading standard input.
+    monkeypatch.setattr(cli, "_STARTED", time.monotonic() - 60)
+    monkeypatch.setattr(sys, "stderr", None)
+    code = cli.main(
+        [
+            "--storage",
+            str(tmp_path / "route.db"),
+            "--remaining-budget-ms",
+            "1",
+            "--request-file",
+            str(request),
+            "maintenance",
+        ]
+    )
+    monkeypatch.undo()
+    captured = capfd.readouterr()
+    assert code == 4
+    assert captured.out.splitlines() == [json.dumps(STORAGE_FAILURE)]
+    assert captured.err == ""
+
+
+@pytest.mark.parametrize(
+    ("base", "named"),
+    [(OSError, "OSError"), (sqlite3.Error, "Error")],
+    ids=["an operating system error", "a SQLite error"],
+)
+def test_a_class_name_that_is_not_a_plain_identifier_is_not_copied(
+    tmp_path, capfd, monkeypatch, base, named
+):
+    marker = "MARKER-7f3c9a1e"
+    unnamed = type(f"DiskError\n{marker}", (base,), {})
+
+    def refuse(self):
+        raise unnamed("synthetic")
+
+    request = tmp_path / "request.json"
+    request.write_text("{}")
+    # The request file is read before any deadline is checked, so this failure is the one caught.
+    monkeypatch.setattr(Path, "read_bytes", refuse)
+    code = cli.main(
+        ["--storage", str(tmp_path / "route.db"), "--request-file", str(request), "maintenance"]
+    )
+    monkeypatch.undo()
+    captured = capfd.readouterr()
+    assert code == 4
+    assert captured.out.splitlines() == [json.dumps(STORAGE_FAILURE)]
+    assert failure_class(captured.err) == named
+    assert marker not in captured.err
