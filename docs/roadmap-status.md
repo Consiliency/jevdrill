@@ -14,7 +14,7 @@
 - **What waits for the owner:** closing any other gate; the tolerances and a study authority, without which EXPERIMENT stays blocked; a private held-out set and frozen thresholds, required for any quality or benefit claim and for the release evaluation; each deferral that changes public scope; and every act of publication, release dispatch, adoption or promotion. Each plan lists its owner inputs as they stood when it merged; the first host-integration commit is pinned. No plan proposes a study or grants spend, credential access or authorization.
 - What the reviews left for that work is filed as issues; Consiliency/jevdrill#80 concerns the EXPERIMENT verifier, which is not on `main`, and Consiliency/jevdrill#90 the HOST verifier and its tests.
 - The 36 evaluation cases in `research/evaluation/cases.json` and the 12 tasks of `research/evaluation/discovery-calibration/protocol.json` are public development fixtures.
-- No study runs from `main` as it stands: the driver refuses to dispatch, because the one study authority expired on 2026-10-15 ([evaluation protocol](evaluation-protocol.md)).
+- No study runs from `main`: the study driver accepts no authority. The one study authority expired on 2026-10-15 and its terms are no longer in the script ([evaluation protocol](evaluation-protocol.md)).
 
 The sections below are earlier status reports, kept as written. Where one disagrees with this block, this block holds.
 
