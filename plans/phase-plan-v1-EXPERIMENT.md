@@ -20,7 +20,11 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > Consiliency/jevdrill#204 by the pull request that adds this clause, read by
 > three seats; the row on discovery lineage was given its control, with
 > Consiliency/jevdrill#77's tests, by the pull request that adds this clause,
-> read by two seats. This is a reviewed plan. It verifies no criterion.
+> read by two seats; SL-1b's words for Consiliency/jevdrill#78, the history's
+> citation of the image, the lines cited in EC-EXPERIMENT-4's table and the
+> lines cited for the driver's two credentials were changed by the pull request
+> that adds this clause, read by three seats. This is a reviewed plan. It
+> verifies no criterion.
 
 ## Context
 
@@ -77,7 +81,7 @@ or test on `main` names and pytest does not collect by its file name; a comparis
 integration; the one "D new" control left (the reducer's owner-input report,
 SL-4); a completed study record.
 
-**History, once.** On 2026-09-29 the owner made an exception for a development calibration pilot (`specs/jevdrill-design-input.md:588`). The roadmap's JD-078 note (`specs/phase-plans-v1.md:277`) names that pilot's caps: they are the record of the pilot, not a limit for or a grant of anything here. On 2026-10-09 the owner approved one study authority of at most 28.20 USD; it expired on 2026-10-15, and its one run stopped incomplete (`docs/evaluation-protocol.md:21`). The October authority names the image `sha256:70af8b01bcbd3a008522f36ea07b679f14f9ad3fb721868cf0cc3f80b7e3f958` (`scripts/verify_discovery_calibration.py:417`), a local id with no registry reference. None of this carries forward.
+**History, once.** On 2026-09-29 the owner made an exception for a development calibration pilot (`specs/jevdrill-design-input.md:588`). The roadmap's JD-078 note (`specs/phase-plans-v1.md:277`) names that pilot's caps: they are the record of the pilot, not a limit for or a grant of anything here. On 2026-10-09 the owner approved one study authority of at most 28.20 USD; it expired on 2026-10-15, and its one run stopped incomplete (`docs/evaluation-protocol.md:21`). The October authority names the image `sha256:70af8b01bcbd3a008522f36ea07b679f14f9ad3fb721868cf0cc3f80b7e3f958` (`scripts/verify_discovery_calibration.py:408` at the tag `pr1-final-record`; the script on `main` no longer holds it), a local id with no registry reference. None of this carries forward.
 
 ## External Inputs
 
@@ -182,10 +186,10 @@ clause. Protocol:
 | 3 | A preregistered development evaluation tests discovery and routing decisions against applicable CONTRACT baselines | The protocol's `baselines` and per-case `baseline_applicability`; marked `exposed`, not `promotion_eligible` | — | — |
 | 3 | Ambiguous/cross-domain discovery, no useful optional guidance, objective changes, a skill with differing task needs | The cases' `scenario` values | — | — |
 | 3 | Predeclare acceptable choices and independent outcome checks | Each case's acceptable guidance, model ids and expected result; `evaluation.py:102` | — | — |
-| 3 | Known unsuitable controls must expose always-admit/all-default behavior | The protocol's `unsuitable_controls`, derived offline from its own checks without the application (`:285-306`) | — | — |
-| 1, 3 | Report selection errors, downstream outcomes, total routing overhead and objective-specific cost/time/quality with uncertainty | `:469`, `:538` | main `tests/verification/test_discovery_calibration.py::test_produced_duration_accepts_complete_overhead_and_rejects_omission` [2], `::test_critical_regression_is_observed_but_missing_outcome_remains_unknown` | An omitted overhead component accepted; a missing outcome counted as a critical failure |
-| 1, 3 | Executor bug-fixing scores alone cannot close this criterion | Each row needs discovery lineage (`:756-760`) | main `tests/verification/test_discovery_calibration.py::test_linked_study_rejects_provenance_configuration_overhead_and_executor_substitutes` [17] (its cases `lineage` and `executor_only`, on a complete synthetic record that the driver makes against a loopback stand-in; `executor_only` is refused as malformed, with no reason of its own) | A record without discovery lineage accepted |
-| 3 | Null results cannot justify benefit or promotion claims | The protocol's `performance_claims` is `insufficient_evidence` (`:46`); `promotion_authorized` must be false (`:731`) | — | — |
+| 3 | Known unsuitable controls must expose always-admit/all-default behavior | The protocol's `unsuitable_controls`, derived offline from its own checks without the application (`:315-336`) | — | — |
+| 1, 3 | Report selection errors, downstream outcomes, total routing overhead and objective-specific cost/time/quality with uncertainty | `:491`, `:568` | main `tests/verification/test_discovery_calibration.py::test_produced_duration_accepts_complete_overhead_and_rejects_omission` [2], `::test_critical_regression_is_observed_but_missing_outcome_remains_unknown` | An omitted overhead component accepted; a missing outcome counted as a critical failure |
+| 1, 3 | Executor bug-fixing scores alone cannot close this criterion | Each row needs discovery lineage (`:788-792`) | main `tests/verification/test_discovery_calibration.py::test_linked_study_rejects_provenance_configuration_overhead_and_executor_substitutes` [17] (its cases `lineage` and `executor_only`, on a complete synthetic record that the driver makes against a loopback stand-in; `executor_only` is refused as malformed, with no reason of its own) | A record without discovery lineage accepted |
+| 3 | Null results cannot justify benefit or promotion claims | The protocol's `performance_claims` is `insufficient_evidence` (`:46`); `promotion_authorized` must be false (`:763`) | — | — |
 
 **Part 2: the restricted-runtime proof** (D, SL-3; a real container, a
 loopback stand-in provider). For
@@ -351,7 +355,7 @@ its evidence read to its last request and reads the queue once for each task
   the development runner and judge default to public endpoints
   (`integrations/development.py:136`, `:604`); the driver takes two provider
   credentials from its process environment
-  (`scripts/verify_discovery_calibration.py:1605-1606`). Each lane says how it
+  (`scripts/verify_discovery_calibration.py:1647-1648`). Each lane says how it
   keeps this true.
 - **No diagnostic mode.** The held `--software-only` mode goes (declared
   change 1).
@@ -408,17 +412,22 @@ SL-8 are on `main`.
 - **Needs:** GitHub CI alone.
 - **Owned files:** `scripts/verify_discovery_calibration.py`,
   `scripts/verify_calibration_benchmark.py`, their tests under
-  `tests/verification/`, the driver paragraph of
-  `docs/evaluation-protocol.md`.
+  `tests/verification/`, the driver paragraph of `docs/evaluation-protocol.md`,
+  the two sentences after it on the driver's tests and commands, and the one
+  line of `docs/roadmap-status.md` that repeats it.
 - **Delivers:** fix lanes for Consiliency/jevdrill#77 (each fault on a
   complete record, asserting its own reason; the four untested refusals
-  tested) and #78 (its six defects; the dispatch guard as a property: nothing in
-  code fixes an authority, model, price, cap or expiry, and the driver accepts
-  none: whatever is supplied, it refuses before reading a credential, making a
-  directory or sending a request; a driver that can dispatch would be added by
-  amendment after the owner's authority). Each fix has a test that fails
-  without it. Tests use synthetic keys and a stand-in server at an explicit
-  `127.0.0.1` URL; none routes through a command line.
+  tested) and #78 (its eight items: the six of the issue and the two added in
+  its comments; the dispatch guard as a property: the script holds no authority
+  and no expiry, and the driver accepts none: whatever is supplied, it refuses
+  before reading a credential, making a directory or sending a request; a
+  driver that can dispatch would be added by amendment after the owner's
+  authority. The model profiles, rates and limits of October's run are still
+  written in the script's study code and in
+  `src/jevdrill/integrations/development.py`; they grant nothing, and only
+  tests reach the script's study code). Each fix has a test that fails without
+  it. Tests use synthetic keys and a stand-in server at an explicit `127.0.0.1`
+  URL; none routes through a command line.
 - **On `main`, the first of its two lanes** (Consiliency/jevdrill#77, by the
   pull request that adds this item):
   `tests/verification/test_discovery_calibration.py` only; no script changed.
@@ -433,6 +442,26 @@ SL-8 are on `main`.
   bytes changed) are refused only as malformed; where
   Consiliency/jevdrill#78's lane changes a reason, it changes the assertion
   and says so.
+- **On `main`, the second of its two lanes** (Consiliency/jevdrill#78, by the
+  pull request that adds this item). Built: the script holds no authority, and
+  the driver refuses every one before it reads the file it is given; the
+  validator reports a malformed authority and does not raise; a study directory
+  outside the grant, a changed artifact and an unlinked configuration digest
+  each keep their own reason; the source digest is the same for either path
+  separator and either line ending; two sums too large to add are refused and
+  do not raise; the offline diagnostic reports `failed` when a call runs past
+  its deadline; the benchmark wrapper reports the calibration state from the
+  protocol. Each has a test that fails without it. Three of
+  Consiliency/jevdrill#77's assertions changed with the reasons. Not built, and
+  owed before a driver that can dispatch is added: nothing binds a study record
+  to a provider receipt, a signature or a clock; the study code does not check
+  the container before its first provider call; the source digest covers every
+  matching file under the root, tracked or not; the numbers named under
+  "Delivers" are still written in code. The offline diagnostic's store is still
+  in the default temporary directory. `--study` still ends in a traceback, with
+  no report, when the record file or the authority file cannot be read as JSON.
+  The tests reach the study code by replacing the function that returns the
+  accepted authority.
 
 ### SL-2 — Admission and runtime controls
 
@@ -668,7 +697,7 @@ never committed.
 | Item | Disposition |
 | --- | --- |
 | Consiliency/jevdrill#77 | Its tests fixed by SL-1b's first lane (the pull request that changes this row) |
-| Consiliency/jevdrill#78 | Fix lane, SL-1b |
+| Consiliency/jevdrill#78 | Its eight items built or stated by SL-1b's second lane (the pull request that changes this row). What is left waits, with no lane: it is owed before a driver that can dispatch is added, and that needs a study authority, which does not exist; open |
 | Consiliency/jevdrill#79, #47, #188 | Fixed by SL-1a (Consiliency/jevdrill#199); closed |
 | Consiliency/jevdrill#80 | EC-EXPERIMENT-4's controls named afresh; declared change 4 |
 | Consiliency/jevdrill#50 | Stated limit; no row rests on the flag |
