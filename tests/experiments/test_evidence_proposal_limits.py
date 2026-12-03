@@ -642,26 +642,32 @@ def test_opt_out_by_each_writer_lowers_the_count_and_keeps_the_row(
 
 
 @pytest.mark.parametrize("proposer", ["caller", "builder"])
-def test_a_build_is_refused_where_the_first_proposer_opted_out(
+def test_a_build_is_recorded_afresh_where_the_first_proposer_opted_out(
     synthetic, store, monkeypatch, proposer
 ):
     app, scope, group_id, tasks, outsider = store
-    named = tasks[1]
+    named, counted = tasks[1], 3
     if proposer == "caller":
-        assert app.experiment(caller_request(scope, group_id, outsider))["status"] == "recorded"
+        caller = caller_request(scope, group_id, outsider)
+        assert app.experiment(caller)["status"] == "recorded"
+        earlier = caller["proposal"]["experiment"]["comparison_experiment_id"]
         app.storage.restrict_learning(scope, outsider, False)
     else:
-        queue = sent(monkeypatch)
-        assert build(app, scope, group_id, tasks[1])["status"] == "recorded"
+        earlier, _ = entry(build(app, scope, group_id, tasks[1]))
         app.storage.restrict_learning(scope, tasks[1], False)
-        assert read_again(app, queue[0]) == []
         reanalyze(app, scope, synthetic)
-        named = tasks[0]
+        named, counted = tasks[0], 2
         group_id = group_of(app, scope, named)["group_id"]
-    before = tables(app)
-    with pytest.raises(ContractError, match="^experiment_context_deleted_or_opted_out$"):
-        build(app, scope, group_id, named)
-    assert tables(app) == before
+    assert tables(app) == NOTHING
+    queue = sent(monkeypatch)
+    result = build(app, scope, group_id, named)
+    assert result["status"] == "recorded"
+    (found,) = result["experiments"]
+    identity = found["proposal"]["experiment"]["comparison_experiment_id"]
+    assert identity == queue[0]["proposal"]["experiment"]["comparison_experiment_id"]
+    assert identity != earlier
+    assert found["proposal"]["experiment"]["task_id"] == named
+    assert found["occurrence_count"] == counted
 
 
 def test_a_build_merges_into_a_callers_equal_proposal(store):

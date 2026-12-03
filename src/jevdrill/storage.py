@@ -107,6 +107,15 @@ class SQLiteStorage:
     def experiment_context_current(self, scope: Mapping[str, str], identity: str) -> bool:
         pair = self._task_scope(scope)
         with self._connect() as connection:
+            # A run is judged by its own task: once that task has opted out, a proposal recorded
+            # since under the run's identity does not make it current (#204).
+            if connection.execute(
+                "SELECT 1 FROM experiment_executions e JOIN task_learning_policy l "
+                "ON e.scope=l.scope AND e.task=l.task "
+                "WHERE e.scope=? AND e.identity=? AND l.enabled=0",
+                (pair, identity),
+            ).fetchone():
+                return False
             row = connection.execute(
                 "SELECT p.payload,l.payload FROM experiment_proposals p JOIN experiment_lineage l ON p.scope=l.scope AND p.identity=l.identity WHERE p.scope=? AND p.identity=?",
                 (pair, identity),
@@ -506,6 +515,38 @@ class SQLiteStorage:
             ),
         )
 
+    @staticmethod
+    def _withdraw_experiments(
+        connection: sqlite3.Connection, pair: str, task: str | None = None
+    ) -> None:
+        """Withdraw each proposal whose first proposer has opted out of learning: the proposal,
+        every task's occurrence row, the requests that name it and its lineage, whatever its
+        state (#204). With `task`, that task's proposals. A run already admitted is left as it
+        is: its next advance finds no proposal, and the task's deletion still finds it."""
+        if task is None:
+            selected = connection.execute(
+                "SELECT p.identity FROM experiment_proposals p JOIN task_learning_policy l "
+                "ON p.scope=l.scope AND l.task=json_extract(p.payload,'$.experiment.task_id') "
+                "WHERE p.scope=? AND l.enabled=0",
+                (pair,),
+            )
+        else:
+            selected = connection.execute(
+                "SELECT identity FROM experiment_proposals "
+                "WHERE scope=? AND json_extract(payload,'$.experiment.task_id')=?",
+                (pair, task),
+            )
+        for (identity,) in selected.fetchall():
+            for table in (
+                "experiment_proposals",
+                "experiment_occurrences",
+                "experiment_requests",
+                "experiment_lineage",
+            ):
+                connection.execute(
+                    f"DELETE FROM {table} WHERE scope=? AND identity=?", (pair, identity)
+                )
+
     def cancel_experiment_execution(self, scope: Mapping[str, str], identity: str) -> None:
         with self._connect(True) as connection:
             self._cancel_experiment(connection, self._task_scope(scope), identity)
@@ -562,6 +603,8 @@ class SQLiteStorage:
                 for key, value in experiment["assignment_probabilities"].items()
             }
             dedup = canonical_digest(dict(proposal) | {"experiment": semantic})
+            # A store written before #204 may still hold a proposal of an opted-out task.
+            self._withdraw_experiments(connection, pair)
             existing = connection.execute(
                 "SELECT identity,payload FROM experiment_proposals WHERE scope=? AND dedup=?",
                 (pair, dedup),
@@ -578,11 +621,6 @@ class SQLiteStorage:
                 stored = json.loads(existing[1])["experiment"]
                 if stored["experiment_state"] != "proposed":
                     raise ContractError("experiment is terminal")
-                if connection.execute(
-                    "SELECT 1 FROM task_learning_policy WHERE scope=? AND task=? AND enabled=0",
-                    (pair, stored["task_id"]),
-                ).fetchone():
-                    raise ContractError("experiment_context_deleted_or_opted_out")
                 status = "duplicate"
             else:
                 connection.execute(
@@ -879,6 +917,7 @@ class SQLiteStorage:
             )
             if not enabled:
                 self._invalidate_learning(connection, pair, task, purge=True)
+                self._withdraw_experiments(connection, pair, task)
 
     def record_learning_context(self, scope: Mapping[str, str], context: Mapping[str, Any]) -> None:
         context = parse_contract("LearningContext", context).payload()
@@ -926,6 +965,7 @@ class SQLiteStorage:
                     (pair, context["task_id"]),
                 )
                 self._invalidate_learning(connection, pair, context["task_id"], purge=True)
+                self._withdraw_experiments(connection, pair, context["task_id"])
 
     def learning_observations(
         self, scope: Mapping[str, str], include_user_wide: bool = False
@@ -1535,6 +1575,8 @@ class SQLiteStorage:
                     "INSERT INTO task_learning_policy VALUES (?,?,?) ON CONFLICT(scope,task) DO UPDATE SET enabled=min(enabled,excluded.enabled)",
                     (pair, task, int(enabled)),
                 )
+                if not enabled:
+                    self._withdraw_experiments(c, pair, task)
             for task, deleted in c.execute(
                 "SELECT task,deleted FROM tasks WHERE scope=?", (pair,)
             ).fetchall():
@@ -2568,6 +2610,18 @@ class SQLiteStorage:
                 (pair, task_id),
             )
         ]
+        # A withdrawn proposal leaves no occurrence row, so a run is also found by its own task
+        # (#204). Such a run is stripped only: a proposal recorded since under its identity is
+        # not this task's to remove. A run already stripped is passed by, so a deletion repeated,
+        # or an import, changes nothing of it.
+        runs = [
+            row[0]
+            for row in connection.execute(
+                "SELECT identity FROM experiment_executions WHERE scope=? AND task=? "
+                "AND json_extract(payload,'$.experiment') IS NOT NULL",
+                (pair, task_id),
+            )
+        ]
         for identity in identities:
             self._cancel_experiment(connection, pair, identity, deleted=True)
             for table in (
@@ -2579,6 +2633,9 @@ class SQLiteStorage:
                 connection.execute(
                     f"DELETE FROM {table} WHERE scope=? AND identity=?", (pair, identity)
                 )
+        for identity in runs:
+            if identity not in identities:
+                self._cancel_experiment(connection, pair, identity, deleted=True)
         for revision, payload in connection.execute(
             "SELECT revision,payload FROM policy_studies WHERE scope=?", (pair,)
         ).fetchall():
