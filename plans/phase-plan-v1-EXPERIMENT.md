@@ -16,7 +16,9 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > and SL-8 by the pull request that adds this sentence, after one round of the
 > same three seats, its fixes confirmed; three rows were changed with their new
 > controls (Consiliency/jevdrill#215) by the pull request that adds this clause,
-> read by two seats. This is a reviewed plan. It verifies no criterion.
+> read by two seats; the rows on a contributor's opt-out were changed for
+> Consiliency/jevdrill#204 by the pull request that adds this clause, read by
+> three seats. This is a reviewed plan. It verifies no criterion.
 
 ## Context
 
@@ -212,45 +214,74 @@ are those of `cc5dd2b39`, as everywhere in this plan.
 | 1 | The builder runs only on request | `Application.propose_from_evidence` (SL-7b), a Python method (`application.py:1262-1264`, `experiments.py:450-524`, `storage.py:586-610`); no new `action` (`baml_src/contracts.baml:257`). The evidence decides whether the proposal may be built, for which tasks, and so its count. It does not judge how uncertain or how useful the comparison is: both ranks and the cost are the caller's. No installed program can call it. The request states the scope, settings layers and group, and the proposal with its proposing task, plans, limits, isolation, evaluator, rubric, context and both ranks; one absent or empty, or a rank or cost that is not an integer, is refused (`experiments.py:459-494`). A group holds no candidate plan, limit or context (`baml_src/contracts.baml:99-108`, `:193-201`); its conditions name an evaluator, a rubric and an isolation revision, and no isolation reference (`storage.py:991-1001`). The request states the plans, limits, isolation, evaluator, rubric and context, equal for every contributor, and the builder supplies no count, limit or rank (JD-079, under "Readings"). It makes its own check, on the settings layers its request carries, of analysis off, any excluded path (`experiments.py:497-498`), experiments off (`:499-500`) and task opt-outs (`storage.py:70-71`), and rests on no other command's check; the one at `application.py:1282` is `analyze`'s. Inside its one write transaction it reads the latest valid evidence and the group itself (`storage.py:596-606`), not through `latest_evidence` (`:1172-1178`), and uses a group only when every source is local and names a task (`experiments.py:504-506`; the origin, `storage.py:1096`): a group is keyed by its conditions alone (`analysis.py:681`). The proposal's task group, evaluator and rubric must equal the group's (`experiments.py:507-513`), and the proposing task must be a contributor (`:514-516`). Every `experiment` propose also refuses a rank or cost that is not an integer (`_checked`, `:419-422`), and a listing reads a stored whole number as an integer (`_ranked`, `:432-434`; Consiliency/jevdrill#206) | main `tests/experiments/test_evidence_proposals.py::test_builds_one_proposal_with_one_row_for_each_contributor` (a proposal on request), `::test_refused_and_nothing_written` [5] (experiments off; the named task not a contributor; task group, evaluator or rubric differing), `::test_a_rank_or_cost_that_is_not_an_integer_is_refused_and_nothing_written` [3]; `tests/application/test_experiments.py::test_a_rank_or_cost_written_as_a_float_is_refused_and_nothing_stored` [3], `::test_a_stored_rank_or_cost_written_as_a_float_is_listed_as_an_integer` [3]; `tests/experiments/test_evidence_proposal_limits.py::test_nothing_is_proposed_without_a_request` [5] (a queue read, `analyze`, `maintain`, a route, a discovery; a queue read stores the record of its own request and no proposal), `::test_refused_source_and_nothing_written` [4] (evidence never saved, or made invalid; no group with that id; a source that is not local), `::test_refused_setting_and_nothing_written` [2] (analysis off; a path excluded), `::test_a_required_input_left_out_is_refused_and_nothing_written` [7], `::test_the_stored_proposal_states_only_what_the_request_stated`, `::test_a_contributor_opted_out_before_the_build_gets_no_row`. An opt-out purges the evidence (`storage.py:828-829`, `:876`, `:1645`), so one placed after the evidence read is the next row's | A proposal built with no request; from evidence that is not valid; from a group with a source that is not local; with analysis off, any path excluded or experiments off in the request's settings, or a contributor opted out; with a proposing task that is not a contributor, or a task group, evaluator or rubric other than the group's; with a count, limit, plan, isolation, evaluator or context that the request did not state; a rank or cost that is not an integer stored | native CI run |
 | 1 | Contributors as occurrences | Existing rows, `storage.py:46`. One proposal request for each contributor, the proposing task first and the others in task-id order, each equal but for its identity, key, task and the guidance rows' task (`experiments.py:514-520`, `:527-545`), so that they merge into one proposal (`storage.py:492-534`, `:545-548`), in one scope (`:569-578`). The build is one write transaction from its evidence read to its last request (`:586-610`), any refusal rolls all of it back (`:633-635`), and each request is refused for a task deleted or opted out (`:70-71`): a build is whole or leaves nothing of its own. No new table or column; a build leaves `user_version` as it found it (4 today, `:777`) | main `test_evidence_proposals.py::test_builds_one_proposal_with_one_row_for_each_contributor` (three contributors: one proposal, three rows, count 3; no row for a task outside the group), `::test_the_same_request_again_adds_no_proposal_and_no_row`, `::test_a_refusal_at_the_last_contributor_leaves_nothing_of_the_build`, `::test_an_experiment_request_with_an_invalid_scope_is_still_refused_before_storage_opens` (an `experiment` request is refused as before the build's change to its path); `test_evidence_proposal_limits.py::test_a_contributor_change_seen_inside_the_build_leaves_nothing` [2] (an opt-out or a deletion placed by the test on the build's own connection, where no other connection can place one), `::test_a_second_writer_waits_for_the_build` [2] (an opt-out or a deletion from another connection waits for the build and fails), `::test_a_build_changes_no_table_column_or_version` | A contributor without a row; a row for a task that is neither a contributor nor a proposer; a second proposal when the same request is made again; a proposal or row of a build left in the store when a contributor was deleted or opted out, or a request was refused, before the build's last request; `user_version`, a table or a column changed by a build | native CI run |
 | 1 | A contributor's deletion | Existing, `storage.py:2495-2513`: the evidence, and the whole proposal with its rows, requests and lineage, in the deletion's own transaction (erasure from the file can need the request again, `:2535-2543`); a run's experiment and receipts are wiped (`:449-458`). A rebuilt proposal takes a fresh identity (`experiments.py:533`), since an execution record outlives its proposal and admission under its identity returns it (`storage.py:346-351`) | main `test_evidence_proposal_limits.py::test_a_deleted_contributor_takes_the_proposal_and_a_rebuild_is_new` [12] (each contributor deleted, by request and by import, `storage.py:1486-1490`; the first proposer or not; before admission, with a run admitted and with a run finished; then built again from evidence then valid), `::test_objective_deletion_leaves_the_proposal_and_refuses_admission_for_its_first_proposer` [2] (an objective deleted, `:1971-1985`: the proposal stays; admission is refused where a decision of the first proposer is linked to it, `:81-83`, `:377-380`, and not where another contributor's is) | A proposal that outlives a contributor's deletion; a request, lineage row or receipt of it kept; a rebuilt proposal under an earlier identity or with a row for the deleted task; a proposal admitted after the deletion of an objective that a decision of its first proposer is linked to | simulated; native CI run |
-| 1 | A contributor's opt-out | Evidence purged (`storage.py:828-829`, `:871-876`; on import `:1645`); the count leaves the task out when it is read (`:569-578`, SL-6), and an entry whose proposing task opted out is not listed (`:573-575`, SL-7a); its row stays, since deletion finds a task's proposals only through it (`:2496-2502`) | main `tests/storage/test_experiments.py::test_task_opting_out_after_it_was_counted_leaves_the_count_and_the_score`, `::test_opt_out_lowers_a_proposal_in_the_order`, `::test_proposal_leaves_the_list_when_every_counted_task_opted_out`, `::test_first_proposer_opting_out_takes_the_proposal_off_the_list` (SL-6 and SL-7a, by `restrict_learning`); `test_evidence_proposal_limits.py::test_opt_out_by_each_writer_lowers_the_count_and_keeps_the_row` [3] (`restrict_learning`, `:824-829`; a learning context with analysis off, `:871-876`; import, `:1481-1485`; deleted afterwards, the proposal goes) | An opted-out task counted; an entry listed with no task counted, or whose proposing task opted out; a row removed at opt-out, or a proposal that outlives the opted-out task's later deletion | native CI run |
-| 1 | An equal proposal, and a task that leaves the group | A build merges into an equal stored proposal, a caller's or an earlier build's, which keeps its identity and proposing task (`storage.py:524-534`); it is refused whole where that proposal is terminal (`:527-528`) or its proposing task opted out (`:529-533`). A build adds rows and removes none (`:545-548`) | main `test_evidence_proposal_limits.py::test_a_build_merges_into_a_callers_equal_proposal`, `::test_a_build_is_refused_where_the_first_proposer_opted_out` [2] (a caller's and a builder's equal proposal), `::test_a_task_no_longer_in_the_group_stays_counted` (a limit as built); `tests/storage/test_experiments.py::test_equal_proposal_is_refused_when_the_first_proposer_opted_out`, `::test_hidden_proposal_does_not_return_through_an_equal_proposal` (SL-7a, a caller's request) | A second proposal beside an unchanged equal one; a merged proposal under the builder's identity or proposing task; a row written where an equal proposal's proposing task opted out; a row removed by a build | native CI run |
+| 1 | A contributor's opt-out | Evidence purged (`storage.py:828-829`, `:871-876`; on import `:1645`); the count leaves the task out when it is read (`:569-578`, SL-6), its row stays, since deletion finds a task's proposals through it (`:2496-2502`). Where the task is the proposal's proposing task, the opt-out withdraws the proposal in its own transaction, by each of the three writers: the proposal, every task's row, the requests that name it and its lineage are removed, whatever its state (`storage.py`, `_withdraw_experiments`; Consiliency/jevdrill#204, the owner's decision of 2026-12-03). A run already admitted is left as it is, and that task's later deletion finds it through the run's own task (`_purge_task`). Such a run is judged by its own task: from that task's opt-out until the run is stripped, by that task's deletion or sooner by the deletion of a task counted toward a proposal recorded since under its identity, the run's context is not current, whatever is recorded later under its identity (`experiment_context_current`); each caller refuses a stripped run, whatever that check answers. A proposal that a store written before this change still holds for such a task is not listed (`:573-575`, SL-7a) and is removed at the next proposal recorded in its scope | main `tests/storage/test_experiments.py::test_task_opting_out_after_it_was_counted_leaves_the_count_and_the_score`, `::test_opt_out_lowers_a_proposal_in_the_order`, `::test_proposal_leaves_the_list_when_every_counted_task_opted_out`, `::test_first_proposer_opting_out_takes_the_proposal_off_the_list` (SL-6 and SL-7a, by `restrict_learning`); `test_evidence_proposal_limits.py::test_opt_out_by_each_writer_lowers_the_count_and_keeps_the_row` [3] (`restrict_learning`, `:824-829`; a learning context with analysis off, `:871-876`; import, `:1481-1485`; deleted afterwards, the proposal goes); `tests/experiments/test_opt_out_withdrawal.py::test_each_writer_withdraws_the_first_proposers_proposal` [3], `::test_the_same_requests_again_after_a_withdrawal`, `::test_an_unfinished_run_is_stopped_at_its_next_advance` [2], `::test_a_finished_run_keeps_its_record`, `::test_a_queue_canceled_proposal_is_withdrawn_too`, `::test_deleting_the_opted_out_task_still_strips_its_run` [4], `::test_a_proposal_hidden_by_an_earlier_version_is_swept_at_the_next_proposal` [2] (the opt-out row written directly), `::test_a_second_opt_out_of_the_same_task_touches_nothing`, `::test_a_proposal_recorded_under_a_withdrawn_identity_does_not_start_its_run` [2], `::test_deleting_a_task_again_leaves_a_run_canceled_earlier_as_it_was` [2] (the run's row written directly) | An opted-out task counted; an entry listed with no task counted, or whose proposing task opted out; a row of another contributor removed at its opt-out; a proposal, row, request or lineage row kept after its proposing task's opt-out by any writer; a run changed by the opt-out itself; a run's experiment or receipts kept after that task's later deletion; a run of an opted-out task, not yet stripped, started, polled or found current once a proposal is recorded under its identity; a row of that proposal removed by the opted-out task's deletion; a run stripped earlier changed by a repeated deletion or by an import; a proposal that outlives the opted-out task's later deletion | native CI run |
+| 1 | An equal proposal, and a task that leaves the group | A build merges into an equal stored proposal, a caller's or an earlier build's, which keeps its identity and proposing task (`storage.py:524-534`); it is refused whole where that proposal is terminal (`:527-528`). Where an equal proposal's proposing task has opted out, that proposal is already withdrawn, or is removed by the build's first request, and the build is recorded as a new proposal under its own identity and proposing task (`_withdraw_experiments`). A build adds rows (`:545-548`) and removes none but those of a proposal whose proposing task opted out | main `test_evidence_proposal_limits.py::test_a_build_merges_into_a_callers_equal_proposal`, `::test_a_build_is_recorded_afresh_where_the_first_proposer_opted_out` [2] (a caller's and a builder's equal proposal), `tests/experiments/test_opt_out_withdrawal.py::test_a_build_sweeps_a_proposal_hidden_by_an_earlier_version_and_no_other` (the opt-out row written directly), `test_evidence_proposal_limits.py::test_a_task_no_longer_in_the_group_stays_counted` (a limit as built); `tests/storage/test_experiments.py::test_equal_proposal_is_recorded_afresh_when_the_first_proposer_opted_out`, `::test_withdrawn_proposal_does_not_return_through_an_equal_proposal` (SL-7a, a caller's request) | A second proposal beside an unchanged equal one; a merged proposal under the builder's identity or proposing task; a build merged into, or refused by, a proposal whose proposing task opted out; a row of any other proposal removed by a build | native CI run |
 | 1 | No discovery or route result changed | None: the builder writes only to the queue; an order changes only as EC-EXPERIMENT-3's rows say | main `tests/application/test_learning_limits.py::test_identical_inputs_give_the_same_later_discovery_and_route` [2], as written: it never calls the builder; `test_evidence_proposal_limits.py::test_the_later_discovery_and_route_are_the_same_with_a_build` (the same comparison, `analysis` only, with the builder run in one copy of the store; no policy record written) | A discovery or route result that differs on identical inputs after the builder ran, or a policy record written by it | native CI run |
 
 Stated limits of these rows. One contributor's deletion removes the whole
 proposal, the others' support and a finished run's receipts with it; where a
 build merged into a caller's equal proposal, the caller's goes too, and a
-canceled equal proposal refuses the build (`storage.py:527-528`), as does one
-whose proposing task opted out (`:529-533`). An active
-policy that rests on the comparison is made stale at once when one of its
-cases names the deleted task (`storage.py:242-259`, `:801-817`), and is
-otherwise suspended at its next ordering (`analysis.py:154-155`, `:375`,
-`:633-640`). The task's tombstone outlives deletion, and so does an execution
-record with its first proposer's task id and the experiment's digest
-(`storage.py:459-462`; Consiliency/jevdrill#212). Task deletion removes nothing from
+canceled equal proposal refuses the build (`storage.py:527-528`), unless its
+proposing task has opted out, which removes it. An active policy that rests on
+the comparison is made stale at once when one of its cases names the deleted
+task (`storage.py:242-259`, `:801-817`), and is otherwise suspended at its next
+ordering (`analysis.py:154-155`, `:375`, `:633-640`). The task's tombstone
+outlives deletion, and so does an execution record with its first proposer's
+task id and the experiment's digest (`storage.py:459-462`;
+Consiliency/jevdrill#212). Task deletion removes nothing from
 `learning_dependencies`, `policy_dependencies`, `policy_records` (made stale
 only where a case names the task), `policy_support`, `policy_uses`,
 `policy_exposures` or `objective_history`, and these rows do not change that.
 Each contributor is a recurrence and multiplies the score
 (`experiments.py:436-439`). Admission checks the first proposer alone
-(`storage.py:371-380`): after the opt-out of a contributor that is not the
-first proposer, the proposal stays listed and is admitted and run like any
-other; only its count falls; its score can fall with it, and so its place in the
-list can fall (`experiments.py:436-445`). Its ranks and cost are the caller's
-and were never drawn from evidence. After the first proposer's opt-out the
-proposal is not listed, admission is refused, and an equal proposal or a
-rebuild is refused (`storage.py:573-575`, `:529-533`); it stays stored until
-that task is deleted, and until then the remaining tasks cannot get an equal
-comparison recorded or run (Consiliency/jevdrill#204, open). An objective's
-deletion purges evidence (`storage.py:1971-1985`) and removes no proposal;
-admission is then refused only where a decision of the first proposer is linked
-to that objective (`:81-83`). Valid evidence does not record the settings it
-was saved under, and has no age limit. Since Consiliency/jevdrill#198
-`maintain` saves none: its follow-up reads with `inspect` and no settings
-(`application.py:1353-1367`). The builder uses the latest valid revision,
-whoever saved it, under the settings of its own request; after an opt-out or a
-deletion removes newer evidence, that can be an older revision that names only
-the remaining tasks. No row here has a falsifier for a proposal from evidence
-saved under other settings.
+(`storage.py:371-380`): after the opt-out of a contributor that is not the first
+proposer, the proposal stays listed and is admitted and run like any other; only
+its count falls; its score can fall with it, and so its place in the list can
+fall (`experiments.py:436-445`). Its ranks and cost are the caller's and were
+never drawn from evidence. The first proposer's opt-out withdraws the proposal
+(Consiliency/jevdrill#204): it goes with the other tasks' rows, the requests
+that name it and its lineage, so the other tasks' support for it is lost, a
+request repeated under an earlier key is answered as a new one, and an equal
+proposal or a rebuild is recorded as new, under its own identity, with a count
+that starts again. A canceled proposal is withdrawn too. A run already admitted
+is not canceled by the opt-out itself: one not finished is stopped when a host
+next advances it, with `experiment_context_changed`, and holds its slot until
+then; a finished one keeps its record and receipts; each keeps the task's
+identifier, and in the store its experiment, until that task is deleted. A store
+written before this change keeps such a proposal, unlisted, until the next
+proposal request stored in its scope, whether it is recorded as new or merged as
+a duplicate, an opt-out of that task made again by any of the three writers, or
+the task's deletion. A proposal may be recorded under a withdrawn comparison's
+identifier while that comparison's run is still stored. It does not make the run
+current: the run is judged by its own task and is stopped as above. Admission of
+that identifier answers the stored run's record, so such a proposal is never
+admitted as its own run, as after a deletion; and the deletion of a task counted
+toward it strips that run, as a contributor's deletion does. Once so stripped
+and canceled, the run no longer names its task, and the check answers by
+whatever proposal is then stored under the identifier; no caller starts, polls
+or uses a stripped run. No case shows it. A run past its deadline is stopped for
+the deadline (`experiment_deadline_or_clock_invalid`), opted out or not. No case
+shows a withdrawal that fails part-way rolling back with the opt-out row, a
+canceled proposal or an admitted run under an opt-out that arrives by a learning
+context or an import, a refused proposal leaving the sweep undone, a merged
+request sweeping, an opt-out made again removing a proposal that an earlier
+version left, a sweep keeping to its own project and workspace, or the deletion
+of a task counted toward a proposal recorded under a withdrawn identifier; these
+stand by reading. An opt-out that arrives while a host is advancing a run, after
+that advance's check and before its call to the runner, does not stop that call:
+one start or poll may go through, as before this change. Where that call
+finishes the run, the run is finished: it keeps its record as a finished run
+does, and the next advance returns it unchanged. Otherwise the run is stopped at
+the next advance. No case shows it. An objective's deletion purges evidence
+(`storage.py:1971-1985`) and removes no proposal; admission is then refused only
+where a decision of the first proposer is linked to that objective (`:81-83`).
+Valid evidence does not record the settings it was saved under, and has no age
+limit. Since Consiliency/jevdrill#198 `maintain` saves none: its follow-up reads
+with `inspect` and no settings (`application.py:1353-1367`). The builder uses
+the latest valid revision, whoever saved it, under the settings of its own
+request; after an opt-out or a deletion removes newer evidence, that can be an
+older revision that names only the remaining tasks. No row here has a falsifier
+for a proposal from evidence saved under other settings.
 
 A request whose proposal differs in anything but its identities makes a second
 proposal beside the first. The identities are the comparison's id, the plans'
@@ -461,7 +492,7 @@ SL-8 are on `main`.
 ### SL-7a — A proposal whose proposing task opted out
 
 - **On `main`:** Consiliency/jevdrill#205, for Consiliency/jevdrill#204, which
-  stays open.
+  stayed open after it.
 - **Owned files:** `src/jevdrill/storage.py` (the queue's list and its branch
   for an equal proposal), `tests/storage/test_experiments.py`, given to it by
   SL-7's scope.
@@ -469,8 +500,11 @@ SL-8 are on `main`.
   (`storage.py:573-575`), and an equal proposal from another task is refused
   with `experiment_context_deleted_or_opted_out` (`:529-533`). Nothing is
   removed or moved: the stored proposal stays until that task is deleted, and
-  admission of it is refused as before. Its tests failed without it and make
-  no request.
+  admission of it is refused as before. Its tests failed without it and make no
+  request. Since the pull request that adds this sentence, the first proposer's
+  opt-out withdraws the proposal and an equal one is recorded as new
+  (Consiliency/jevdrill#204, the owner's decision); the list filter stays for
+  stores written before it.
 
 ### SL-7b — Proposals from saved evidence
 
@@ -625,7 +659,7 @@ never committed.
 | Consiliency/jevdrill#186 | Fixed by SL-6 (Consiliency/jevdrill#203); closed |
 | Consiliency/jevdrill#192 | Fixed by Consiliency/jevdrill#198: a completed `maintain` saves no evidence; closed |
 | Consiliency/jevdrill#206 | Fixed by Consiliency/jevdrill#209; closed |
-| Consiliency/jevdrill#204 | Changed by SL-7a (Consiliency/jevdrill#205). Open: while the hidden proposal is stored, the remaining tasks cannot get an equal comparison recorded or run; moving or replacing it is not designed. Also recorded there: the stored experiment of such a proposal reaches the host's `prepare` step before admission is refused; ruled with Consiliency/jevdrill#201 |
+| Consiliency/jevdrill#204 | Changed by SL-7a (Consiliency/jevdrill#205). Decided by the owner on 2026-12-03: withdraw. Built by the pull request that changes this row: the first proposer's opt-out removes the proposal and an equal one is recorded as new. Also recorded there: the stored experiment of such a proposal reached the host's `prepare` step before admission was refused; ruled with Consiliency/jevdrill#201 |
 | Consiliency/jevdrill#201 | Not a lane of this plan: its own lane, after SL-7b, ruled with Consiliency/jevdrill#191's; open |
 | Consiliency/jevdrill#191 | Not a lane of this plan: its own small lane; deleting an objective version is not done without the owner; open |
 | Consiliency/jevdrill#208 | Not a lane of this plan: its own lane, after #201's; open |
