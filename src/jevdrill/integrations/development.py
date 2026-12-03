@@ -580,6 +580,10 @@ class IndependentDevelopmentGrader:
         return grades
 
 
+# How long a finished run's inputs and outputs are kept after its deadline (#227).
+_FINISHED_RUN_PERIOD_MS = 30 * 24 * 60 * 60 * 1000
+
+
 class DevelopmentRunner:
     """start enqueues; run executes on a trusted Linux worker; poll never dispatches.
 
@@ -626,6 +630,35 @@ class DevelopmentRunner:
                 "CREATE TABLE IF NOT EXISTS development_runs "
                 "(token TEXT PRIMARY KEY, payload TEXT NOT NULL)"
             )
+        try:
+            if self._expire():
+                with self._db() as db:
+                    db.execute("VACUUM")
+        except sqlite3.OperationalError as error:
+            # A busy file is cleared at the next opening or `start` (#227).
+            if (error.sqlite_errorcode & 0xFF) not in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+                raise
+
+    def _expire(self) -> bool:
+        """Clear the finished runs past their period; report whether any row changed."""
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                "SELECT payload FROM development_runs"
+                " WHERE json_extract(payload, '$.state') IN ('completed', 'failed')"
+                " AND json_extract(payload, '$.cleanup') = 1"
+                " AND json_extract(payload, '$.canceled') = 0"
+                " AND json_extract(payload, '$.experiment') IS NOT NULL"
+                " AND json_extract(payload, '$.record.deadline_ms') + ? <= ?",
+                (_FINISHED_RUN_PERIOD_MS, self.clock()),
+            ).fetchall()
+            for (payload,) in rows:
+                job = json.loads(payload)
+                for key in ("experiment", "config", "frozen_inputs"):
+                    job.pop(key, None)
+                job["observations"] = []
+                self._save(db, job)
+        return bool(rows)
 
     @contextmanager
     def _db(self) -> Iterator[sqlite3.Connection]:
@@ -836,6 +869,9 @@ class DevelopmentRunner:
     def start(self, experiment: Mapping[str, Any], record: Mapping[str, Any]) -> dict[str, Any]:
         if canonical_digest(experiment) != record["experiment_digest"]:
             raise ContractError("development_experiment_mismatch")
+        if self._expire():
+            with self._db() as db:
+                db.execute("VACUUM")
         # A canceled token must be recognized even after profiles/context expire.
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -896,6 +932,16 @@ class DevelopmentRunner:
         if job is None:
             raise ContractError("development_observations_unavailable")
         self._bind(job, record)
+        if (
+            job["state"] in {"completed", "failed"}
+            and job["cleanup"]
+            and not job["canceled"]
+            and (
+                "experiment" not in job
+                or self.clock() >= job["record"]["deadline_ms"] + _FINISHED_RUN_PERIOD_MS
+            )
+        ):
+            raise ContractError("development_observations_expired")
         if (
             job["canceled"]
             or not job["cleanup"]
