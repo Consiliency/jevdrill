@@ -33,3 +33,7 @@ evidence/HOST/verification.json
 # ever committed. learn.yml checks the companion out under .host/, as host.yml does.
 evidence/LEARN/platforms/
 evidence/LEARN/verification.json
+# Written by scripts/verify_experiment_phase.py. Receipts and the verdict are CI artifacts; none
+# is ever committed.
+evidence/EXPERIMENT/platforms/
+evidence/EXPERIMENT/verification.json

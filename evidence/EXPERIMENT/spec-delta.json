@@ -1,0 +1,17 @@
+{
+  "schema": "spec_delta_closeout.v1",
+  "phase": "EXPERIMENT",
+  "decision": "no_spec_delta",
+  "target_surfaces": [
+    "experiment/promotion contracts"
+  ],
+  "evidence_paths": [
+    "evidence/EXPERIMENT/spec-delta.json"
+  ],
+  "redaction_posture": "metadata_only",
+  "missing_or_malformed_evidence": {
+    "blocker_class": "contract_bug",
+    "repair": "non_human"
+  },
+  "closeout_status": "verification_pending"
+}
