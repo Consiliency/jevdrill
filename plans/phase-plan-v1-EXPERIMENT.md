@@ -38,7 +38,10 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > seats; SL-4b's words, the lane index's two lines for SL-4, the sentence on
 > what was shown by removal, the count in the row for the reducer's own
 > controls and the row for Consiliency/jevdrill#104 were changed or added by
-> the pull request that adds this clause, read by three seats.
+> the pull request that adds this clause, read by three seats; the sentences on
+> the workflow's first run, the paragraph on what exists nowhere, the lane
+> index's lines for SL-3, SL-4 and SL-5 and SL-4c's item were changed or added
+> by the pull request that adds this clause, read by three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -89,15 +92,16 @@ October's `evidence/EXPERIMENT/**` except two judgment-version records.
 `scripts/verify_development_runtime.py` and its test were held there too; they
 are on `main`, re-cut by SL-3. `scripts/verify_experiment_phase.py` and its
 test were held there too; they are on `main`, re-made by SL-4a around LEARN's
-verifier, and its workflow, `experiment-phase.yml`, is on `main` and has not
-been dispatched. No evidence is restored: coverage and spec-delta records are
-re-made (SL-4a, on `main`); receipts, verdicts and history are never
-committed.
+verifier, and its workflow, `experiment-phase.yml`, is on `main` and was
+dispatched once (run 47204737279), which wrote no verdict. No evidence is
+restored: coverage and spec-delta records are re-made (SL-4a, on `main`);
+receipts, verdicts and history are never committed.
 
-**Exists nowhere.** A run of the restricted container on `main`'s code; a run
-of `tests/promotion/runtime_recorded_evidence.py`, which the runtime verifier
-names, no workflow runs and pytest does not collect by its file name; a comparison path in the host
-integration; a completed study record.
+**Exists nowhere.** A runtime proof that passed on `main`'s code: run
+47204737279's runtime job ran the restricted container and
+`tests/promotion/runtime_recorded_evidence.py` there, and its proof failed
+(Consiliency/jevdrill#250). A verdict of this phase's verifier. A comparison
+path in the host integration. A completed study record.
 
 **History, once.** On 2026-09-29 the owner made an exception for a development calibration pilot (`specs/jevdrill-design-input.md:588`). The roadmap's JD-078 note (`specs/phase-plans-v1.md:277`) names that pilot's caps: they are the record of the pilot, not a limit for or a grant of anything here. On 2026-10-09 the owner approved one study authority of at most 28.20 USD; it expired on 2026-10-15, and its one run stopped incomplete (`docs/evaluation-protocol.md:21`). The October authority names the image `sha256:70af8b01bcbd3a008522f36ea07b679f14f9ad3fb721868cf0cc3f80b7e3f958` (`scripts/verify_discovery_calibration.py:408` at the tag `pr1-final-record`; the script on `main` no longer holds it), a local id with no registry reference. None of this carries forward.
 
@@ -394,16 +398,17 @@ deliverable and no other runner is requested.
 ## Lane Index & Dependencies
 
 SL-1 and SL-7 were each cut as two lanes. SL-1a, SL-2, SL-6, SL-7a, SL-7b and
-SL-8 are on `main`. SL-4 was cut as two lanes too; "SL-4" elsewhere in this
-plan means SL-4a and SL-4b.
+SL-8 are on `main`. SL-4 was cut as three lanes; "SL-4" elsewhere in this plan
+means SL-4a, SL-4b and SL-4c.
 
 - SL-1a — Judge credential, stored key and runtime reasons (on `main`, Consiliency/jevdrill#199); Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-1b — Study tooling defect fixes; Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-2 — Admission and runtime controls (on `main`, Consiliency/jevdrill#190); Depends on: (none); Blocks: SL-4; Parallel-safe: no
-- SL-3 — Runtime proof (the verifier on `main`, by the pull request that adds these words; its container checks not yet run); Depends on: (none); Blocks: SL-4; Parallel-safe: no
+- SL-3 — Runtime proof (the verifier on `main`, by the pull request that adds these words; its container checks first run in run 47204737279, whose proof failed); Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-4a — Verifier (on `main`, Consiliency/jevdrill#246); Depends on: SL-1a, SL-1b, SL-2, SL-3, SL-6, SL-7a, SL-7b, SL-8, LEARN's verifier lane on `main`; Blocks: SL-4b; Parallel-safe: no
-- SL-4b — Workflow (on `main`, by the pull request that adds these words; not yet dispatched), then one dispatched run; Depends on: SL-4a; Blocks: SL-5; Parallel-safe: no
-- SL-5 — Readiness doc; Depends on: SL-4b and its one dispatched run; Blocks: (none); Parallel-safe: no
+- SL-4b — Workflow (on `main`, Consiliency/jevdrill#249; dispatched once, run 47204737279, which wrote no verdict); Depends on: SL-4a; Blocks: SL-4c; Parallel-safe: no
+- SL-4c — A step in the workflow's runtime job that starts the image before the proof (on `main`, by the pull request that adds these words; not run); Depends on: SL-4b; Blocks: SL-5; Parallel-safe: no
+- SL-5 — Readiness doc; Depends on: SL-4c and a dispatched run after it; Blocks: (none); Parallel-safe: no
 - SL-6 — Opted-out tasks left out of the count (on `main`, Consiliency/jevdrill#203); Depends on: (none); Blocks: SL-4, SL-7a; Parallel-safe: no
 - SL-7a — A proposal whose proposing task opted out (on `main`, Consiliency/jevdrill#205); Depends on: SL-6; Blocks: SL-4, SL-7b; Parallel-safe: no
 - SL-7b — Proposals from saved evidence (on `main`, Consiliency/jevdrill#207); Depends on: SL-7a; Blocks: SL-4, SL-8; Parallel-safe: no
@@ -585,16 +590,40 @@ plan means SL-4a and SL-4b.
   reads the runtime job's five files from a directory outside the checkout.
   Every job stops first on a ref other than `main`. Tests read the workflow's
   file and hold each of these in its text, and that no step or job continues
-  after an error; no test runs it, and none shows what a runner does. Not run:
-  the workflow. **When it runs as intended its reduce job fails,** because the
-  verdict is `blocked` by design and the verifier exits 1 for any verdict but
-  `passed`; the verdict is uploaded all the same. Not bounded: the size of the
-  runtime job's five files, which reach the reducer only from that job of the
-  same run. Published by a run, the repository being public: the runtime job's
-  five files, which hold the runner's host name, paths, platform and docker
-  versions and, when a test of the proof fails, that test's output. Not known
-  until the dispatch: everything SL-4a's and SL-3's items list, and whether a
-  hosted step's environment passes this job's own check.
+  after an error; no test runs it, and none shows what a runner does. Not run
+  when this item was written: the workflow; SL-4c's item says what has run
+  since. **When it runs as intended its reduce job fails,** because the verdict
+  is `blocked` by design and the verifier exits 1 for any verdict but `passed`;
+  the verdict is uploaded all the same. Not bounded: the size of the runtime
+  job's five files, which reach the reducer only from that job of the same run.
+  Published by a run, the repository being public: the runtime job's five
+  files, which hold the runner's host name, paths, platform and docker versions
+  and, when a test of the proof fails, that test's output. Not known until the
+  dispatch: everything SL-4a's and SL-3's items list, and whether a hosted
+  step's environment passes this job's own check.
+- **On `main`** (SL-4c, by the pull request that adds this item). The workflow
+  was dispatched once, on `main` at `d1499f63c`: run 47204737279. It ended
+  before the reduction and wrote no verdict. Its native Linux and macOS jobs
+  succeeded. Its native Windows job failed when the Python process crashed in
+  LEARN's own test command (Consiliency/jevdrill#251). Its runtime job failed
+  at the proof: the first of its 12 runtime tests was denied with
+  `development_container_unavailable`, and the other 11 passed
+  (Consiliency/jevdrill#250). The reduce job stopped at its first guard. The
+  cause of neither failure is established. Built here: one step in the runtime
+  job, between the pull and the proof, which starts the pinned image twice with
+  no network and prints the time each start took. A start that fails stops the
+  job; a slow one does not. Tests read the workflow's file and hold the step's
+  text and its place; no test runs it. Not run: this step. **With this step the
+  proof never has the image's first start on its runner,** so a run after it
+  says nothing of a host's first request; the 2 seconds the readiness probe
+  allows are unchanged. Not known: whether a first start is what the probe
+  refused, and whether the Windows crash recurs. Not addressed here: the
+  Windows failure. The items above are kept as their pull requests wrote them,
+  except the sentence of SL-4b's item that begins "Not run when this item was
+  written", which this pull request changed; where one says that the workflow,
+  the runtime job, the container checks or the image was not run, or names what
+  was not known until the dispatch, and disagrees with this item, this item
+  holds.
 
 ### SL-5 — Readiness doc
 
