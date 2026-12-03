@@ -869,9 +869,9 @@
     "tests/verification/test_experiment_phase.py::test_reducer_rejects_each_native_fault_with_its_own_error": {
       "source": "experiment",
       "counts": {
-        "Linux": 43,
-        "Darwin": 43,
-        "Windows": 43
+        "Linux": 44,
+        "Darwin": 44,
+        "Windows": 44
       }
     },
     "tests/verification/test_experiment_phase.py::test_reducer_rejects_each_runtime_fault_with_its_own_error": {

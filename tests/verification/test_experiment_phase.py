@@ -8,9 +8,11 @@ import os
 import re
 import shutil
 import subprocess
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).parents[2]
 spec = importlib.util.spec_from_file_location(
@@ -548,6 +550,16 @@ NATIVE_FAULTS = [
         ("wrong EXPERIMENT static command",),
     ),
     (
+        "static_environment",
+        _set(["experiment_static", "environment"], [*names("static"), "GITHUB_TOKEN"]),
+        (
+            (
+                "EXPERIMENT static check: static: child saw a name outside the allowlist and "
+                "its named values"
+            ),
+        ),
+    ),
+    (
         "module_digest",
         _set(["module_provenance", "modules", "experiments"], "0" * 64),
         ("wrong EXPERIMENT module origin: experiments",),
@@ -811,6 +823,19 @@ def _unreadable(name):
     return apply
 
 
+def _unreadable_receipt(directory, patch):
+    """`Path.read_text` raising for the receipt alone, and as before for every other path: no
+    real permission is changed."""
+    target, original = directory / runtime.RECEIPT_NAME, Path.read_text
+
+    def read_text(self, *args, **kwargs):
+        if self == target:
+            raise PermissionError(13, "Permission denied", str(self))
+        return original(self, *args, **kwargs)
+
+    patch.setattr(Path, "read_text", read_text)
+
+
 MALFORMED_RUNTIME = {
     "absent": (
         lambda d, _patch: (d / runtime.RECEIPT_NAME).unlink(),
@@ -850,6 +875,7 @@ MALFORMED_RUNTIME = {
         _unreadable("restricted-comparison.log"),
         "runtime artifact unreadable: restricted-comparison.log",
     ),
+    "receipt_unreadable": (_unreadable_receipt, "runtime receipt unreadable: PermissionError"),
 }
 
 
@@ -1024,14 +1050,14 @@ def plan_controls():
 def test_the_controls_are_the_plans_cases_each_counted_from_one_command():
     counts, gate = verifier.CONTROL_COUNTS, verifier.GATE_CONTROL_COUNTS
     assert (len(counts), sum(counts.values())) == (108, 265)
-    assert (len(gate), sum(gate.values())) == (4, 79)
+    assert (len(gate), sum(gate.values())) == (4, 80)
     by_source = {}
     for node, count in verifier.ALL_CONTROL_COUNTS.items():
         source = verifier.control_source(node)
         key = verifier.call_command(node) if source == LEARN_CALL else source
         key = "gate" if node in gate else key
         by_source[key] = by_source.get(key, 0) + count
-    assert by_source == {"route": 14, "learn": 17, EXPERIMENT: 234, "gate": 79}
+    assert by_source == {"route": 14, "learn": 17, EXPERIMENT: 234, "gate": 80}
     assert sum(c for n, c in counts.items() if verifier.call_command(n) == "host") == 0
     written = plan_controls()
     for node, count in written:
@@ -1493,3 +1519,238 @@ def test_verifier_outputs_are_ignored_by_git():
             ["git", "check-ignore", "-q", "--no-index", path], cwd=ROOT, check=False
         )
         assert result.returncode == 0, path
+
+
+# ---- The workflow's text (SL-4b). These read the file; none runs the workflow. -----------------
+
+WORKFLOWS = ROOT / ".github/workflows"
+REQUIRE_MAIN = {
+    "name": "Require main",
+    "shell": "bash",
+    "run": 'test "$GITHUB_REF" = refs/heads/main',
+}
+RUNTIME_DIRECTORY = "${{ runner.temp }}/experiment-runtime"
+
+
+def _workflow(name):
+    return yaml.safe_load((WORKFLOWS / f"{name}.yml").read_text(encoding="utf-8"))
+
+
+def _uses(step, action):
+    return step.get("uses", "").startswith(action + "@")
+
+
+@pytest.mark.parametrize("name", ["host", "learn", "experiment-phase"])
+def test_a_dispatched_workflow_keeps_its_trigger_permissions_and_pins(name):
+    text = (WORKFLOWS / f"{name}.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load(text)
+    # PyYAML reads the key `on` as true (YAML 1.1), so the trigger is under True.
+    assert "on" not in workflow
+    assert list(workflow[True]) == ["workflow_dispatch"]
+    inputs = workflow[True]["workflow_dispatch"]["inputs"]
+    assert list(inputs) == ["companion_ref"]
+    assert inputs["companion_ref"]["required"] is True
+    assert inputs["companion_ref"]["type"] == "string"
+    assert workflow["permissions"] == {"contents": "read"}
+    jobs = workflow["jobs"]
+    assert all("permissions" not in job for job in jobs.values())
+    for word in ("secrets.", "github.token", "GITHUB_TOKEN", "docker login", "login-action"):
+        assert word not in text, word
+    steps = [step for job in jobs.values() for step in job["steps"]]
+    uses = [step["uses"] for step in steps if "uses" in step]
+    assert uses and all(re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", item) for item in uses)
+    checkouts = [step for step in steps if _uses(step, "actions/checkout")]
+    assert checkouts
+    assert all(step.get("with", {}).get("persist-credentials") is False for step in checkouts)
+
+
+def test_the_native_job_is_learns_with_only_the_declared_differences():
+    """LEARN's native job with this verifier, its artifacts, a 60-minute limit and the first
+    step every job has; comments aside, nothing else differs."""
+    text = (WORKFLOWS / "learn.yml").read_text(encoding="utf-8")
+    for old, new in (
+        ("verify_learn_phase.py", "verify_experiment_phase.py"),
+        ("learn-native-", "experiment-native-"),
+        ("evidence/LEARN/platforms", "evidence/EXPERIMENT/platforms"),
+    ):
+        text = text.replace(old, new)
+    expected = yaml.safe_load(text)["jobs"]["native"]
+    expected["timeout-minutes"] = 60
+    expected["steps"].insert(0, REQUIRE_MAIN)
+    assert _workflow("experiment-phase")["jobs"]["native"] == expected
+
+
+def test_the_native_jobs_timeout_holds_the_learn_call_experiments_part_and_the_other_steps():
+    """From the bounds the verifiers load, never from a measured time."""
+    jobs = _workflow("experiment-phase")["jobs"]
+    # As LEARN's test: twice the largest time a hosted job has spent outside its collection.
+    other_steps = 120
+    needed = (
+        verifier.LEARN_CALL_WATCHDOG_SECONDS
+        + verifier.EXPERIMENT_BOUND_SECONDS
+        + host.KILLED_CHILD_WAIT_SECONDS
+        + other_steps
+    )
+    timeout = jobs["native"]["timeout-minutes"]
+    assert timeout * 60 >= needed, (timeout, needed)
+    assert timeout == 60
+    assert jobs["runtime"]["timeout-minutes"] == 15
+    assert jobs["reduce"]["timeout-minutes"] == 15
+
+
+def test_the_reduction_needs_both_jobs_and_each_result_is_required_before_any_download():
+    # No step or job of the workflow continues after an error, comments included.
+    text = (WORKFLOWS / "experiment-phase.yml").read_text(encoding="utf-8")
+    assert "continue-on-error" not in text
+    job = _workflow("experiment-phase")["jobs"]["reduce"]
+    assert job["needs"] == ["native", "runtime"] and job["if"] == "always()"
+    steps = job["steps"]
+    names = [step.get("name") for step in steps]
+    guards = [
+        names.index("Require successful native jobs"),
+        names.index("Require a successful runtime job"),
+    ]
+    # Each guard is exactly its three keys: no `if`, and nothing else.
+    for guard, need, variable in zip(
+        guards, ("native", "runtime"), ("NATIVE_RESULT", "RUNTIME_RESULT"), strict=True
+    ):
+        assert steps[guard] == {
+            "name": names[guard],
+            "env": {variable: "${{ needs." + need + ".result }}"},
+            "run": f'test "${variable}" = success',
+        }
+    # The two guards are the first steps with an environment, and come before both downloads.
+    assert [index for index, step in enumerate(steps) if "env" in step][:2] == guards
+    downloads = [i for i, step in enumerate(steps) if _uses(step, "actions/download-artifact")]
+    assert len(downloads) == 2 and guards[0] < guards[1] < downloads[0]
+    learn_upload = [
+        step
+        for step in _workflow("learn")["jobs"]["reduce"]["steps"]
+        if _uses(step, "actions/upload-artifact")
+    ]
+    upload = [step for step in steps if _uses(step, "actions/upload-artifact")]
+    assert len(upload) == len(learn_upload) == 1 and upload[0]["if"] == learn_upload[0]["if"]
+    assert upload[0]["with"] == {
+        "name": "experiment-verification",
+        "path": "evidence/EXPERIMENT/verification.json",
+        "if-no-files-found": "error",
+    }
+    # The verdict upload is the step right after the reduction, and the job's last.
+    reduce = next(index for index, step in enumerate(steps) if step.get("id") == "reduce")
+    assert steps[reduce + 1 :] == upload
+
+
+def test_the_runtime_job_has_no_environment_no_expression_in_a_command_and_no_login():
+    jobs = _workflow("experiment-phase")["jobs"]
+    job = jobs["runtime"]
+    assert "env" not in job and "needs" not in job and "permissions" not in job
+    assert job["runs-on"] == "ubuntu-latest"
+    for step in job["steps"]:
+        assert "env" not in step, step
+        assert "${{" not in step.get("run", ""), step
+        assert "login" not in step.get("run", ""), step
+    actions = [step["uses"].partition("@")[0] for step in job["steps"] if "uses" in step]
+    assert sorted(set(actions)) == [
+        "actions/checkout",
+        "actions/setup-python",
+        "actions/upload-artifact",
+        "astral-sh/setup-uv",
+    ]
+    # One checkout, of this repository: no companion.
+    checkouts = [step for step in job["steps"] if _uses(step, "actions/checkout")]
+    assert [step["with"] for step in checkouts] == [{"persist-credentials": False}]
+    assert all("npm" not in step.get("run", "") for step in job["steps"])
+    for name, other in jobs.items():
+        if name != "runtime":
+            assert "docker" not in json.dumps(other).lower(), name
+
+
+def test_the_runtime_job_pulls_only_the_pinned_digest():
+    text = (WORKFLOWS / "experiment-phase.yml").read_text(encoding="utf-8")
+    steps = _workflow("experiment-phase")["jobs"]["runtime"]["steps"]
+    lines = [line.strip() for step in steps for line in step.get("run", "").splitlines()]
+    docker = [line for line in lines if "docker" in line]
+    assert docker[0] == f"docker pull --platform linux/amd64 {runtime.PINNED_IMAGE}"
+    assert docker[1] == (
+        f"id=\"$(docker image inspect --format '{{{{.Id}}}}' {runtime.PINNED_IMAGE})\""
+    )
+    assert len(docker) == 2
+    assert set(re.findall(r"sha256:[0-9a-f]*", text)) == {runtime.PINNED_DIGEST}
+
+
+def test_the_runtime_step_checks_its_own_environment_before_the_proof():
+    steps = _workflow("experiment-phase")["jobs"]["runtime"]["steps"]
+    proof = next(step for step in steps if "--runtime" in step.get("run", ""))
+    assert proof["shell"] == "bash"
+    lines = [line.strip() for line in proof["run"].splitlines()]
+    # Names only: the environment is read once, through `cut`, which keeps each name alone.
+    names = (
+        "names=\"$(env -0 | cut -z -d= -f1 | tr '\\0' '\\n' "
+        "| grep -i -E 'TOKEN|SECRET|PASSWORD|CREDENTIAL' | tr '\\n' ' ' || true)\""
+    )
+    assert lines[:5] == [
+        names,
+        'if [ -n "$names" ]; then',
+        (
+            "echo \"::error::this step's environment holds a name that reads as a credential: "
+            '$names" >&2'
+        ),
+        "exit 1",
+        "fi",
+    ]
+    inspect = next(i for i, line in enumerate(lines) if "docker image inspect" in line)
+    run = next(i for i, line in enumerate(lines) if "verify_experiment_phase.py --runtime" in line)
+    assert 4 < inspect < run == len(lines) - 1
+    assert len(re.findall(r"\benv\b", proof["run"])) == 1
+    for word in ("printenv", "declare", "export", "compgen", "${!", "set -x", "$GITHUB_ENV"):
+        assert word not in proof["run"], word
+    assert [line for line in lines if line.startswith(("echo", "printf"))] == [lines[2]]
+
+
+def test_the_runtime_files_travel_outside_the_checkout_and_nothing_runs_before_the_reduction():
+    jobs = _workflow("experiment-phase")["jobs"]
+    runtime_steps = jobs["runtime"]["steps"]
+    proof = next(step for step in runtime_steps if "--runtime" in step.get("run", ""))
+    assert proof["run"].rstrip().endswith('--out "$RUNNER_TEMP/experiment-runtime"')
+    upload = [step for step in runtime_steps if _uses(step, "actions/upload-artifact")]
+    assert len(upload) == 1 and upload[0]["if"] == "always()"
+    assert upload[0]["with"] == {
+        "name": "experiment-runtime",
+        "path": RUNTIME_DIRECTORY,
+        "if-no-files-found": "error",
+    }
+    steps = jobs["reduce"]["steps"]
+    reduce = next(index for index, step in enumerate(steps) if step.get("id") == "reduce")
+    download = steps[reduce - 1]
+    assert _uses(download, "actions/download-artifact")
+    assert download["with"] == {"name": "experiment-runtime", "path": RUNTIME_DIRECTORY}
+    assert steps[reduce] == {
+        "id": "reduce",
+        "run": "uv run python scripts/verify_experiment_phase.py --reduce-only --agent-harness "
+        '.host/companion --runtime-receipt "$RUNNER_TEMP/experiment-runtime"',
+    }
+    native = next(step for step in steps if "pattern" in step.get("with", {}))
+    pattern = native["with"]["pattern"]
+    assert pattern == "experiment-native-*"
+    assert not fnmatchcase("experiment-runtime", pattern)
+    assert not fnmatchcase("experiment-verification", pattern)
+
+
+def test_every_job_refuses_another_ref_first():
+    jobs = _workflow("experiment-phase")["jobs"]
+    assert sorted(jobs) == ["native", "reduce", "runtime"]
+    for name, job in jobs.items():
+        assert job["steps"][0] == REQUIRE_MAIN, name
+
+
+def test_no_pushed_or_pull_request_workflow_checks_out_the_host_integration_or_pulls_an_image():
+    triggered = []
+    for path in sorted(WORKFLOWS.glob("*.y*ml")):
+        text = path.read_text(encoding="utf-8")
+        trigger = yaml.safe_load(text)[True]
+        events = {trigger} if isinstance(trigger, str) else set(trigger)
+        if events & {"push", "pull_request", "pull_request_target"}:
+            triggered.append(path.name)
+            assert "agent-harness" not in text, path.name
+            assert "docker" not in text.lower(), path.name
+    assert {"contracts.yml", "experiment.yml", "route.yml", "unit.yml"} <= set(triggered)
