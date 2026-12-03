@@ -10,8 +10,8 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > Review status: draft written by Claude Opus 5.5. Board: a Fable 5.2 president
 > with three seats (correctness; security and privacy; alternate vendor).
 > Rounds: two. Pull request: Consiliency/jevdrill#105; the sentence on which
-> verifiers are on `main` was corrected by the pull request that adds this
-> clause, read by three seats.
+> verifiers are on `main` was corrected twice, each time by the pull request
+> that changed this clause, read by three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -51,7 +51,8 @@ The CONTRACT and ROUTE verifiers pass on `main` in CI
 (`docs/roadmap-status.md:7`); neither gate is closed. The HOST and LEARN
 verifiers are on `main`, each with a dispatched run, and the owner closed
 IF-0-HOST-1 and IF-0-LEARN-1 on 2026-12-01 (`docs/roadmap-status.md:9-10`).
-The EXPERIMENT verifier is on `main` and no workflow runs it.
+The EXPERIMENT verifier and its workflow are on `main`; `docs/roadmap-status.md`
+says what has run.
 
 ## External Inputs
 

@@ -357,7 +357,7 @@ _RUNTIME_FAULTS = _V + "test_reducer_rejects_each_runtime_fault_with_its_own_err
 _MISSING_FROM_CALL = _V + "test_reducer_rejects_a_control_missing_from_the_learn_call"
 _OWNER_INPUTS = _V + "test_owner_input_clauses_are_reported_not_covered_and_the_verdict_is_blocked"
 GATE_CONTROL_COUNTS = {
-    _NATIVE_FAULTS: 43,
+    _NATIVE_FAULTS: 44,
     _RUNTIME_FAULTS: 22,
     _MISSING_FROM_CALL: 13,
     _OWNER_INPUTS: 1,

@@ -114,7 +114,7 @@ def evidence_root(tmp_path):
     return tmp_path
 
 
-@pytest.mark.parametrize("phase", ["route", "contracts", "host", "learn"])
+@pytest.mark.parametrize("phase", ["route", "contracts", "host", "learn", "experiment-phase"])
 def test_native_download_excludes_prior_reduction_reports(phase):
     workflow = yaml.safe_load((ROOT / ".github/workflows" / f"{phase}.yml").read_text())
     jobs = workflow["jobs"]
@@ -216,21 +216,34 @@ def test_windows_command_leaves_out_only_the_listed_inapplicable_tests(tmp_path)
         ("contracts", "platform", "PLATFORM_RESULT"),
         ("host", "native", "NATIVE_RESULT"),
         ("learn", "native", "NATIVE_RESULT"),
+        pytest.param(
+            "experiment-phase",
+            ["native", "runtime"],
+            ["NATIVE_RESULT", "RUNTIME_RESULT"],
+            id="experiment-phase",
+        ),
     ],
 )
 def test_reduction_runs_only_after_every_native_job_succeeded(phase, native, variable):
     workflow = yaml.safe_load((ROOT / ".github/workflows" / f"{phase}.yml").read_text())
     job = workflow["jobs"]["reduce"]
     assert job["needs"] == native
+    # One job and its variable, or the jobs and their variables in the same order.
+    needed = native if isinstance(native, list) else [native]
+    variables = variable if isinstance(variable, list) else [variable]
+    assert len(needed) == len(variables)
     steps = job["steps"]
-    guard = next(index for index, step in enumerate(steps) if "env" in step)
+    guards = [index for index, step in enumerate(steps) if "env" in step][: len(needed)]
     reduce = next(
         index for index, step in enumerate(steps) if "--reduce-only" in step.get("run", "")
     )
-    # A receipt already in the checkout must not stand in for a native job that failed.
-    assert steps[guard]["env"] == {variable: "${{ needs." + native + ".result }}"}
-    assert steps[guard]["run"] == f'test "${variable}" = success'
-    assert guard < reduce and "if" not in steps[guard] and "if" not in steps[reduce]
+    # A receipt already in the checkout must not stand in for a native job that failed, nor
+    # the files of a runtime job that failed for that job.
+    for guard, name, value in zip(guards, needed, variables, strict=True):
+        assert steps[guard]["env"] == {value: "${{ needs." + name + ".result }}"}
+        assert steps[guard]["run"] == f'test "${value}" = success'
+        assert guard < reduce and "if" not in steps[guard]
+    assert "if" not in steps[reduce]
 
 
 def test_verifier_outputs_are_ignored_by_git():
