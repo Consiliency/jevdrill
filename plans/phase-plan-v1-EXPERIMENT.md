@@ -23,8 +23,11 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > read by two seats; SL-1b's words for Consiliency/jevdrill#78, the history's
 > citation of the image, the lines cited in EC-EXPERIMENT-4's table and the
 > lines cited for the driver's two credentials were changed by the pull request
-> that adds this clause, read by three seats. This is a reviewed plan. It
-> verifies no criterion.
+> that adds this clause, read by three seats; SL-3's words, the lane index's
+> line for it, the row that names the runtime verifier's tests, declared change
+> 8 and the row for Consiliency/jevdrill#104 were changed or added by the pull
+> request that adds this clause, read by three seats. This is a reviewed plan.
+> It verifies no criterion.
 
 ## Context
 
@@ -70,14 +73,15 @@ lanes and the fixes merged beside them.
 | SL-8: `tests/experiments/test_evidence_proposal_limits.py` | Consiliency/jevdrill#213 |
 
 **Held at the tag, not on `main`.** `scripts/verify_experiment_phase.py`,
-`scripts/verify_development_runtime.py`, their tests under
-`tests/verification/`, `docs/experiment-readiness.md` and October's
-`evidence/EXPERIMENT/**` except two judgment-version records. No evidence is restored: coverage and spec-delta
+its test under `tests/verification/`, `docs/experiment-readiness.md` and
+October's `evidence/EXPERIMENT/**` except two judgment-version records.
+`scripts/verify_development_runtime.py` and its test were held there too; they
+are on `main`, re-cut by SL-3. No evidence is restored: coverage and spec-delta
 records are re-made (SL-4); receipts, verdicts and history are never committed.
 
 **Exists nowhere.** A run of the restricted container on `main`'s code; a run
-of `tests/promotion/runtime_recorded_evidence.py`, which no workflow, script
-or test on `main` names and pytest does not collect by its file name; a comparison path in the host
+of `tests/promotion/runtime_recorded_evidence.py`, which the runtime verifier
+names, no workflow runs and pytest does not collect by its file name; a comparison path in the host
 integration; the one "D new" control left (the reducer's owner-input report,
 SL-4); a completed study record.
 
@@ -316,7 +320,7 @@ its evidence read to its last request and reads the queue once for each task
 | 1 | No retry or fallback | `experiments.py:334-338` | main the uncertain-judgment test, `test_development.py::test_development_provider_failures_never_retry` [3], `test_execution.py::test_lost_ack_restart_polls_without_redispatch`. Fallback: not covered; no test observes another endpoint | A second request after a failure or lost acknowledgment | simulated; native CI run |
 | 1, 2 | Generated code requires restricted containers | As EC-EXPERIMENT-2 | As there | As there | As there |
 | 1 | Policy promotion remains disabled | `application.py:1397-1399`; `analysis.py:372-373`; `evaluation.py:266` | main `test_lifecycle.py::test_no_configured_evaluator_cannot_register_or_self_authorize` (a default lifecycle refuses), `tests/cli/test_experiments.py::test_real_cli_blocks_critical_regression_without_promoting` | A default lifecycle that registers, or an assessment authorizing promotion | native CI run |
-| 1 | EXPERIMENT reducer rejects invalid receipts (plan-level) | D `scripts/verify_experiment_phase.py` | D `tests/verification/test_experiment_phase.py::test_original_reducer_requires_current_native_controls` [12, plus one per new rejection], `::test_operational_reducer_requires_exact_named_checks_commands_image_and_artifacts` [6], `::test_reducer_rejects_missing_inherited_route_parameter` [one per inherited ROUTE control], `tests/verification/test_development_runtime.py::test_runtime_evidence_requires_every_test_successfully` [8], `::test_recorded_runtime_evidence_requires_both_controls`; D new: owner-input clauses reported not covered | A fault passing or not raising its own error; a valid receipt rejected | native CI run |
+| 1 | EXPERIMENT reducer rejects invalid receipts (plan-level) | D `scripts/verify_experiment_phase.py` | D `tests/verification/test_experiment_phase.py::test_original_reducer_requires_current_native_controls` [12, plus one per new rejection], `::test_operational_reducer_requires_exact_named_checks_commands_image_and_artifacts` [6], `::test_reducer_rejects_missing_inherited_route_parameter` [one per inherited ROUTE control], main `tests/verification/test_development_runtime.py::test_runtime_evidence_requires_every_test_successfully` [8], `::test_runtime_evidence_rejects_missing_or_malformed_xml`, `::test_recorded_runtime_evidence_requires_both_controls`; D new: owner-input clauses reported not covered | A fault passing or not raising its own error; a valid receipt rejected | native CI run |
 | 1, 2 | IF-0-EXPERIMENT-1 | Reducer: every clause covered, its controls passed where they run, three native receipts and the runtime receipt of one run, the inherited LEARN reduction without error | As the reducer | A gate produced with a clause not covered, a platform or the runtime job missing, or receipts of different runs | native CI run, no model called; needs the host integration; needs a container |
 
 ## Readings and points settled
@@ -381,7 +385,7 @@ SL-8 are on `main`.
 - SL-1a — Judge credential, stored key and runtime reasons (on `main`, Consiliency/jevdrill#199); Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-1b — Study tooling defect fixes; Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-2 — Admission and runtime controls (on `main`, Consiliency/jevdrill#190); Depends on: (none); Blocks: SL-4; Parallel-safe: no
-- SL-3 — Runtime proof; Depends on: (none); Blocks: SL-4; Parallel-safe: no
+- SL-3 — Runtime proof (the verifier on `main`, by the pull request that adds these words; its container checks not yet run); Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-4 — Verifier and workflow; Depends on: SL-1a, SL-1b, SL-2, SL-3, SL-6, SL-7a, SL-7b, SL-8, LEARN's verifier lane on `main`; Blocks: SL-5; Parallel-safe: no
 - SL-5 — Readiness doc; Depends on: SL-4 and one dispatched run; Blocks: (none); Parallel-safe: no
 - SL-6 — Opted-out tasks left out of the count (on `main`, Consiliency/jevdrill#203); Depends on: (none); Blocks: SL-4, SL-7a; Parallel-safe: no
@@ -478,14 +482,35 @@ SL-8 are on `main`.
 - **Needs:** GitHub CI alone.
 - **Owned files:** `scripts/verify_development_runtime.py`,
   `tests/verification/test_development_runtime.py`.
-- **Delivers:** the held runtime verifier with declared changes 2 and 3, its
-  tests passing in CI. Its job (SL-4's workflow) pulls the image by digest for
-  `linux/amd64`, records the local image id docker reports and passes it. A
-  job that fails for want of something in the image leaves part 2
-  outstanding; another digest is a change to this plan. The job runs
+- **Delivers:** the held runtime verifier with declared changes 2, 3 and 8, as
+  a function and not a command. It is handed the function that digests the
+  inputs, calls it before and after its checks and reports `source_unchanged`
+  itself; it names no file that is not on `main`. SL-4's verifier hands it its
+  own `input_digest` and is the command the runtime job runs. Its tests run in
+  the unit workflow, on three platforms, with stand-ins for the digest
+  function, the image inspection, the reading of the versions and the
+  container checks; the container checks themselves run only in the runtime
+  job. That job (SL-4's workflow) pulls the image by digest for `linux/amd64`,
+  records the local image id docker reports and passes it; the verifier refuses
+  an image that docker does not report under the pinned digest. A job that
+  fails for want of something in the image leaves part 2 outstanding; another
+  digest is a change to this plan. The job runs
   `tests/promotion/runtime_recorded_evidence.py`, which the verifier names by
   path. The container has no network (`integrations/experiments.py:66`); the
-  stand-in server is at `127.0.0.1` (`tests/experiments/test_development.py:67`).
+  stand-in server is at `127.0.0.1` (`tests/experiments/test_development.py:69`).
+- **On `main`** (by the pull request that adds this item). Built: the verifier
+  as `prove(image_id, *, input_digest, out, root)`, with no command line; five
+  refusals before anything is run; a receipt written last, outside the
+  checkout, beside the four files it attests, naming its versions, its run, the
+  pinned reference and the local id; `passed` only for exactly the eleven named
+  checks, all true, with all four files. Each has a test that fails without it.
+  Not run, by this pull request or by any workflow on `main`: the ten container
+  checks, and the two functions that ask docker for the image's record and for
+  its versions. The checks' code is the held code, moved. Not built, and SL-4's: the
+  command and the workflow job; the guard that goes by the job's result and not
+  by its files; the reducer's reading of the receipt. Not known until that job
+  runs: whether docker on a hosted runner reports the pinned digest for the
+  pulled image, and whether October's time limits hold there.
 
 ### SL-4 — Verifier and workflow
 
@@ -604,7 +629,7 @@ Deliverables (the verifier commands are `experiment-phase.yml` steps):
 ```sh
 uv run python -m pytest -q tests/verification/test_experiment_phase.py tests/verification/test_development_runtime.py
 uv run python scripts/verify_experiment_phase.py --local-only --agent-harness .host/companion
-uv run python scripts/verify_development_runtime.py --image-id <local image id of the pinned digest>
+# the runtime job's step is this verifier's; it calls `prove` of scripts/verify_development_runtime.py with the local image id of the pinned digest. Its command line is fixed with SL-4.
 uv run python scripts/verify_experiment_phase.py --reduce-only --agent-harness .host/companion
 gh workflow run experiment-phase.yml --repo Consiliency/jevdrill --ref main -f companion_ref=<40-hex commit SHA>
 ```
@@ -662,6 +687,12 @@ never committed.
    workflow ran this verifier at the tag; Consiliency/jevdrill#74.
 7. The spec-delta record is re-made in the roadmap's words. Reason: the tag's
    names paths the roadmap does not.
+8. The runtime verifier is a function handed the digest function, not a
+   command that loads this verifier; this verifier is the runtime job's
+   command. Its receipt names its versions, its run and the pinned reference,
+   names no criterion or coverage, and passes only with exactly the eleven
+   named checks. Reason: the held command loaded a file that is not on `main`,
+   and SL-3 depends on nothing; Consiliency/jevdrill#104, points 2, 4 and 5.
 
 ## Acceptance Criteria
 
@@ -715,6 +746,7 @@ never committed.
 | Consiliency/jevdrill#202 | Not SL-1a's: `DevelopmentRunner`'s own handling of a credential; a lane for it has its own scope ruling, none yet; open |
 | Consiliency/jevdrill#211, #212 | Open; no lane yet |
 | Consiliency/jevdrill#215 | Controls added for three rows, and one falsifier reworded, by the pull request that adds this row |
+| Consiliency/jevdrill#104 | Points 2 and 5 built, and point 4 in part, by SL-3 (the pull request that adds this row). Points 1, 3, 6, 7, 8 and 9, and the rest of point 4, are SL-4's; open |
 | The image; the held evidence inputs; malformed receipts and receipt-building tests; the runtime proof that `docs/contract-decisions.md:48` says is not run | Declared changes 1 to 3, 5 and 7; SL-3 and SL-4 |
 | Blocked by design | The rule under "The verifier" |
 | ROUTE verifier not reopened except for a defect this verifier exposes; the deadline-failure rule | Stated limits, standing |
