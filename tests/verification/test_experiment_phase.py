@@ -1672,10 +1672,37 @@ def test_the_runtime_job_pulls_only_the_pinned_digest():
     docker = [line for line in lines if "docker" in line]
     assert docker[0] == f"docker pull --platform linux/amd64 {runtime.PINNED_IMAGE}"
     assert docker[1] == (
+        "docker run --rm --pull=never --network=none --entrypoint=node "
+        f"{runtime.PINNED_IMAGE} -e ''"
+    )
+    assert docker[2] == (
         f"id=\"$(docker image inspect --format '{{{{.Id}}}}' {runtime.PINNED_IMAGE})\""
     )
-    assert len(docker) == 2
+    assert len(docker) == 3
     assert set(re.findall(r"sha256:[0-9a-f]*", text)) == {runtime.PINNED_DIGEST}
+
+
+def test_the_runtime_job_starts_the_pinned_image_twice_between_the_pull_and_the_proof():
+    steps = _workflow("experiment-phase")["jobs"]["runtime"]["steps"]
+    names = [step.get("name") for step in steps]
+    assert names.count("Start the pinned image twice") == 1
+    index = names.index("Start the pinned image twice")
+    step = steps[index]
+    # Exactly its three keys: no `env`, no `if`, no `continue-on-error`, no time limit.
+    assert sorted(step) == ["name", "run", "shell"]
+    assert step["shell"] == "bash"
+    assert [line.strip() for line in step["run"].splitlines()] == [
+        "for start in first second; do",
+        'began="$(date +%s%N)"',
+        (
+            "docker run --rm --pull=never --network=none --entrypoint=node "
+            f"{runtime.PINNED_IMAGE} -e ''"
+        ),
+        'echo "$start start of the pinned image: $(( ($(date +%s%N) - began) / 1000000 )) ms"',
+        "done",
+    ]
+    assert steps[index - 1]["name"] == "Pull the pinned image"
+    assert "--runtime" in steps[index + 1].get("run", "")
 
 
 def test_the_runtime_step_checks_its_own_environment_before_the_proof():

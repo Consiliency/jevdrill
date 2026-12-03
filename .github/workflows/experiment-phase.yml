@@ -3,10 +3,11 @@
 # it calls no model, uses no secret and logs in to no registry. Every job stops first on a ref
 # other than main. Each native job collects one receipt with the companion at that commit: one
 # unmodified LEARN call, then EXPERIMENT's own part. The runtime job, on hosted Linux, pulls the
-# pinned image by its digest and runs the runtime proof. The reduction accepts this run's receipts
-# only, and its verdict is this run's artifact. The native and reduce jobs are learn.yml's with
-# only these changed: the comments, the verifier, the artifact names and paths, the native job's
-# timeout, the first step of each job, and the reduce job's needs, second guard and download.
+# pinned image by its digest, starts it twice and runs the runtime proof, so the proof never has
+# the image's first start on that runner. The reduction accepts this run's receipts only, and its
+# verdict is this run's artifact. The native and reduce jobs are learn.yml's with only these
+# changed: the comments, the verifier, the artifact names and paths, the native job's timeout, the
+# first step of each job, and the reduce job's needs, second guard and download.
 # The reduce job fails by design while the verdict is `blocked`: the verifier exits 1 for any
 # verdict but `passed`. The verdict is uploaded all the same.
 name: EXPERIMENT verification
@@ -121,6 +122,17 @@ jobs:
       # The image by the digest scripts/verify_development_runtime.py pins, for linux/amd64.
       - name: Pull the pinned image
         run: docker pull --platform linux/amd64 docker.io/library/node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
+      # The image's first start on this runner, and a second to compare it with, before the proof:
+      # the proof's readiness probe allows a start 2 seconds (Consiliency/jevdrill#250). A start
+      # that fails stops the job; a slow one does not. Each start's time is printed.
+      - name: Start the pinned image twice
+        shell: bash
+        run: |
+          for start in first second; do
+            began="$(date +%s%N)"
+            docker run --rm --pull=never --network=none --entrypoint=node docker.io/library/node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 -e ''
+            echo "$start start of the pinned image: $(( ($(date +%s%N) - began) / 1000000 )) ms"
+          done
       # The environment check prints names only, never a value, and stops before the proof.
       - name: Runtime proof
         shell: bash
