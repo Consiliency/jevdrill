@@ -130,6 +130,8 @@ def test_installed_wheel_cli_outside_checkout(tmp_path):
         except subprocess.TimeoutExpired as error:
             print("Installed-wheel diagnostic rerun timed out:", error.stdout, error.stderr)
 
+    # The command's own 5,000 ms budget judges the time (Consiliency/jevdrill#224): a command
+    # over it answers storage_failure and fails the assertions below. This limit only ends a hang.
     try:
         result = subprocess.run(
             [*argv, "--storage", str(tmp_path / "route.db"), "route"],
@@ -138,7 +140,7 @@ def test_installed_wheel_cli_outside_checkout(tmp_path):
             input=json.dumps(payload),
             text=True,
             capture_output=True,
-            timeout=5,
+            timeout=30,
             check=False,
         )
     except subprocess.TimeoutExpired as error:
