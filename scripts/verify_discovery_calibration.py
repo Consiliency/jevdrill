@@ -202,68 +202,98 @@ def offline(root=ROOT):
                 discovery_judgments=observer,
             )
             started = time.monotonic()
-            selected = app.discover(discovery)
-            linked = {
-                "schema_version": "2",
-                "route_inputs": route,
-                "discovery_ref": {
-                    key: selected["details"][key]
-                    for key in ("discovery_id", "work_objective_id", "trace_digest")
-                },
-            }
-            decision = app.route(linked)
-            elapsed = (time.monotonic() - started) * 1000
-            plan = decision.get("execution_plan")
-            actual_guidance = [row["resource_id"] for row in selected["details"]["guidance_refs"]]
-            model = None if plan is None else plan["model_id"]
-            actual_ok = decision["status"] == "ready" and selection_ok(case, actual_guidance, model)
-            independent = evaluate_host_artifact(
-                case["task_family"], case["expected"], case["reference_artifact"]
-            )
-            baselines = {}
-            for name, applicable in case["baseline_applicability"].items():
-                if not applicable:
-                    baselines[name] = {
-                        "applicable": False,
-                        "reason": case["previous_policy_inapplicable_reason"],
-                    }
-                    continue
-                baseline = copy.deepcopy(route)
-                baseline["request"]["versions"]["context_revision"] = (
-                    protocol["revision"] + ":" + name
-                )
-                # Fixed/default and cheapest remain subject to the same actual feasibility gates.
-                if name == "fixed_default":
-                    baseline["inventory"]["candidates"] = [baseline["inventory"]["candidates"][1]]
-                for row in baseline["inventory"]["candidates"]:
-                    row["guidance_options"] = []
-                baseline["request"]["task_id"] = str(uuid5(NAMESPACE_URL, case["id"] + name))
-                baseline["request"]["envelope"]["idempotency_key"] = case["id"] + ":" + name
-                baseline["request"]["envelope"]["request_id"] = baseline["request"]["task_id"]
-                result = app.route(baseline)
-                retrieval = (
-                    [
-                        resource["id"]
-                        for resource in protocol["resources"]
-                        if resource["id"] in case["objective"]
-                    ]
-                    if name == "simple_retrieval"
-                    else []
-                )
-                baseline_model = (
-                    model
-                    if name == "no_guidance"
-                    else result.get("execution_plan", {}).get("model_id")
-                )
-                baselines[name] = {
-                    "applicable": True,
-                    "status": result["status"],
-                    "model_id": baseline_model,
-                    "guidance": retrieval,
-                    "selection_acceptable": selection_ok(case, retrieval, baseline_model),
-                    "downstream_quality": None,
-                    "missing_reason": "no authorized model execution",
+            try:
+                selected = app.discover(discovery)
+                linked = {
+                    "schema_version": "2",
+                    "route_inputs": route,
+                    "discovery_ref": {
+                        key: selected["details"][key]
+                        for key in ("discovery_id", "work_objective_id", "trace_digest")
+                    },
                 }
+                decision = app.route(linked)
+                elapsed = (time.monotonic() - started) * 1000
+                plan = decision.get("execution_plan")
+                actual_guidance = [
+                    row["resource_id"] for row in selected["details"]["guidance_refs"]
+                ]
+                model = None if plan is None else plan["model_id"]
+                actual_ok = decision["status"] == "ready" and selection_ok(
+                    case, actual_guidance, model
+                )
+                independent = evaluate_host_artifact(
+                    case["task_family"], case["expected"], case["reference_artifact"]
+                )
+                baselines = {}
+                for name, applicable in case["baseline_applicability"].items():
+                    if not applicable:
+                        baselines[name] = {
+                            "applicable": False,
+                            "reason": case["previous_policy_inapplicable_reason"],
+                        }
+                        continue
+                    baseline = copy.deepcopy(route)
+                    baseline["request"]["versions"]["context_revision"] = (
+                        protocol["revision"] + ":" + name
+                    )
+                    # Fixed/default and cheapest remain subject to the same actual feasibility gates.
+                    if name == "fixed_default":
+                        baseline["inventory"]["candidates"] = [
+                            baseline["inventory"]["candidates"][1]
+                        ]
+                    for row in baseline["inventory"]["candidates"]:
+                        row["guidance_options"] = []
+                    baseline["request"]["task_id"] = str(uuid5(NAMESPACE_URL, case["id"] + name))
+                    baseline["request"]["envelope"]["idempotency_key"] = case["id"] + ":" + name
+                    baseline["request"]["envelope"]["request_id"] = baseline["request"]["task_id"]
+                    result = app.route(baseline)
+                    retrieval = (
+                        [
+                            resource["id"]
+                            for resource in protocol["resources"]
+                            if resource["id"] in case["objective"]
+                        ]
+                        if name == "simple_retrieval"
+                        else []
+                    )
+                    baseline_model = (
+                        model
+                        if name == "no_guidance"
+                        else result.get("execution_plan", {}).get("model_id")
+                    )
+                    baselines[name] = {
+                        "applicable": True,
+                        "status": result["status"],
+                        "model_id": baseline_model,
+                        "guidance": retrieval,
+                        "selection_acceptable": selection_ok(case, retrieval, baseline_model),
+                        "downstream_quality": None,
+                        "missing_reason": "no authorized model execution",
+                    }
+            except TimeoutError:
+                # A call ran past the product's deadline. The case fails; the report is written.
+                rows.append(
+                    {
+                        "case_id": case["id"],
+                        "related_group": case["related_group"],
+                        "family": case["task_family"],
+                        "discovery": None,
+                        "decision": None,
+                        "selection_acceptable": False,
+                        "software_selection_overhead_ms": (time.monotonic() - started) * 1000,
+                        "scripted_judgment_calls": observer.calls,
+                        "baselines": {},
+                        "reference_checks": evaluate_host_artifact(
+                            case["task_family"], case["expected"], case["reference_artifact"]
+                        ),
+                        "actual_outcome": None,
+                        "actual_cost": None,
+                        "actual_total_time": None,
+                        "missing_reason": "a discovery or route call ran past its deadline",
+                    }
+                )
+                continue
             rows.append(
                 {
                     "case_id": case["id"],
@@ -334,9 +364,21 @@ def source_digest(root=ROOT):
             if "__pycache__" not in p.parts
         }
     )
+    # The same tree gives the same digest on every platform: keys use forward slashes, and a
+    # checkout's CR LF line endings count as LF.
     return canonical_digest(
-        {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+        {
+            source_key(p.relative_to(root)): hashlib.sha256(
+                p.read_bytes().replace(b"\r\n", b"\n")
+            ).hexdigest()
+            for p in paths
+        }
     )
+
+
+def source_key(relative):
+    """A source path's key, for a pure path of any platform."""
+    return relative.as_posix()
 
 
 def finite(value, lower=0, upper=float("inf")):
@@ -380,50 +422,30 @@ def calibration_errors(protocol):
             continue
         try:
             datetime.fromisoformat(settings["frozen_at"])
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             errors.append("invalid preregistered calibration: " + family)
     return sorted(set(errors))
 
 
-def authority_preview(root=ROOT):
-    protocol = read_protocol(root)
-    project = str(uuid5(NAMESPACE_URL, "jevdrill-public-development-20261009-v1"))
-    return {
-        "schema_version": 1,
-        "authorization_revision": "discovery-development-new-20261009-v1",
-        "enabled": False,
-        "study_id": "discovery-development-proposed-20261009-v1",
-        "source_digest": source_digest(root),
-        "protocol_digest": canonical_digest(protocol),
-        "scope": {"project_id": project, "workspace_id": project, "producer": "jevdrill"},
-        "operations": ["discover", "route", "experiment"],
-        "expires_at": "2026-10-15T00:00:00Z",
-        "candidate_revisions": ["gpt-4.1-mini-2025-04-14", "gpt-4.1-nano-2025-04-14"],
-        "judgment_revision": "jev-1.13.0",
-        "max_candidate_calls": 60,
-        "max_judgment_calls": 768,
-        "candidate_spend_microusd": 26000000,
-        "judgment_spend_microusd": 2200000,
-        "total_spend_microusd": 28200000,
-        "whole_study_deadline_ms": 2400000,
-        "candidate_output_tokens": 512,
-        "request_bytes": 8192,
-        "receive_bytes": 65536,
-        "attempts": 1,
-        "concurrency": 1,
-        "cpu": 2,
-        "memory_bytes": 2147483648,
-        "pids": 64,
-        "image_id": "sha256:70af8b01bcbd3a008522f36ea07b679f14f9ad3fb721868cf0cc3f80b7e3f958",
-        "promotion_authorized": False,
-        "holdouts_opened": False,
-        "calibration_collection_only": True,
-    }
+NO_AUTHORITY = "no study authority is accepted by this tree"
+
+
+def trusted_authority(root=ROOT):
+    """The one study authority this tree accepts. It accepts none, and this returns None.
+
+    October's authority expired and its grant is consumed; its terms are not kept here. A new
+    study needs a new owner approval and a change to this function, by plan amendment.
+    """
+
+
+class StudyRefusal(ValueError):
+    """A study record refused for a reason of its own, reported in place of "malformed"."""
 
 
 def authority_errors(authority, root=ROOT, dispatch=False):
-    expected = authority_preview(root)
-    expected["enabled"] = True
+    expected = trusted_authority(root)
+    if expected is None:
+        return [NO_AUTHORITY]
     errors = (
         []
         if canonical_digest(authority) == canonical_digest(expected)
@@ -444,10 +466,10 @@ def write_artifact(directory, name, value):
 def read_artifact(directory, reference):
     path = (directory / reference["path"]).resolve()
     if not path.is_relative_to(directory.resolve()) or path.is_symlink():
-        raise ValueError("artifact outside immutable study")
+        raise StudyRefusal("artifact outside immutable study")
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != reference["sha256"]:
-        raise ValueError("changed immutable artifact")
+        raise StudyRefusal("changed immutable artifact")
     return json.loads(data)
 
 
@@ -470,9 +492,14 @@ def telemetry_errors(value):
     keys = {"discovery", "routing", "execution", "grading", "total", "raw_cost", "tokens"}
     if set(value) != keys or any(not finite(value[key]) for key in keys - {"tokens"}):
         return ["required objective telemetry unknown or invalid"]
-    if value["total"] < objective_duration(
-        *(value[key] for key in ("discovery", "routing", "execution", "grading"))
-    ):
+    try:
+        duration = objective_duration(
+            *(value[key] for key in ("discovery", "routing", "execution", "grading"))
+        )
+    except OverflowError:
+        # Durations too large to add as floats are not usable measurements.
+        return ["required objective telemetry unknown or invalid"]
+    if value["total"] < duration:
         return ["omitted overhead"]
     tokens = value["tokens"]
     if not isinstance(tokens, dict) or set(tokens) != {"input", "output", "cached_input"}:
@@ -517,11 +544,14 @@ def objective_tokens(candidate, judgments):
                 else None
             )
             values.append(value)
-        counters[name] = (
-            {"value": int(sum(values))}
-            if all(value is not None for value in values)
-            else {"missing_reason": "not_reported"}
-        )
+        if any(value is None for value in values):
+            counters[name] = {"missing_reason": "not_reported"}
+            continue
+        try:
+            counters[name] = {"value": int(sum(values))}
+        except OverflowError as error:
+            # A sum that cannot be made an integer is refused, as other invalid values are.
+            raise ValueError("token counts too large to add") from error
     return counters
 
 
@@ -680,10 +710,16 @@ def validate_study(study, protocol, authority=None, root=ROOT):
     errors = []
     if authority is None:
         return ["new study authority missing"]
-    errors.extend(authority_errors(authority, root))
     errors.extend(calibration_errors(protocol))
     try:
+        # Inside the try: an authority whose values cannot be digested is a malformed study.
+        errors.extend(authority_errors(authority, root))
+        # The directory is checked before anything is read from it.
         directory = root / "evidence/EXPERIMENT/studies" / study["study_id"]
+        if directory.name != authority["study_id"] or not directory.resolve().is_relative_to(
+            (root / "evidence/EXPERIMENT/studies").resolve()
+        ):
+            raise StudyRefusal("study directory outside authoritative grant")
         frozen = read_artifact(directory, study["artifacts"]["exposure"])
         worker = read_artifact(directory, study["artifacts"]["worker"])
         controller = read_artifact(directory, study["artifacts"]["controller"])
@@ -710,10 +746,6 @@ def validate_study(study, protocol, authority=None, root=ROOT):
             errors.append("navigation endpoint/configuration differs from trusted official adapter")
         lineage = read_artifact(directory, study["artifacts"]["lineage"])
         charged_judgments, used_plans = set(), set()
-        if directory.name != authority["study_id"] or not directory.resolve().is_relative_to(
-            (root / "evidence/EXPERIMENT/studies").resolve()
-        ):
-            raise ValueError("study directory outside authoritative grant")
         if (
             frozen["authority"] != authority
             or frozen["protocol"] != protocol
@@ -793,10 +825,19 @@ def validate_study(study, protocol, authority=None, root=ROOT):
                 ):
                     errors.append("missing authoritative executed reservation/provider binding")
                 configuration = next(
-                    value
-                    for value in stored["experiment"]["candidate_plans"]
-                    if canonical_digest(value) == arm["configuration_digest"]
+                    (
+                        value
+                        for value in stored["experiment"]["candidate_plans"]
+                        if canonical_digest(value) == arm["configuration_digest"]
+                    ),
+                    None,
                 )
+                if configuration is None:
+                    # A digest that matches no stored plan: this arm is not checked further.
+                    errors.append("immutable configuration/provider/grading mismatch")
+                    if name == "actual_discovery_route":
+                        errors.append("actual arm configuration unlinked")
+                    continue
                 observation = next(
                     value
                     for value in job["observations"]
@@ -988,6 +1029,8 @@ def validate_study(study, protocol, authority=None, root=ROOT):
             or not study["uncertainty_by_family"]
         ):
             errors.append("invalid whole-study reservation or uncertainty")
+    except StudyRefusal as refusal:
+        errors.append(str(refusal))
     except (
         KeyError,
         TypeError,
@@ -1016,6 +1059,9 @@ def database_payloads(path, table, key, value):
 
 def run_authorized_study(authority_path, root=ROOT, *, candidate_credential, judgment_credential):
     """Explicit future-grant driver. Never invoked by offline/native verification."""
+    if trusted_authority(root) is None:
+        # Before the file is read, a credential is read, a directory is made or a request is sent.
+        raise ValueError(NO_AUTHORITY)
     from jevdrill.experiments import Experiments
     from jevdrill.integrations.development import (
         DevelopmentJudge,
@@ -1591,12 +1637,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline-only", action="store_true")
     parser.add_argument("--study", type=Path)
-    parser.add_argument("--authority-preview", action="store_true")
     parser.add_argument("--run-authorized-study", type=Path)
     args = parser.parse_args()
-    if args.authority_preview:
-        print(json.dumps(authority_preview(), indent=2))
-        return 0
     if args.run_authorized_study is not None:
         import os
 

@@ -14,6 +14,45 @@ SPEC = importlib.util.spec_from_file_location(
 checks = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(checks)
 
+NO_AUTHORITY = "no study authority is accepted by this tree"
+
+
+def synthetic_authority(root, expires_at):
+    # October's terms, kept here as test data only, under ids that name no real study. The script
+    # holds no authority; a test puts this one in place of its empty one.
+    project = str(checks.uuid5(checks.NAMESPACE_URL, "jevdrill-public-development-20261009-v1"))
+    return {
+        "schema_version": 1,
+        "authorization_revision": "synthetic-loopback-only",
+        "enabled": True,
+        "study_id": "synthetic-loopback-only",
+        "source_digest": checks.source_digest(root),
+        "protocol_digest": checks.canonical_digest(checks.read_protocol(root)),
+        "scope": {"project_id": project, "workspace_id": project, "producer": "jevdrill"},
+        "operations": ["discover", "route", "experiment"],
+        "expires_at": expires_at,
+        "candidate_revisions": ["gpt-4.1-mini-2025-04-14", "gpt-4.1-nano-2025-04-14"],
+        "judgment_revision": "jev-1.13.0",
+        "max_candidate_calls": 60,
+        "max_judgment_calls": 768,
+        "candidate_spend_microusd": 26000000,
+        "judgment_spend_microusd": 2200000,
+        "total_spend_microusd": 28200000,
+        "whole_study_deadline_ms": 2400000,
+        "candidate_output_tokens": 512,
+        "request_bytes": 8192,
+        "receive_bytes": 65536,
+        "attempts": 1,
+        "concurrency": 1,
+        "cpu": 2,
+        "memory_bytes": 2147483648,
+        "pids": 64,
+        "image_id": "sha256:70af8b01bcbd3a008522f36ea07b679f14f9ad3fb721868cf0cc3f80b7e3f958",
+        "promotion_authorized": False,
+        "holdouts_opened": False,
+        "calibration_collection_only": True,
+    }
+
 
 @pytest.fixture(scope="module")
 def diagnostic(tmp_path_factory):
@@ -60,7 +99,7 @@ def test_software_only_cannot_become_authorized_empirical_study(diagnostic):
     assert set(checks.validate_study(diagnostic, checks.read_protocol(), {"enabled": True})) == {
         "Q12/Q13 family-specific empirical calibration unresolved",
         "malformed or incomplete linked study",
-        "new trusted study authority differs from bounded preview",
+        NO_AUTHORITY,
     }
 
 
@@ -88,16 +127,9 @@ def complete_record(tmp_path_factory):
     )
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(checks, "read_protocol", lambda root=ROOT: copy.deepcopy(protocol))
-        original_preview = checks.authority_preview
-
-        def synthetic_authority(root=ROOT):
-            return original_preview(root) | {
-                "authorization_revision": "synthetic-loopback-only",
-                "study_id": "synthetic-loopback-only",
-                "expires_at": expires_at,
-            }
-
-        patch.setattr(checks, "authority_preview", synthetic_authority)
+        patch.setattr(
+            checks, "trusted_authority", lambda root=ROOT: synthetic_authority(root, expires_at)
+        )
         state = {"candidate_calls": 0, "judgment_calls": 0, "prompts": []}
 
         class Handler(BaseHTTPRequestHandler):
@@ -180,7 +212,7 @@ def complete_record(tmp_path_factory):
         patch.setattr(development, "DevelopmentRunner", local_runner)
         patch.setattr(experiments, "RestrictedContainerRunner", FixtureContainer)
         patch.setattr(development, "IndependentDevelopmentGrader", FixtureGrader)
-        authority = checks.authority_preview(root) | {"enabled": True}
+        authority = checks.trusted_authority(root) | {"enabled": True}
         path = root / "new-synthetic-grant.json"
         path.write_text(json.dumps(authority))
         try:
@@ -203,16 +235,9 @@ def complete_study(complete_record, monkeypatch):
     # The two replacements the validator needs, put back for one case, and copies of the record.
     root, study, protocol, authority, expires_at = complete_record
     monkeypatch.setattr(checks, "read_protocol", lambda root=ROOT: copy.deepcopy(protocol))
-    original_preview = checks.authority_preview
-
-    def synthetic_authority(root=ROOT):
-        return original_preview(root) | {
-            "authorization_revision": "synthetic-loopback-only",
-            "study_id": "synthetic-loopback-only",
-            "expires_at": expires_at,
-        }
-
-    monkeypatch.setattr(checks, "authority_preview", synthetic_authority)
+    monkeypatch.setattr(
+        checks, "trusted_authority", lambda root=ROOT: synthetic_authority(root, expires_at)
+    )
     return copy.deepcopy(study), copy.deepcopy(protocol), copy.deepcopy(authority), root
 
 
@@ -270,8 +295,9 @@ EXPECTED = {
         PROVENANCE,
         "invalid whole-study reservation or uncertainty",
     },
-    "directory_outside": {CALIBRATION, NAVIGATION, MALFORMED},
-    "artifact_bytes": {CALIBRATION, NAVIGATION, MALFORMED},
+    "directory_outside": {CALIBRATION, "study directory outside authoritative grant"},
+    "artifact_bytes": {CALIBRATION, NAVIGATION, "changed immutable artifact"},
+    "artifact_path_outside": {CALIBRATION, NAVIGATION, "artifact outside immutable study"},
     "actual_arm_omitted": BASE
     | {
         "missing applicable paired baseline",
@@ -346,7 +372,14 @@ def test_linked_study_rejects_provenance_configuration_overhead_and_executor_sub
 
 
 @pytest.mark.parametrize(
-    "refusal", ["authority_field", "directory_outside", "artifact_bytes", "actual_arm_omitted"]
+    "refusal",
+    [
+        "authority_field",
+        "directory_outside",
+        "artifact_bytes",
+        "artifact_path_outside",
+        "actual_arm_omitted",
+    ],
 )
 def test_each_refusal_of_a_complete_record_gives_todays_reasons(complete_study, refusal):
     study, protocol, authority, root = complete_study
@@ -355,13 +388,9 @@ def test_each_refusal_of_a_complete_record_gives_todays_reasons(complete_study, 
         changed = authority | {"total_spend_microusd": authority["total_spend_microusd"] + 1}
         errors = checks.validate_study(study, protocol, changed, root)
     elif refusal == "directory_outside":
-        outside = root / "evidence/EXPERIMENT/elsewhere" / study["study_id"]
-        try:
-            shutil.copytree(studies / study["study_id"], outside)
-            study["study_id"] = "../elsewhere/" + study["study_id"]
-            errors = checks.validate_study(study, protocol, authority, root)
-        finally:
-            shutil.rmtree(outside.parent)
+        # Nothing is at the outside path: the directory is refused before anything is read.
+        study["study_id"] = "../elsewhere/" + study["study_id"]
+        errors = checks.validate_study(study, protocol, authority, root)
     elif refusal == "artifact_bytes":
         artifact = studies / study["study_id"] / study["artifacts"]["lineage"]["path"]
         original = artifact.read_bytes()
@@ -370,6 +399,10 @@ def test_each_refusal_of_a_complete_record_gives_todays_reasons(complete_study, 
             errors = checks.validate_study(study, protocol, authority, root)
         finally:
             artifact.write_bytes(original)
+    elif refusal == "artifact_path_outside":
+        reference = study["artifacts"]["lineage"]
+        reference["path"] = "../" + reference["path"]
+        errors = checks.validate_study(study, protocol, authority, root)
     else:
         study["cases"][0]["arms"].pop("actual_discovery_route")
         errors = checks.validate_study(study, protocol, authority, root)
@@ -449,25 +482,72 @@ def test_critical_regression_is_observed_but_missing_outcome_remains_unknown():
     assert not any("additional measured critical failure" in error for error in errors)
 
 
-def test_disabled_preview_cannot_create_study_or_lookup_credentials(tmp_path):
-    authority = checks.authority_preview(ROOT)
-    path = tmp_path / "disabled.json"
-    path.write_text(json.dumps(authority))
+@pytest.mark.parametrize(
+    "case", ["october_enabled", "future_expiry", "disabled", "not_json", "no_file"]
+)
+def test_the_driver_refuses_every_authority_before_a_credential_a_directory_or_a_request(
+    tmp_path, monkeypatch, case
+):
+    # Nothing in checks is replaced. The script accepts no authority, whatever the file holds.
+    import socket
+
+    future = (
+        checks.datetime.fromtimestamp(time.time() + 3600, checks.UTC)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    october = synthetic_authority(ROOT, "2026-10-15T00:00:00Z") | {
+        "authorization_revision": "discovery-development-new-20261009-v1",
+        "study_id": "discovery-development-proposed-20261009-v1",
+    }
+    path = tmp_path / "authority.json"
+    if case == "october_enabled":
+        path.write_text(json.dumps(october))
+    elif case == "future_expiry":
+        path.write_text(json.dumps(synthetic_authority(ROOT, future)))
+    elif case == "disabled":
+        path.write_text(json.dumps(october | {"enabled": False}))
+    elif case == "not_json":
+        path.write_text("not json {")
 
     def forbidden():
-        pytest.fail("credential callback must not run without a new grant")
+        pytest.fail("credential callback must not run while no authority is accepted")
 
-    with pytest.raises(ValueError, match="trusted study authority"):
+    def no_connection(*args, **kwargs):
+        pytest.fail("no connection may be opened while no authority is accepted")
+
+    monkeypatch.setattr(socket.socket, "connect", no_connection)
+    with pytest.raises(ValueError, match="^" + NO_AUTHORITY + "$"):
         checks.run_authorized_study(
-            path, ROOT, candidate_credential=forbidden, judgment_credential=forbidden
+            path, tmp_path, candidate_credential=forbidden, judgment_credential=forbidden
         )
+    assert not (tmp_path / "evidence").exists()
 
 
-def test_the_fixed_preview_is_refused_as_expired_before_a_credential_or_a_study_directory(
-    tmp_path,
+def test_nothing_of_an_authority_is_written_in_the_script():
+    assert checks.trusted_authority(ROOT) is None
+    assert not hasattr(checks, "authority_preview")
+    text = (ROOT / "scripts/verify_discovery_calibration.py").read_text()
+    for value in (
+        "2026-10-15T00:00:00Z",
+        "jevdrill-public-development-20261009-v1",
+        "discovery-development-new-20261009-v1",
+        "discovery-development-proposed-20261009-v1",
+        "sha256:70af8b01bcbd3a008522f36ea07b679f14f9ad3fb721868cf0cc3f80b7e3f958",
+        '"max_candidate_calls": 60',
+        '"max_judgment_calls": 768',
+        '"candidate_spend_microusd": 26000000',
+        '"judgment_spend_microusd": 2200000',
+        '"total_spend_microusd": 28200000',
+    ):
+        assert value not in text, value
+
+
+def test_an_expired_test_authority_is_refused_before_a_credential_or_a_directory(
+    tmp_path, monkeypatch
 ):
-    # The only authority this tree accepts is its own fixed preview, enabled. Its date has
-    # passed, and that check is all that stops a dispatch.
+    import socket
+
     for name in (
         checks.PROTOCOL,
         "tests/contracts/fixtures/discovery.json",
@@ -476,23 +556,50 @@ def test_the_fixed_preview_is_refused_as_expired_before_a_credential_or_a_study_
         destination = tmp_path / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, destination)
-    authority = checks.authority_preview(tmp_path) | {"enabled": True}
-    assert authority["expires_at"] == "2026-10-15T00:00:00Z"
+    expired = (
+        checks.datetime.fromtimestamp(time.time() - 3600, checks.UTC)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    monkeypatch.setattr(
+        checks, "trusted_authority", lambda root=ROOT: synthetic_authority(root, expired)
+    )
+    authority = checks.trusted_authority(tmp_path)
     assert checks.authority_errors(authority, tmp_path) == []
     assert checks.authority_errors(authority, tmp_path, dispatch=True) == [
         "new study authority expired"
     ]
-    path = tmp_path / "enabled-preview.json"
+    path = tmp_path / "expired-test-authority.json"
     path.write_text(json.dumps(authority))
 
     def forbidden():
         pytest.fail("credential callback must not run under an expired authority")
 
+    def no_connection(*args, **kwargs):
+        pytest.fail("no connection may be opened under an expired authority")
+
+    monkeypatch.setattr(socket.socket, "connect", no_connection)
     with pytest.raises(ValueError, match="^new study authority expired$"):
         checks.run_authorized_study(
             path, tmp_path, candidate_credential=forbidden, judgment_credential=forbidden
         )
     assert not (tmp_path / "evidence").exists()
+
+
+def test_no_record_validates_while_no_authority_is_accepted(complete_record):
+    root, study, protocol, authority, _ = complete_record
+    errors = checks.validate_study(copy.deepcopy(study), protocol, authority, root)
+    assert set(errors) == BASE | {NO_AUTHORITY}
+
+
+@pytest.mark.parametrize(
+    "value", [10**400, float("nan")], ids=["integer_too_large", "not_a_number"]
+)
+def test_a_malformed_authority_is_reported_and_does_not_raise(complete_study, value):
+    study, protocol, authority, root = complete_study
+    authority["max_judgment_calls"] = value
+    errors = checks.validate_study(study, protocol, authority, root)
+    assert set(errors) == {CALIBRATION, MALFORMED}
 
 
 def test_recorded_database_uri_encodes_delimiters_and_closes_reader(tmp_path):
@@ -539,21 +646,14 @@ def test_guarded_driver_records_five_distinct_arms_with_loopback_and_explicit_fi
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / "tests/contracts/fixtures" / name, destination)
     monkeypatch.setattr(checks, "read_protocol", lambda root=ROOT: copy.deepcopy(protocol))
-    original_preview = checks.authority_preview
     expires_at = (
         checks.datetime.fromtimestamp(time.time() + 3600, checks.UTC)
         .isoformat()
         .replace("+00:00", "Z")
     )
-
-    def synthetic_authority(root=ROOT):
-        return original_preview(root) | {
-            "authorization_revision": "synthetic-loopback-only",
-            "study_id": "synthetic-loopback-only",
-            "expires_at": expires_at,
-        }
-
-    monkeypatch.setattr(checks, "authority_preview", synthetic_authority)
+    monkeypatch.setattr(
+        checks, "trusted_authority", lambda root=ROOT: synthetic_authority(root, expires_at)
+    )
     state = {"candidate_calls": 0, "judgment_calls": 0, "prompts": []}
 
     class Handler(BaseHTTPRequestHandler):
@@ -686,7 +786,7 @@ def test_guarded_driver_records_five_distinct_arms_with_loopback_and_explicit_fi
                 return prepared
 
             monkeypatch.setattr(checks.Application, "_prepare", require_optional)
-    authority = checks.authority_preview(tmp_path) | {"enabled": True}
+    authority = checks.trusted_authority(tmp_path) | {"enabled": True}
     path = tmp_path / "new-synthetic-grant.json"
     path.write_text(json.dumps(authority))
     try:
@@ -790,15 +890,28 @@ def test_guarded_driver_records_five_distinct_arms_with_loopback_and_explicit_fi
     genuine = set(checks.validate_study(study, protocol, authority, tmp_path))
     arm = study["cases"][0]["arms"]["actual_discovery_route"]
     arm["configuration_digest"] = "forged"
-    # The forged digest must produce an error that the genuine record does not have.
-    assert set(checks.validate_study(study, protocol, authority, tmp_path)) - genuine
+    # A digest that matches no stored plan keeps its own reasons; it is not read as malformed.
+    assert set(checks.validate_study(study, protocol, authority, tmp_path)) == genuine | {
+        "actual arm configuration unlinked",
+        "immutable configuration/provider/grading mismatch",
+        "candidate calls omitted from paired outcomes",
+        "navigation calls omitted from total objective overhead/cost",
+    }
 
 
 def test_study_validator_rejects_changed_judgment_template_configuration(tmp_path, monkeypatch):
     from jevdrill.integrations import jev
     from jevdrill.integrations.development import DevelopmentJudge
 
-    authority = checks.authority_preview() | {"enabled": True}
+    expires_at = (
+        checks.datetime.fromtimestamp(time.time() + 3600, checks.UTC)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    monkeypatch.setattr(
+        checks, "trusted_authority", lambda root=ROOT: synthetic_authority(root, expires_at)
+    )
+    authority = checks.trusted_authority(ROOT)
     frozen = {"deadline_ms": int(time.time() * 1000) + 10000}
     judge = DevelopmentJudge(
         tmp_path / "official-profile.db",
@@ -865,6 +978,77 @@ def test_objective_tokens_maps_navigation_counters_without_inventing_cached_usag
 def test_an_integer_too_large_for_a_float_is_invalid_and_does_not_raise(value):
     assert checks.finite(value) is False
     assert checks.finite(value, 0, 1) is False
+
+
+def test_source_digest_is_the_same_for_either_line_ending(tmp_path):
+    digests = []
+    for name, ending in (("lf", b"\n"), ("crlf", b"\r\n")):
+        path = tmp_path / name / checks.PROTOCOL
+        path.parent.mkdir(parents=True)
+        path.write_bytes(ending.join([b"{", b'  "cases": []', b"}", b""]))
+        digests.append(checks.source_digest(tmp_path / name))
+    assert digests[0] == digests[1]
+
+
+def test_source_digest_keys_use_forward_slashes():
+    from pathlib import PureWindowsPath
+
+    relative = PureWindowsPath("src", "jevdrill", "contracts.py")
+    assert checks.source_key(relative) == "src/jevdrill/contracts.py"
+
+
+def test_durations_too_large_to_add_are_invalid_and_do_not_raise():
+    # Each value is finite, but their sum is too large for a float.
+    measured = {
+        "discovery": 10**308,
+        "routing": 10**308,
+        "execution": 1.0,
+        "grading": 0,
+        "total": 1,
+        "raw_cost": 0.1,
+        "tokens": {key: {"value": 0} for key in ("input", "output", "cached_input")},
+    }
+    assert checks.telemetry_errors(measured) == ["required objective telemetry unknown or invalid"]
+
+
+def test_token_counts_too_large_to_add_are_refused_as_a_value_error():
+    def measurement(name, value):
+        return {"metric_id": name, "measurement_value": {"kind": "known", "value": value}}
+
+    candidate = [measurement("input_tokens", 10**400)]
+    judgment = [measurement("routing_input_tokens", 0.5)]
+    with pytest.raises(ValueError, match="^token counts too large to add$"):
+        checks.objective_tokens(candidate, [judgment])
+
+
+def test_offline_reports_failed_when_a_call_runs_past_its_deadline(tmp_path, monkeypatch):
+    monkeypatch.setattr(checks.tempfile, "tempdir", str(tmp_path))
+    late = checks.read_protocol()["cases"][1]["id"]
+    original = checks.Application.discover
+
+    def discover(app, payload, *args, **kwargs):
+        if payload["envelope"]["idempotency_key"] == late:
+            raise TimeoutError("storage deadline expired")
+        return original(app, payload, *args, **kwargs)
+
+    monkeypatch.setattr(checks.Application, "discover", discover)
+    report = checks.offline(ROOT)
+    assert report["status"] == "failed"
+    assert set(report) == {
+        "schema_version",
+        "origin",
+        "status",
+        "protocol_digest",
+        "performance_claims",
+        "produced_if_gates",
+        "controls",
+        "cases",
+    }
+    rows = {row["case_id"]: row for row in report["cases"]}
+    assert len(rows) == 12
+    assert rows[late]["selection_acceptable"] is False
+    assert rows[late]["missing_reason"] == "a discovery or route call ran past its deadline"
+    assert all(row["selection_acceptable"] for key, row in rows.items() if key != late)
 
 
 def test_local_outputs_are_ignored_by_git():
