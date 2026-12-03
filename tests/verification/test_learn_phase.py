@@ -1110,6 +1110,48 @@ def test_controls_bind_the_plans_rows_once_and_no_test_runs_in_two_commands():
     assert verifier.installed_command("python", Path("tmp"))[6] == verifier.INSTALLED_CONTROL
 
 
+def test_learns_two_test_commands_hold_the_dump_limit_written_out():
+    # The dump limit and the installed control's id are written out here, not read from the
+    # verifier, so that a change to either in the verifier fails this test.
+    flags = ["<python>", "-m", "pytest", "-q", "-o", "faulthandler_timeout=180"]
+    installed = (
+        "tests/application/test_learning.py::"
+        "test_installed_discovery_host_tasks_reports_analysis_and_entered_denials"
+    )
+    for name, _ in PLATFORMS:
+        commands = verifier.expected_commands(name)
+        assert commands["learn"][:6] == flags
+        assert commands["learn"][6:-4] == list(verifier.learn_test_paths())
+        assert commands["learn"][-4:] == [
+            "--deselect",
+            installed,
+            "--junitxml=<temporary>/learn.xml",
+            "--basetemp=<temporary>/learn-tests",
+        ]
+        assert commands["installed"] == [
+            *flags,
+            installed,
+            "--junitxml=<temporary>/installed.xml",
+            "--basetemp=<temporary>/installed-tests",
+        ]
+
+
+@pytest.mark.parametrize(
+    ("key", "kind"), [("learn_controls", "learn"), ("installed_control", "installed")]
+)
+def test_reducer_rejects_a_command_recorded_with_another_dump_limit(evidence, key, kind):
+    receipts, reference, _ = evidence
+    assert errors_of(receipts, reference) == []
+    item = linux(receipts)[key]
+    command = list(item["command"])
+    command[5] = "faulthandler_timeout=30"
+    item["command"] = command
+    item["command_sha256"] = host.digest_value(command)
+    refresh(linux(receipts))
+    found = errors_of(receipts, reference)
+    assert any(f"LEARN {kind} command differs from the verifier's" in error for error in found)
+
+
 def test_a_host_pin_step_moves_every_host_figure_with_no_learn_edit(evidence, monkeypatch):
     """Requirement 1: HOST's limit, its proof-cost target and its command's paths are loaded."""
     receipts, reference, _ = evidence

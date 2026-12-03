@@ -41,7 +41,10 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > the pull request that adds this clause, read by three seats; the sentences on
 > the workflow's first run, the paragraph on what exists nowhere, the lane
 > index's lines for SL-3, SL-4 and SL-5 and SL-4c's item were changed or added
-> by the pull request that adds this clause, read by three seats.
+> by the pull request that adds this clause, read by three seats; the sentence
+> on how SL-4 was cut, the lane index's line for SL-4d and SL-4d's item were
+> changed or added by the pull request that adds this clause, read by three
+> seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -398,8 +401,8 @@ deliverable and no other runner is requested.
 ## Lane Index & Dependencies
 
 SL-1 and SL-7 were each cut as two lanes. SL-1a, SL-2, SL-6, SL-7a, SL-7b and
-SL-8 are on `main`. SL-4 was cut as three lanes; "SL-4" elsewhere in this plan
-means SL-4a, SL-4b and SL-4c.
+SL-8 are on `main`. SL-4 was cut as four lanes; "SL-4" elsewhere in this plan
+means SL-4a, SL-4b, SL-4c and SL-4d.
 
 - SL-1a — Judge credential, stored key and runtime reasons (on `main`, Consiliency/jevdrill#199); Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-1b — Study tooling defect fixes; Depends on: (none); Blocks: SL-4; Parallel-safe: no
@@ -408,6 +411,7 @@ means SL-4a, SL-4b and SL-4c.
 - SL-4a — Verifier (on `main`, Consiliency/jevdrill#246); Depends on: SL-1a, SL-1b, SL-2, SL-3, SL-6, SL-7a, SL-7b, SL-8, LEARN's verifier lane on `main`; Blocks: SL-4b; Parallel-safe: no
 - SL-4b — Workflow (on `main`, Consiliency/jevdrill#249; dispatched once, run 47204737279, which wrote no verdict); Depends on: SL-4a; Blocks: SL-4c; Parallel-safe: no
 - SL-4c — A step in the workflow's runtime job that starts the image before the proof (on `main`, by the pull request that adds these words; not run); Depends on: SL-4b; Blocks: SL-5; Parallel-safe: no
+- SL-4d — The stack-dump limit in LEARN's test commands, 30 to 180 seconds (on `main`, by the pull request that adds these words); Depends on: SL-4b; Blocks: (none); Parallel-safe: no
 - SL-5 — Readiness doc; Depends on: SL-4c and a dispatched run after it; Blocks: (none); Parallel-safe: no
 - SL-6 — Opted-out tasks left out of the count (on `main`, Consiliency/jevdrill#203); Depends on: (none); Blocks: SL-4, SL-7a; Parallel-safe: no
 - SL-7a — A proposal whose proposing task opted out (on `main`, Consiliency/jevdrill#205); Depends on: SL-6; Blocks: SL-4, SL-7b; Parallel-safe: no
@@ -624,6 +628,27 @@ means SL-4a, SL-4b and SL-4c.
   the runtime job, the container checks or the image was not run, or names what
   was not known until the dispatch, and disagrees with this item, this item
   holds.
+- **On `main`** (SL-4d, by the pull request that adds this item). In run
+  47204737279 the Windows process crashed while Python was writing a diagnostic
+  (Consiliency/jevdrill#251). With `faulthandler_timeout=30`, pytest writes
+  every thread's stack to a command's output when one test has run for 30
+  seconds, and stops nothing. One test of LEARN's command,
+  `tests/application/test_learning_limits.py::test_deleted_supporting_data_restores_no_earlier_verified_policy`,
+  took 26.6 to 59.6 seconds across the three platforms in 8 runs of the
+  `Unit tests` workflow on `main`, and more than 30 in 21 of the 24 jobs. So the
+  diagnostic was very likely written in most runs of that command on every
+  platform; it is in no log of a command that passed. A crash has been seen
+  once, on Windows. Built here: the limit is 180 seconds in LEARN's command and
+  in the installed control's command, and so in this phase's own command, which
+  takes its flags from LEARN's. HOST's command and the ROUTE test command
+  keep 30. No existing test, control, control count or criterion changes, and
+  the slow test is as it was. Three new test cases hold the number in both LEARN
+  commands and that the reducer refuses a receipt whose command records another;
+  no test holds that this phase's command takes LEARN's flags. Not run when this
+  item was written: the LEARN or the EXPERIMENT workflow with this limit. Not
+  shown: that the diagnostic caused the crash, that the crash is a known Python
+  fault, or that it cannot recur. Not addressed here: the container denial
+  (Consiliency/jevdrill#250).
 
 ### SL-5 — Readiness doc
 
