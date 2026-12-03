@@ -1065,6 +1065,33 @@ def test_the_controls_are_the_plans_cases_each_counted_from_one_command():
     assert set(counts) <= {node for node, _ in written}
 
 
+def test_this_verifiers_command_takes_its_flags_from_learns_command(monkeypatch):
+    """The flags are taken from LEARN's command, not written out here: a new one appears in both."""
+    command = verifier.experiment_command("<python>", "<temporary>")
+    assert command[1:6] == learn.learn_command("<python>", "<temporary>")[1:6]
+    assert command[5].startswith("faulthandler_timeout=")
+
+    def replaced(python, temporary):
+        return [
+            python,
+            "-m",
+            "pytest",
+            "-q",
+            "-o",
+            "faulthandler_timeout=7",
+            *learn.learn_test_paths(),
+            "--deselect",
+            "x",
+        ]
+
+    monkeypatch.setattr(learn, "learn_command", replaced)
+    command = verifier.experiment_command("<python>", "<temporary>")
+    assert command[:6] == ["<python>", "-m", "pytest", "-q", "-o", "faulthandler_timeout=7"]
+    assert command[6:-2] == list(verifier.experiment_test_paths())
+    assert command[-2].startswith("--junitxml=")
+    assert command[-1].startswith("--basetemp=")
+
+
 def _move_to_contention(nodes):
     def apply(patch):
         name = "EC-EXPERIMENT-2/respect-contention"
