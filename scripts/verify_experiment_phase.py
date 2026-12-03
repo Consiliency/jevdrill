@@ -178,6 +178,10 @@ _SPLITS = _PE + "test_each_policy_split_needs_enough_independent_pairs_and_uncer
 _RELEASE_REGISTERED = _PL + "test_a_release_holdout_case_is_not_registered_or_graded"
 _RELEASE_ASSESSED = _PL + "test_an_evaluators_release_holdout_case_is_not_assessed"
 _UNRELATED = _PL + "test_an_unrelated_active_policy_stays_active_and_ordered"
+_NEW_REVISION = (
+    _PL + "test_a_new_revision_is_registered_evaluated_and_activated_after_a_policy_went_stale"
+)
+_NOT_IN_PLACE = _PL + "test_a_new_revision_does_not_take_a_stale_policys_place"
 _DURATION = _DC + "test_produced_duration_accepts_complete_overhead_and_rejects_omission"
 _OUTCOME = _DC + "test_critical_regression_is_observed_but_missing_outcome_remains_unknown"
 _LINKED = (
@@ -298,6 +302,8 @@ CONTROL_COUNTS = {
     _RELEASE_REGISTERED: 1,
     _RELEASE_ASSESSED: 1,
     _UNRELATED: 2,
+    _NEW_REVISION: 1,
+    _NOT_IN_PLACE: 4,
     _DURATION: 2,
     _OUTCOME: 1,
     _LINKED: 17,
@@ -519,8 +525,8 @@ CLAUSES = {
     ),
     "EC-EXPERIMENT-3/policies-made-stale-by-deletion/validated-again": (
         "EC-EXPERIMENT-3",
-        NOT_COVERED,
-        (),
+        COVERED,
+        (_NEW_REVISION, _NOT_IN_PLACE),
     ),
     "EC-EXPERIMENT-3/regression-rolls-back-with-verified-fallback": (
         "EC-EXPERIMENT-3",
@@ -675,9 +681,6 @@ NEEDS = {
     "EC-EXPERIMENT-3/predefined-quality-floors-and-tolerances/values": (
         "an owner input: the Q-12 and Q-13 tolerances"
     ),
-    "EC-EXPERIMENT-3/policies-made-stale-by-deletion/validated-again": (
-        "an owner input: what 'revalidate' asks (Consiliency/jevdrill#236)"
-    ),
     "EC-EXPERIMENT-4/preregistered-evaluation-against-contract-baselines": _STUDY,
     "EC-EXPERIMENT-4/ambiguous-cross-domain-no-guidance-objective-change-differing-needs": _STUDY,
     "EC-EXPERIMENT-4/predeclared-choices-and-independent-outcome-checks": _STUDY,
@@ -706,10 +709,14 @@ LIMITS = {
     "EC-EXPERIMENT-3/policies-made-stale-by-deletion/validated-again": [
         {
             "limit": (
-                "A policy made stale is taken out of use and stays stale; registering the same "
-                "revision again returns the stale record (analysis.py:470-473). No test "
-                "registers, evaluates and activates a new revision after a policy went stale. "
-                "What 'revalidate' asks is the owner's reading."
+                "Nothing registers or evaluates a new revision by itself. The same revision has "
+                "no way back (analysis.py:470-473, :511-513). The evaluator in these tests is a "
+                "stand-in. The already-exposed refusal compares the scope, the dataset revision "
+                "and each case's related group with those recorded at earlier exposures "
+                "(storage.py:219-233): whether the data behind them was seen before is not "
+                "observed. And a stale policy is out of use at once, which is stricter than the "
+                'design input\'s "does not automatically require rollback" '
+                "(specs/jevdrill-design-input.md:532); the owner accepted that."
             ),
             "issues": ["Consiliency/jevdrill#236"],
         }
