@@ -338,6 +338,19 @@ class SQLiteStorage:
             ).fetchone()
         return json.loads(row[0]) if row else None
 
+    def deleted_experiments_waiting(self, scope: Mapping[str, str]) -> list[str]:
+        """The runs of the scope that a deletion left `cancel_pending`, oldest first (#227)."""
+        with self._connect() as connection:
+            return [
+                row[0]
+                for row in connection.execute(
+                    "SELECT identity FROM experiment_executions WHERE scope=?"
+                    " AND status='cancel_pending' AND json_extract(payload,'$.experiment') IS NULL"
+                    " ORDER BY rowid",
+                    (self._task_scope(scope),),
+                )
+            ]
+
     def experiment_recovery_blocked(self, scope: Mapping[str, str]) -> bool:
         with self._connect() as connection:
             return (
