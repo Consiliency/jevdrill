@@ -35,7 +35,11 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > stale, the sentence on how many cases the verifier's own command selects and
 > the row for Consiliency/jevdrill#236 were changed again by the pull request
 > that adds this clause, after the owner's reading of 2026-12-03, read by two
-> seats. This is a reviewed plan. It verifies no criterion.
+> seats; SL-4b's words, the lane index's two lines for SL-4, the sentence on
+> what was shown by removal, the count in the row for the reducer's own
+> controls and the row for Consiliency/jevdrill#104 were changed or added by
+> the pull request that adds this clause, read by three seats.
+> This is a reviewed plan. It verifies no criterion.
 
 ## Context
 
@@ -85,9 +89,10 @@ October's `evidence/EXPERIMENT/**` except two judgment-version records.
 `scripts/verify_development_runtime.py` and its test were held there too; they
 are on `main`, re-cut by SL-3. `scripts/verify_experiment_phase.py` and its
 test were held there too; they are on `main`, re-made by SL-4a around LEARN's
-verifier, and no workflow runs the verifier yet. No evidence is restored:
-coverage and spec-delta records are re-made (SL-4a, on `main`); receipts,
-verdicts and history are never committed.
+verifier, and its workflow, `experiment-phase.yml`, is on `main` and has not
+been dispatched. No evidence is restored: coverage and spec-delta records are
+re-made (SL-4a, on `main`); receipts, verdicts and history are never
+committed.
 
 **Exists nowhere.** A run of the restricted container on `main`'s code; a run
 of `tests/promotion/runtime_recorded_evidence.py`, which the runtime verifier
@@ -329,7 +334,7 @@ its evidence read to its last request and reads the queue once for each task
 | 1 | No retry or fallback | `experiments.py:334-338` | main the uncertain-judgment test, `test_development.py::test_development_provider_failures_never_retry` [3], `test_execution.py::test_lost_ack_restart_polls_without_redispatch`. Fallback: not covered; no test observes another endpoint | A second request after a failure or lost acknowledgment | simulated; native CI run |
 | 1, 2 | Generated code requires restricted containers | As EC-EXPERIMENT-2 | As there | As there | As there |
 | 1 | Policy promotion remains disabled | `application.py:1397-1399`; `analysis.py:372-373`; `evaluation.py:266` | main `test_lifecycle.py::test_no_configured_evaluator_cannot_register_or_self_authorize` (a default lifecycle refuses), `tests/cli/test_experiments.py::test_real_cli_blocks_critical_regression_without_promoting` | A default lifecycle that registers, or an assessment authorizing promotion | native CI run |
-| 1 | EXPERIMENT reducer rejects invalid receipts (plan-level) | `scripts/verify_experiment_phase.py` | main `tests/verification/test_experiment_phase.py::test_reducer_rejects_each_native_fault_with_its_own_error` [43], `::test_reducer_rejects_each_runtime_fault_with_its_own_error` [22], `::test_reducer_rejects_a_control_missing_from_the_learn_call` [13], `::test_owner_input_clauses_are_reported_not_covered_and_the_verdict_is_blocked`, `tests/verification/test_development_runtime.py::test_runtime_evidence_requires_every_test_successfully` [8], `::test_runtime_evidence_rejects_missing_or_malformed_xml`, `::test_recorded_runtime_evidence_requires_both_controls` | A fault passing or not raising its own error; a valid receipt rejected | native CI run |
+| 1 | EXPERIMENT reducer rejects invalid receipts (plan-level) | `scripts/verify_experiment_phase.py` | main `tests/verification/test_experiment_phase.py::test_reducer_rejects_each_native_fault_with_its_own_error` [44], `::test_reducer_rejects_each_runtime_fault_with_its_own_error` [22], `::test_reducer_rejects_a_control_missing_from_the_learn_call` [13], `::test_owner_input_clauses_are_reported_not_covered_and_the_verdict_is_blocked`, `tests/verification/test_development_runtime.py::test_runtime_evidence_requires_every_test_successfully` [8], `::test_runtime_evidence_rejects_missing_or_malformed_xml`, `::test_recorded_runtime_evidence_requires_both_controls` | A fault passing or not raising its own error; a valid receipt rejected | native CI run |
 | 1, 2 | IF-0-EXPERIMENT-1 | Reducer: every clause covered, its controls passed where they run, three native receipts and the runtime receipt of one run, the inherited LEARN reduction without error | As the reducer | A gate produced with a clause not covered, a platform or the runtime job missing, or receipts of different runs | native CI run, no model called; needs the host integration; needs a container |
 
 ## Readings and points settled
@@ -396,8 +401,8 @@ plan means SL-4a and SL-4b.
 - SL-1b — Study tooling defect fixes; Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-2 — Admission and runtime controls (on `main`, Consiliency/jevdrill#190); Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-3 — Runtime proof (the verifier on `main`, by the pull request that adds these words; its container checks not yet run); Depends on: (none); Blocks: SL-4; Parallel-safe: no
-- SL-4a — Verifier (on `main`, by the pull request that adds these words; no workflow runs it); Depends on: SL-1a, SL-1b, SL-2, SL-3, SL-6, SL-7a, SL-7b, SL-8, LEARN's verifier lane on `main`; Blocks: SL-4b; Parallel-safe: no
-- SL-4b — Workflow, then one dispatched run; Depends on: SL-4a; Blocks: SL-5; Parallel-safe: no
+- SL-4a — Verifier (on `main`, Consiliency/jevdrill#246); Depends on: SL-1a, SL-1b, SL-2, SL-3, SL-6, SL-7a, SL-7b, SL-8, LEARN's verifier lane on `main`; Blocks: SL-4b; Parallel-safe: no
+- SL-4b — Workflow (on `main`, by the pull request that adds these words; not yet dispatched), then one dispatched run; Depends on: SL-4a; Blocks: SL-5; Parallel-safe: no
 - SL-5 — Readiness doc; Depends on: SL-4b and its one dispatched run; Blocks: (none); Parallel-safe: no
 - SL-6 — Opted-out tasks left out of the count (on `main`, Consiliency/jevdrill#203); Depends on: (none); Blocks: SL-4, SL-7a; Parallel-safe: no
 - SL-7a — A proposal whose proposing task opted out (on `main`, Consiliency/jevdrill#205); Depends on: SL-6; Blocks: SL-4, SL-7b; Parallel-safe: no
@@ -518,7 +523,7 @@ plan means SL-4a and SL-4b.
   Not run, by this pull request or by any workflow on `main`: the ten container
   checks, and the two functions that ask docker for the image's record and for
   its versions. The checks' code is the held code, moved. Built by SL-4a: the
-  command, and the reducer's reading of the receipt. Not built, and SL-4b's: the
+  command, and the reducer's reading of the receipt. Built by SL-4b: the
   workflow job, and the guard that goes by the job's result and not by its
   files. Not known until that job
   runs: whether docker on a hosted runner reports the pinned digest for the
@@ -554,20 +559,42 @@ plan means SL-4a and SL-4b.
   covered, not covered or deferred; the coverage and closeout records. Its own
   command selects the 234 test cases of this plan's tables that LEARN's call
   does not run: the 229 that no phase command ran before, and five added for
-  Consiliency/jevdrill#236. Each fault id of its two fault tests, each refusal of a
-  linked directory, receipt or artifact, and the guard on the artifact read,
-  has a case that fails when its check is taken out. Checks that share a line
-  were taken out together, so not every check is shown apart; the static
-  check's environment check, for one, has no case of its own, and neither has
-  a runtime receipt whose read fails. Not run,
+  Consiliency/jevdrill#236. Each fault id of its two fault tests, each refusal
+  of a linked directory, receipt or artifact, and each guard on a read of the
+  receipt or of an artifact, has a case that fails when its check is taken
+  out. Checks that share a line were taken out together, so not every check is
+  shown apart. Not run,
   by this pull request or by any workflow on `main`: this verifier's
   collection, its reduction of real receipts, and the runtime job. No verdict
-  of it exists. Not built, and SL-4b's: the workflow, its guard on the two
-  jobs' results, and the tests of the workflow's shape. Not known until the
+  of it exists. Not known until the
   workflow is dispatched: whether this verifier's own command passes and keeps
   its 600-second bound on hosted runners; whether LEARN's and HOST's parts
   still reduce clean on `main`'s code; everything SL-3's item says of the
   container.
+- **On `main`** (SL-4b, by the pull request that adds this item). Built:
+  `experiment-phase.yml`, dispatched by hand. Its three native jobs are LEARN's
+  with this verifier and a 60-minute limit, which holds LEARN's call, this
+  verifier's 600 seconds and the other steps by the bounds the verifiers state.
+  Its runtime job, on hosted Linux, has no secret and no login, and the
+  workflow gives none of its steps an `env`; the runner and the setup actions
+  set values of their own there. It pulls the image by the pinned digest for
+  `linux/amd64`, stops if the proof step's environment holds a name containing
+  `TOKEN`, `SECRET`, `PASSWORD` or `CREDENTIAL` (case ignored), and runs the
+  proof. A credential under another name would pass that check. Its reduce job
+  needs both, requires each one's result before it downloads anything, and
+  reads the runtime job's five files from a directory outside the checkout.
+  Every job stops first on a ref other than `main`. Tests read the workflow's
+  file and hold each of these in its text, and that no step or job continues
+  after an error; no test runs it, and none shows what a runner does. Not run:
+  the workflow. **When it runs as intended its reduce job fails,** because the
+  verdict is `blocked` by design and the verifier exits 1 for any verdict but
+  `passed`; the verdict is uploaded all the same. Not bounded: the size of the
+  runtime job's five files, which reach the reducer only from that job of the
+  same run. Published by a run, the repository being public: the runtime job's
+  five files, which hold the runner's host name, paths, platform and docker
+  versions and, when a test of the proof fails, that test's output. Not known
+  until the dispatch: everything SL-4a's and SL-3's items list, and whether a
+  hosted step's environment passes this job's own check.
 
 ### SL-5 — Readiness doc
 
@@ -791,7 +818,7 @@ never committed.
 | Consiliency/jevdrill#202 | Not SL-1a's: `DevelopmentRunner`'s own handling of a credential; a lane for it has its own scope ruling, none yet; open |
 | Consiliency/jevdrill#211, #212 | Open; no lane yet |
 | Consiliency/jevdrill#215 | Controls added for three rows, and one falsifier reworded, by the pull request that adds this row |
-| Consiliency/jevdrill#104 | Points 2 and 5, and point 4 in part, by SL-3. Points 1, 3, 6 and 9, and the verifier's half of point 7, by SL-4a (the pull request that changes this row). Point 8, the rest of points 4 and 7, are SL-4b's; open |
+| Consiliency/jevdrill#104 | Points 2 and 5, and point 4 in part, by SL-3. Points 1, 3, 6 and 9, and the verifier's half of point 7, by SL-4a. Point 8, the rest of points 4 and 7, by SL-4b (the pull request that changes this row); closed by it |
 | Consiliency/jevdrill#102, item 12 | A stated limit of the release-holdout clause in the coverage record; no change under `src/`; open |
 | Consiliency/jevdrill#236 | The owner read the clause on 2026-12-03: a stale policy stays out of use, and the way back is a new revision, evaluated afresh. Two tests, five cases, by the pull request that changes this row; no change under `src/`; closed by that pull request's merge |
 | The image; the held evidence inputs; malformed receipts and receipt-building tests; the runtime proof that `docs/contract-decisions.md:48` says is not run | Declared changes 1 to 3, 5 and 7; SL-3 and SL-4 |
