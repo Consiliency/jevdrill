@@ -506,6 +506,22 @@
         "Windows": 2
       }
     },
+    "tests/promotion/test_policy_limits.py::test_a_new_revision_is_registered_evaluated_and_activated_after_a_policy_went_stale": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/promotion/test_policy_limits.py::test_a_new_revision_does_not_take_a_stale_policys_place": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 4,
+        "Darwin": 4,
+        "Windows": 4
+      }
+    },
     "tests/verification/test_discovery_calibration.py::test_produced_duration_accepts_complete_overhead_and_rejects_omission": {
       "source": "experiment",
       "counts": {
@@ -1269,12 +1285,14 @@
     },
     "EC-EXPERIMENT-3/policies-made-stale-by-deletion/validated-again": {
       "criterion": "EC-EXPERIMENT-3",
-      "status": "not_covered",
-      "controls": [],
-      "needs": "an owner input: what 'revalidate' asks (Consiliency/jevdrill#236)",
+      "status": "covered",
+      "controls": [
+        "tests/promotion/test_policy_limits.py::test_a_new_revision_is_registered_evaluated_and_activated_after_a_policy_went_stale",
+        "tests/promotion/test_policy_limits.py::test_a_new_revision_does_not_take_a_stale_policys_place"
+      ],
       "limits": [
         {
-          "limit": "A policy made stale is taken out of use and stays stale; registering the same revision again returns the stale record (analysis.py:470-473). No test registers, evaluates and activates a new revision after a policy went stale. What 'revalidate' asks is the owner's reading.",
+          "limit": "Nothing registers or evaluates a new revision by itself. The same revision has no way back (analysis.py:470-473, :511-513). The evaluator in these tests is a stand-in. The already-exposed refusal compares the scope, the dataset revision and each case's related group with those recorded at earlier exposures (storage.py:219-233): whether the data behind them was seen before is not observed. And a stale policy is out of use at once, which is stricter than the design input's \"does not automatically require rollback\" (specs/jevdrill-design-input.md:532); the owner accepted that.",
           "issues": [
             "Consiliency/jevdrill#236"
           ]

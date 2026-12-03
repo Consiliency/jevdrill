@@ -46,7 +46,6 @@ NOT_COVERED = [
     "EC-EXPERIMENT-2/respect-contention",
     "EC-EXPERIMENT-2/shadow-runs-never-duplicate-external-side-effects",
     "EC-EXPERIMENT-3/blinded-evaluation-on-held-out-and-regression-cases/as-evidence",
-    "EC-EXPERIMENT-3/policies-made-stale-by-deletion/validated-again",
     "EC-EXPERIMENT-3/predefined-quality-floors-and-tolerances/values",
     "EC-EXPERIMENT-4/ambiguous-cross-domain-no-guidance-objective-change-differing-needs",
     "EC-EXPERIMENT-4/executor-scores-alone-cannot-close",
@@ -1022,9 +1021,9 @@ def plan_controls():
     return found
 
 
-def test_the_controls_are_the_plans_260_cases_and_229_are_this_commands():
+def test_the_controls_are_the_plans_cases_each_counted_from_one_command():
     counts, gate = verifier.CONTROL_COUNTS, verifier.GATE_CONTROL_COUNTS
-    assert (len(counts), sum(counts.values())) == (106, 260)
+    assert (len(counts), sum(counts.values())) == (108, 265)
     assert (len(gate), sum(gate.values())) == (4, 79)
     by_source = {}
     for node, count in verifier.ALL_CONTROL_COUNTS.items():
@@ -1032,7 +1031,7 @@ def test_the_controls_are_the_plans_260_cases_and_229_are_this_commands():
         key = verifier.call_command(node) if source == LEARN_CALL else source
         key = "gate" if node in gate else key
         by_source[key] = by_source.get(key, 0) + count
-    assert by_source == {"route": 14, "learn": 17, EXPERIMENT: 229, "gate": 79}
+    assert by_source == {"route": 14, "learn": 17, EXPERIMENT: 234, "gate": 79}
     assert sum(c for n, c in counts.items() if verifier.call_command(n) == "host") == 0
     written = plan_controls()
     for node, count in written:

@@ -31,8 +31,11 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > exists nowhere, the row for the reducer's own controls, the row on policies
 > made stale, the deliverable commands, declared change 9 and the rows for
 > Consiliency/jevdrill#102, #104 and #236 were changed or added by the pull
-> request that adds this clause, read by three seats. This is a reviewed plan.
-> It verifies no criterion.
+> request that adds this clause, read by three seats; the row on policies made
+> stale, the sentence on how many cases the verifier's own command selects and
+> the row for Consiliency/jevdrill#236 were changed again by the pull request
+> that adds this clause, after the owner's reading of 2026-12-03, read by two
+> seats. This is a reviewed plan. It verifies no criterion.
 
 ## Context
 
@@ -179,7 +182,7 @@ verified.
 | 1, 3 | Predefined quality floors/tolerances | Calibration required and frozen before exposure, `evaluation.py:273-274`, `:320-322` | main the evaluation test. The values: not covered: needs an owner input (Q-12, Q-13) | Evidence passing without calibration fixed first | synthetic; native CI run; needs an owner input |
 | 1 | Bounded rollout | `storage.py:290` | main `test_lifecycle.py::test_concurrent_routes_cannot_exceed_rollout_cap` | More concurrent routes than the authority's limit | native CI run |
 | 1 | The release holdout remains untouched | A definition's case can be only `policy_holdout` or `policy_regression` (`baml_src/contracts.baml:342-345`), and both are required (`analysis.py:480-481`); an evaluator's case must keep its registered split (`analysis.py:547-552`); an assembled record with a `release_holdout` case does not pass (`evaluation.py:314-315`) | main the evaluation test (`release_holdout` refused in an assembled record with no other fault), `tests/promotion/test_policy_limits.py::test_a_release_holdout_case_is_not_registered_or_graded`, `::test_an_evaluators_release_holdout_case_is_not_assessed`. Two limits as built. An assembled record with a fault that is checked earlier is classified by that fault and not by its release-holdout label (`evaluation.py:273-313`; for a critical regression or a failed mandatory requirement, Consiliency/jevdrill#102, item 12). And every check here reads the split a case is labelled with: which data an evaluator read is not observed | A release-holdout case registered or graded; an evaluator's release-holdout case assessed; an assembled record with a release-holdout case passing | synthetic; native CI run |
-| 1 | Revalidate policies made stale by deletion | `storage.py:869-906`; `analysis.py:625-631` | main `test_lifecycle.py::test_deleted_supporting_data_invalidates_active_policy`, `::test_optout_only_invalidates_policies_using_the_affected_task`, `tests/promotion/test_policy_limits.py::test_an_unrelated_active_policy_stays_active_and_ordered` [2] (a task of another policy deleted, or opted out, while the unrelated one is active). Validated again: not covered. A policy made stale is taken out of use and stays stale; registering the same revision again returns the stale record (`analysis.py:470-473`). No test registers, evaluates and activates a new revision after a policy went stale, and a new revision's evaluation is refused where its held-out data was already exposed (`tests/storage/test_task_deletion_rows.py:200-217`). What "revalidate" asks is the owner's reading (Consiliency/jevdrill#236) | A policy active after its data is deleted, or an unrelated one stale | native CI run; needs an owner input |
+| 1 | Revalidate policies made stale by deletion | `storage.py:869-906`; `analysis.py:624-631`; a new revision, `analysis.py:462-473`, `:511-534`, `:571-602`, `storage.py:200-203`, `:219-233` | main `test_lifecycle.py::test_deleted_supporting_data_invalidates_active_policy`, `::test_optout_only_invalidates_policies_using_the_affected_task`, `tests/promotion/test_policy_limits.py::test_an_unrelated_active_policy_stays_active_and_ordered` [2] (a task of another policy deleted, or opted out, while the unrelated one is active). Validated again, as the owner read it on 2026-12-03 (Consiliency/jevdrill#236): a stale policy stays out of use, and the way back is a new revision, evaluated on held-out data not exposed before, with its own authorization: `tests/promotion/test_policy_limits.py::test_a_new_revision_is_registered_evaluated_and_activated_after_a_policy_went_stale`, `::test_a_new_revision_does_not_take_a_stale_policys_place` [4] (it names the deleted task; its held-out data was already exposed; it is not evaluated; its revision is not authorized). Limits as built. Nothing registers or evaluates a new revision by itself. The same revision has no way back (`analysis.py:470-473`, `:511-513`). The evaluator in these tests is a stand-in. The already-exposed refusal compares the scope, the dataset revision and each case's related group with those recorded at earlier exposures (`storage.py:219-233`): whether the data behind them was seen before is not observed. And a stale policy is out of use at once, which is stricter than the design input's "does not automatically require rollback" (`specs/jevdrill-design-input.md:532`); the owner accepted that | A policy active after its data is deleted, or an unrelated one stale; a stale policy back in use; a new revision active without its own evaluation or authorization, or on held-out groups recorded as exposed; or no new revision able to become active | native CI run |
 | 1 | Regression rolls back affected scopes and suspends the version, with verified fallback | `analysis.py:639-662` | main `test_lifecycle.py::test_regression_restores_only_current_verified_previous_policy`, `test_experiment_limits.py::test_regression_leaves_another_task_group_active`, `::test_policy_orders_nothing_for_another_objective` (`analysis.py:663-664`) | A regressed version left active, a stale previous one brought back, an unaffected scope rolled back, or a policy applied across objectives | native CI run |
 
 **EC-EXPERIMENT-4** (`specs/phase-plans-v1.md:272`). Part 3: what the
@@ -549,8 +552,9 @@ plan means SL-4a and SL-4b.
   command, reads the runtime job's receipt and its four files from a directory
   it is given, reports LEARN's reduction apart and reports every clause as
   covered, not covered or deferred; the coverage and closeout records. Its own
-  command selects the 229 test cases of this plan's tables that no phase
-  command ran before. Each fault id of its two fault tests, each refusal of a
+  command selects the 234 test cases of this plan's tables that LEARN's call
+  does not run: the 229 that no phase command ran before, and five added for
+  Consiliency/jevdrill#236. Each fault id of its two fault tests, each refusal of a
   linked directory, receipt or artifact, and the guard on the artifact read,
   has a case that fails when its check is taken out. Checks that share a line
   were taken out together, so not every check is shown apart; the static
@@ -789,7 +793,7 @@ never committed.
 | Consiliency/jevdrill#215 | Controls added for three rows, and one falsifier reworded, by the pull request that adds this row |
 | Consiliency/jevdrill#104 | Points 2 and 5, and point 4 in part, by SL-3. Points 1, 3, 6 and 9, and the verifier's half of point 7, by SL-4a (the pull request that changes this row). Point 8, the rest of points 4 and 7, are SL-4b's; open |
 | Consiliency/jevdrill#102, item 12 | A stated limit of the release-holdout clause in the coverage record; no change under `src/`; open |
-| Consiliency/jevdrill#236 | The row is split: made stale and taken out of use, covered; validated again, not covered. What the clause asks is the owner's; open |
+| Consiliency/jevdrill#236 | The owner read the clause on 2026-12-03: a stale policy stays out of use, and the way back is a new revision, evaluated afresh. Two tests, five cases, by the pull request that changes this row; no change under `src/`; closed by that pull request's merge |
 | The image; the held evidence inputs; malformed receipts and receipt-building tests; the runtime proof that `docs/contract-decisions.md:48` says is not run | Declared changes 1 to 3, 5 and 7; SL-3 and SL-4 |
 | Blocked by design | The rule under "The verifier" |
 | ROUTE verifier not reopened except for a defect this verifier exposes; the deadline-failure rule | Stated limits, standing |
