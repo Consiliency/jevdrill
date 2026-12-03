@@ -86,8 +86,8 @@ def test_opted_out_equivalent_recurrence_cannot_increase_priority(setup):
     )
     assert inspected["experiments"] == []
     result = service.execute(request)
-    assert result["status"] == "denied"
-    assert result["reasons"] == ["experiment_context_deleted_or_opted_out"]
+    assert result["status"] == "not_found"
+    assert result["reasons"] == []
     assert service.storage.experiment_execution(request["scope"], identity) is None
     assert host.starts == 0
 
@@ -150,45 +150,50 @@ def test_first_proposer_opting_out_takes_the_proposal_off_the_list(setup):
         proposal | {"action": "inspect", "proposal": None, "idempotency_key": str(uuid4())}
     )["experiments"]
     assert listed == []
-    assert occurrence_rows(service, identity) == 2
+    assert occurrence_rows(service, identity) == 0
     result = service.execute(request)
-    assert result["status"] == "denied"
-    assert result["reasons"] == ["experiment_context_deleted_or_opted_out"]
+    assert result["status"] == "not_found"
+    assert result["reasons"] == []
     assert service.storage.experiment_execution(scope, identity) is None
     assert host.starts == 0
 
 
-def test_equal_proposal_is_refused_when_the_first_proposer_opted_out(setup):
+def test_equal_proposal_is_recorded_afresh_when_the_first_proposer_opted_out(setup):
     service, request, _, _, _, proposal = setup
     scope, identity = proposal["scope"], request["comparison_experiment_id"]
     propose_equal(service, proposal)
     service.storage.restrict_learning(scope, proposal["proposal"]["experiment"]["task_id"], False)
-    inspect = proposal | {"action": "inspect", "proposal": None}
-    changed, _ = equal_proposal(service, proposal)
-    from jevdrill.contracts import ContractError
+    changed, task = equal_proposal(service, proposal)
+    result = service.handle(changed)
+    assert result["status"] == "recorded"
+    (entry,) = result["experiments"]
+    renewed = changed["proposal"]["experiment"]["comparison_experiment_id"]
+    assert entry["proposal"]["experiment"]["comparison_experiment_id"] == renewed
+    assert entry["proposal"]["experiment"]["task_id"] == task
+    assert entry["occurrence_count"] == 1
+    assert occurrence_rows(service, identity) == 0
 
-    with pytest.raises(ContractError) as refused:
-        service.handle(changed)
-    assert str(refused.value) == "experiment_context_deleted_or_opted_out"
-    assert occurrence_rows(service, identity) == 2
-    assert service.handle(inspect | {"idempotency_key": str(uuid4())})["experiments"] == []
 
-
-def test_hidden_proposal_does_not_return_through_an_equal_proposal(setup):
-    service, _, _, _, _, proposal = setup
-    scope = proposal["scope"]
+def test_withdrawn_proposal_does_not_return_through_an_equal_proposal(setup):
+    service, request, _, _, _, proposal = setup
+    scope, identity = proposal["scope"], request["comparison_experiment_id"]
     other = propose_equal(service, proposal)
     for task in (proposal["proposal"]["experiment"]["task_id"], other):
         service.storage.restrict_learning(scope, task, False)
     inspect = proposal | {"action": "inspect", "proposal": None}
     assert service.handle(inspect | {"idempotency_key": str(uuid4())})["experiments"] == []
-    changed, _ = equal_proposal(service, proposal)
-    from jevdrill.contracts import ContractError
-
-    with pytest.raises(ContractError) as refused:
-        service.handle(changed)
-    assert str(refused.value) == "experiment_context_deleted_or_opted_out"
-    assert service.handle(inspect | {"idempotency_key": str(uuid4())})["experiments"] == []
+    changed, task = equal_proposal(service, proposal)
+    assert service.handle(changed)["status"] == "recorded"
+    listed = service.handle(inspect | {"idempotency_key": str(uuid4())})["experiments"]
+    renewed = changed["proposal"]["experiment"]["comparison_experiment_id"]
+    assert [
+        (row["proposal"]["experiment"]["comparison_experiment_id"], row["occurrence_count"])
+        for row in listed
+    ] == [(renewed, 1)]
+    assert listed[0]["proposal"]["experiment"]["task_id"] == task
+    assert identity not in {
+        row["proposal"]["experiment"]["comparison_experiment_id"] for row in listed
+    }
 
 
 def test_opt_out_lowers_a_proposal_in_the_order(setup):

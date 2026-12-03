@@ -1,6 +1,8 @@
 import copy
 import json
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
 
@@ -31,6 +33,20 @@ def seed_task(store, scope, task):
     decision["details"].update(task_id=task, routing_decision_id=identity)
     bundle = {"task_id": task, "routing_decision_id": identity, "decision": decision}
     store.commit_decision(scope, str(uuid4()), canonical_digest(bundle), bundle)
+
+
+def opt_out_as_before(store, scope, task):
+    """The opt-out row written directly, as a store written before Consiliency/jevdrill#204
+    holds it: no proposal of the task is withdrawn. Used only by the three tests of such a store,
+    `test_admission_refuses_an_opted_out_first_proposer_before_the_runner_prepares`,
+    `test_opt_out_withdrawal.py::test_a_proposal_hidden_by_an_earlier_version_is_swept_at_the_next_proposal`
+    and `test_opt_out_withdrawal.py::test_a_build_sweeps_a_proposal_hidden_by_an_earlier_version_and_no_other`."""
+    with closing(sqlite3.connect(store.path)) as connection, connection:
+        connection.execute(
+            "INSERT INTO task_learning_policy VALUES (?,?,0) "
+            "ON CONFLICT(scope,task) DO UPDATE SET enabled=0",
+            (store._task_scope(scope), task),
+        )
 
 
 class Host:
@@ -494,7 +510,7 @@ def test_admission_refuses_an_opted_out_first_proposer_before_the_runner_prepare
     if prepare == "refusing":
         host.refusals["prepare"] = ContractError("development_worker_busy")
     task = proposal["proposal"]["experiment"]["task_id"]
-    service.storage.restrict_learning(request["scope"], task, False)
+    opt_out_as_before(service.storage, request["scope"], task)
     result = service.execute(request)
     assert result["status"] == "denied"
     assert result["reasons"] == ["experiment_context_deleted_or_opted_out"]
