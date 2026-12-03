@@ -284,6 +284,30 @@ class Experiments:
         except ContractError, OSError:
             return False
 
+    def finish_deleted_cancels(self, scope: Mapping[str, str]) -> None:
+        """Advance each run of the scope that a deletion left `cancel_pending` (#227).
+
+        Called only once the deletion or the import is committed; the answers are not read.
+        """
+        if self.runner is None:
+            return
+        try:
+            scope = dict(scope)
+            for identity in self.storage.deleted_experiments_waiting(scope):
+                self.execute(
+                    {
+                        "schema_version": "1",
+                        "scope": dict(scope),
+                        "comparison_experiment_id": identity,
+                        "action": "advance",
+                        "background": False,
+                    }
+                )
+        except Exception:  # noqa: BLE001
+            # The deletion is committed. A runner or a store that fails here leaves the run
+            # cancel_pending for the next call, and never fails the deletion (#227).
+            return
+
     def _advance(
         self, scope: Mapping[str, str], identity: str, job: dict[str, Any]
     ) -> dict[str, Any]:

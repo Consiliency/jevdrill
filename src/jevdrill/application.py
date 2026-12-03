@@ -1389,9 +1389,12 @@ class Application:
     def recover(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         from .maintenance import Maintenance
 
-        return dict(
+        result = dict(
             parse_contract("RecoveryResult", Maintenance(self.storage).recover(payload)).payload()
         )
+        if result["status"] == "imported":
+            self.experiments.finish_deleted_cancels(payload["scope"])
+        return result
 
     def replay(self, scope: Mapping[str, str], decision_id: str) -> dict[str, Any] | None:
         parse_contract(
@@ -1410,7 +1413,9 @@ class Application:
         parse_contract(
             "DeleteRequest", {"schema_version": "1", "scope": dict(scope), "task_id": task_id}
         )
-        return {"schema_version": "1", **self.storage.delete_task(scope, task_id)}
+        response = {"schema_version": "1", **self.storage.delete_task(scope, task_id)}
+        self.experiments.finish_deleted_cancels(scope)
+        return response
 
 
 def open_application(path: Path, deadline: float | None = None) -> Application:
