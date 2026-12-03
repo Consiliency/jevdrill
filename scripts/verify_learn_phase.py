@@ -544,16 +544,28 @@ def extra_arguments(os_name):
     return [*EXTRA_COMMAND, *(WINDOWS_EXTRA_FILES if os_name == "Windows" else ())]
 
 
+# How long one test may run before pytest writes every thread's stack to the command's output
+# (`faulthandler_timeout`). It is a diagnostic for a test that hangs, and it stops nothing.
+# HOST's command and the ROUTE test command use 30. LEARN's slowest test has taken up to 60
+# seconds on a hosted runner, so 30 very likely asked for the dump in most runs. On Windows the
+# interpreter crashed once while such a dump was being written (Consiliency/jevdrill#251); that
+# the dump caused the crash is not shown. 180 is three times the slowest time seen. A test that
+# begins to hang in about the first 420 seconds of LEARN's part still gets its dump before the
+# bound; one that begins later is stopped without it. The EXPERIMENT verifier's own command
+# takes its flags from `learn_command`.
+TEST_DUMP_SECONDS = 180
+
+
 def learn_command(python, temporary):
-    """LEARN's own command: its controls' files, with the flags HOST's command uses; the
-    installed control is left out by name and runs in a command of its own."""
+    """LEARN's own command: its controls' files, with the flags HOST's command uses and LEARN's
+    own dump limit; the installed control is left out by name and runs in a command of its own."""
     return [
         str(python),
         "-m",
         "pytest",
         "-q",
         "-o",
-        "faulthandler_timeout=30",
+        f"faulthandler_timeout={TEST_DUMP_SECONDS}",
         *learn_test_paths(),
         "--deselect",
         INSTALLED_CONTROL,
@@ -569,7 +581,7 @@ def installed_command(python, temporary):
         "pytest",
         "-q",
         "-o",
-        "faulthandler_timeout=30",
+        f"faulthandler_timeout={TEST_DUMP_SECONDS}",
         INSTALLED_CONTROL,
         f"--junitxml={Path(temporary) / 'installed.xml'}",
         f"--basetemp={Path(temporary) / 'installed-tests'}",
