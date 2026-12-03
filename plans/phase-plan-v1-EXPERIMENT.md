@@ -26,6 +26,11 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > that adds this clause, read by three seats; SL-3's words, the lane index's
 > line for it, the row that names the runtime verifier's tests, declared change
 > 8 and the row for Consiliency/jevdrill#104 were changed or added by the pull
+> request that adds this clause, read by three seats; SL-4's words and its two
+> lines of the lane index, the paragraphs on what is held at the tag and what
+> exists nowhere, the row for the reducer's own controls, the row on policies
+> made stale, the deliverable commands, declared change 9 and the rows for
+> Consiliency/jevdrill#102, #104 and #236 were changed or added by the pull
 > request that adds this clause, read by three seats. This is a reviewed plan.
 > It verifies no criterion.
 
@@ -72,18 +77,19 @@ lanes and the fixes merged beside them.
 | A rank or cost that is not an integer is refused, and a stored one is listed (Consiliency/jevdrill#206) | Consiliency/jevdrill#209 |
 | SL-8: `tests/experiments/test_evidence_proposal_limits.py` | Consiliency/jevdrill#213 |
 
-**Held at the tag, not on `main`.** `scripts/verify_experiment_phase.py`,
-its test under `tests/verification/`, `docs/experiment-readiness.md` and
+**Held at the tag, not on `main`.** `docs/experiment-readiness.md` and
 October's `evidence/EXPERIMENT/**` except two judgment-version records.
 `scripts/verify_development_runtime.py` and its test were held there too; they
-are on `main`, re-cut by SL-3. No evidence is restored: coverage and spec-delta
-records are re-made (SL-4); receipts, verdicts and history are never committed.
+are on `main`, re-cut by SL-3. `scripts/verify_experiment_phase.py` and its
+test were held there too; they are on `main`, re-made by SL-4a around LEARN's
+verifier, and no workflow runs the verifier yet. No evidence is restored:
+coverage and spec-delta records are re-made (SL-4a, on `main`); receipts,
+verdicts and history are never committed.
 
 **Exists nowhere.** A run of the restricted container on `main`'s code; a run
 of `tests/promotion/runtime_recorded_evidence.py`, which the runtime verifier
 names, no workflow runs and pytest does not collect by its file name; a comparison path in the host
-integration; the one "D new" control left (the reducer's owner-input report,
-SL-4); a completed study record.
+integration; a completed study record.
 
 **History, once.** On 2026-09-29 the owner made an exception for a development calibration pilot (`specs/jevdrill-design-input.md:588`). The roadmap's JD-078 note (`specs/phase-plans-v1.md:277`) names that pilot's caps: they are the record of the pilot, not a limit for or a grant of anything here. On 2026-10-09 the owner approved one study authority of at most 28.20 USD; it expired on 2026-10-15, and its one run stopped incomplete (`docs/evaluation-protocol.md:21`). The October authority names the image `sha256:70af8b01bcbd3a008522f36ea07b679f14f9ad3fb721868cf0cc3f80b7e3f958` (`scripts/verify_discovery_calibration.py:408` at the tag `pr1-final-record`; the script on `main` no longer holds it), a local id with no registry reference. None of this carries forward.
 
@@ -173,7 +179,7 @@ verified.
 | 1, 3 | Predefined quality floors/tolerances | Calibration required and frozen before exposure, `evaluation.py:273-274`, `:320-322` | main the evaluation test. The values: not covered: needs an owner input (Q-12, Q-13) | Evidence passing without calibration fixed first | synthetic; native CI run; needs an owner input |
 | 1 | Bounded rollout | `storage.py:290` | main `test_lifecycle.py::test_concurrent_routes_cannot_exceed_rollout_cap` | More concurrent routes than the authority's limit | native CI run |
 | 1 | The release holdout remains untouched | A definition's case can be only `policy_holdout` or `policy_regression` (`baml_src/contracts.baml:342-345`), and both are required (`analysis.py:480-481`); an evaluator's case must keep its registered split (`analysis.py:547-552`); an assembled record with a `release_holdout` case does not pass (`evaluation.py:314-315`) | main the evaluation test (`release_holdout` refused in an assembled record with no other fault), `tests/promotion/test_policy_limits.py::test_a_release_holdout_case_is_not_registered_or_graded`, `::test_an_evaluators_release_holdout_case_is_not_assessed`. Two limits as built. An assembled record with a fault that is checked earlier is classified by that fault and not by its release-holdout label (`evaluation.py:273-313`; for a critical regression or a failed mandatory requirement, Consiliency/jevdrill#102, item 12). And every check here reads the split a case is labelled with: which data an evaluator read is not observed | A release-holdout case registered or graded; an evaluator's release-holdout case assessed; an assembled record with a release-holdout case passing | synthetic; native CI run |
-| 1 | Revalidate policies made stale by deletion | `storage.py:780-817`; `analysis.py:625-631` | main `test_lifecycle.py::test_deleted_supporting_data_invalidates_active_policy`, `::test_optout_only_invalidates_policies_using_the_affected_task`, `tests/promotion/test_policy_limits.py::test_an_unrelated_active_policy_stays_active_and_ordered` [2] (a task of another policy deleted, or opted out, while the unrelated one is active) | A policy active after its data is deleted, or an unrelated one stale | native CI run |
+| 1 | Revalidate policies made stale by deletion | `storage.py:869-906`; `analysis.py:625-631` | main `test_lifecycle.py::test_deleted_supporting_data_invalidates_active_policy`, `::test_optout_only_invalidates_policies_using_the_affected_task`, `tests/promotion/test_policy_limits.py::test_an_unrelated_active_policy_stays_active_and_ordered` [2] (a task of another policy deleted, or opted out, while the unrelated one is active). Validated again: not covered. A policy made stale is taken out of use and stays stale; registering the same revision again returns the stale record (`analysis.py:470-473`). No test registers, evaluates and activates a new revision after a policy went stale, and a new revision's evaluation is refused where its held-out data was already exposed (`tests/storage/test_task_deletion_rows.py:200-217`). What "revalidate" asks is the owner's reading (Consiliency/jevdrill#236) | A policy active after its data is deleted, or an unrelated one stale | native CI run; needs an owner input |
 | 1 | Regression rolls back affected scopes and suspends the version, with verified fallback | `analysis.py:639-662` | main `test_lifecycle.py::test_regression_restores_only_current_verified_previous_policy`, `test_experiment_limits.py::test_regression_leaves_another_task_group_active`, `::test_policy_orders_nothing_for_another_objective` (`analysis.py:663-664`) | A regressed version left active, a stale previous one brought back, an unaffected scope rolled back, or a policy applied across objectives | native CI run |
 
 **EC-EXPERIMENT-4** (`specs/phase-plans-v1.md:272`). Part 3: what the
@@ -320,7 +326,7 @@ its evidence read to its last request and reads the queue once for each task
 | 1 | No retry or fallback | `experiments.py:334-338` | main the uncertain-judgment test, `test_development.py::test_development_provider_failures_never_retry` [3], `test_execution.py::test_lost_ack_restart_polls_without_redispatch`. Fallback: not covered; no test observes another endpoint | A second request after a failure or lost acknowledgment | simulated; native CI run |
 | 1, 2 | Generated code requires restricted containers | As EC-EXPERIMENT-2 | As there | As there | As there |
 | 1 | Policy promotion remains disabled | `application.py:1397-1399`; `analysis.py:372-373`; `evaluation.py:266` | main `test_lifecycle.py::test_no_configured_evaluator_cannot_register_or_self_authorize` (a default lifecycle refuses), `tests/cli/test_experiments.py::test_real_cli_blocks_critical_regression_without_promoting` | A default lifecycle that registers, or an assessment authorizing promotion | native CI run |
-| 1 | EXPERIMENT reducer rejects invalid receipts (plan-level) | D `scripts/verify_experiment_phase.py` | D `tests/verification/test_experiment_phase.py::test_original_reducer_requires_current_native_controls` [12, plus one per new rejection], `::test_operational_reducer_requires_exact_named_checks_commands_image_and_artifacts` [6], `::test_reducer_rejects_missing_inherited_route_parameter` [one per inherited ROUTE control], main `tests/verification/test_development_runtime.py::test_runtime_evidence_requires_every_test_successfully` [8], `::test_runtime_evidence_rejects_missing_or_malformed_xml`, `::test_recorded_runtime_evidence_requires_both_controls`; D new: owner-input clauses reported not covered | A fault passing or not raising its own error; a valid receipt rejected | native CI run |
+| 1 | EXPERIMENT reducer rejects invalid receipts (plan-level) | `scripts/verify_experiment_phase.py` | main `tests/verification/test_experiment_phase.py::test_reducer_rejects_each_native_fault_with_its_own_error` [43], `::test_reducer_rejects_each_runtime_fault_with_its_own_error` [22], `::test_reducer_rejects_a_control_missing_from_the_learn_call` [13], `::test_owner_input_clauses_are_reported_not_covered_and_the_verdict_is_blocked`, `tests/verification/test_development_runtime.py::test_runtime_evidence_requires_every_test_successfully` [8], `::test_runtime_evidence_rejects_missing_or_malformed_xml`, `::test_recorded_runtime_evidence_requires_both_controls` | A fault passing or not raising its own error; a valid receipt rejected | native CI run |
 | 1, 2 | IF-0-EXPERIMENT-1 | Reducer: every clause covered, its controls passed where they run, three native receipts and the runtime receipt of one run, the inherited LEARN reduction without error | As the reducer | A gate produced with a clause not covered, a platform or the runtime job missing, or receipts of different runs | native CI run, no model called; needs the host integration; needs a container |
 
 ## Readings and points settled
@@ -380,14 +386,16 @@ deliverable and no other runner is requested.
 ## Lane Index & Dependencies
 
 SL-1 and SL-7 were each cut as two lanes. SL-1a, SL-2, SL-6, SL-7a, SL-7b and
-SL-8 are on `main`.
+SL-8 are on `main`. SL-4 was cut as two lanes too; "SL-4" elsewhere in this
+plan means SL-4a and SL-4b.
 
 - SL-1a — Judge credential, stored key and runtime reasons (on `main`, Consiliency/jevdrill#199); Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-1b — Study tooling defect fixes; Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-2 — Admission and runtime controls (on `main`, Consiliency/jevdrill#190); Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-3 — Runtime proof (the verifier on `main`, by the pull request that adds these words; its container checks not yet run); Depends on: (none); Blocks: SL-4; Parallel-safe: no
-- SL-4 — Verifier and workflow; Depends on: SL-1a, SL-1b, SL-2, SL-3, SL-6, SL-7a, SL-7b, SL-8, LEARN's verifier lane on `main`; Blocks: SL-5; Parallel-safe: no
-- SL-5 — Readiness doc; Depends on: SL-4 and one dispatched run; Blocks: (none); Parallel-safe: no
+- SL-4a — Verifier (on `main`, by the pull request that adds these words; no workflow runs it); Depends on: SL-1a, SL-1b, SL-2, SL-3, SL-6, SL-7a, SL-7b, SL-8, LEARN's verifier lane on `main`; Blocks: SL-4b; Parallel-safe: no
+- SL-4b — Workflow, then one dispatched run; Depends on: SL-4a; Blocks: SL-5; Parallel-safe: no
+- SL-5 — Readiness doc; Depends on: SL-4b and its one dispatched run; Blocks: (none); Parallel-safe: no
 - SL-6 — Opted-out tasks left out of the count (on `main`, Consiliency/jevdrill#203); Depends on: (none); Blocks: SL-4, SL-7a; Parallel-safe: no
 - SL-7a — A proposal whose proposing task opted out (on `main`, Consiliency/jevdrill#205); Depends on: SL-6; Blocks: SL-4, SL-7b; Parallel-safe: no
 - SL-7b — Proposals from saved evidence (on `main`, Consiliency/jevdrill#207); Depends on: SL-7a; Blocks: SL-4, SL-8; Parallel-safe: no
@@ -506,9 +514,10 @@ SL-8 are on `main`.
   checks, all true, with all four files. Each has a test that fails without it.
   Not run, by this pull request or by any workflow on `main`: the ten container
   checks, and the two functions that ask docker for the image's record and for
-  its versions. The checks' code is the held code, moved. Not built, and SL-4's: the
-  command and the workflow job; the guard that goes by the job's result and not
-  by its files; the reducer's reading of the receipt. Not known until that job
+  its versions. The checks' code is the held code, moved. Built by SL-4a: the
+  command, and the reducer's reading of the receipt. Not built, and SL-4b's: the
+  workflow job, and the guard that goes by the job's result and not by its
+  files. Not known until that job
   runs: whether docker on a hosted runner reports the pinned digest for the
   pulled image, and whether October's time limits hold there.
 
@@ -523,7 +532,9 @@ SL-8 are on `main`.
   `.github/workflows/experiment-phase.yml` (new),
   `evidence/EXPERIMENT/coverage.json`, `evidence/EXPERIMENT/spec-delta.json`,
   the EXPERIMENT lines of `.gitignore` and
-  `tests/verification/test_route_phase.py`.
+  `tests/verification/test_route_phase.py`. SL-4a owns the verifier, its test,
+  the two records and the two ignore lines; SL-4b owns the workflow, the lines
+  of `test_route_phase.py` and the tests of the workflow's shape.
 - **Delivers:** the held verifier and tests with every declared change; the
   workflow, dispatch only, `permissions: contents: read`, no secret, no
   registry login, its reduce job needing the three native jobs and the runtime
@@ -531,6 +542,28 @@ SL-8 are on `main`.
   loopback as in the HOST plan. `experiment.yml` keeps its triggers
   as the offline diagnostic; no workflow a pull request or push triggers checks
   out the host integration or pulls an image.
+- **On `main`** (SL-4a, by the pull request that adds this item). Built: the
+  verifier, re-made to make one unmodified call of LEARN's collector and then
+  run its own command, static check and provenance probe, each in a child with
+  LEARN's allowlisted environment; a reducer that counts each control from one
+  command, reads the runtime job's receipt and its four files from a directory
+  it is given, reports LEARN's reduction apart and reports every clause as
+  covered, not covered or deferred; the coverage and closeout records. Its own
+  command selects the 229 test cases of this plan's tables that no phase
+  command ran before. Each fault id of its two fault tests, each refusal of a
+  linked directory, receipt or artifact, and the guard on the artifact read,
+  has a case that fails when its check is taken out. Checks that share a line
+  were taken out together, so not every check is shown apart; the static
+  check's environment check, for one, has no case of its own, and neither has
+  a runtime receipt whose read fails. Not run,
+  by this pull request or by any workflow on `main`: this verifier's
+  collection, its reduction of real receipts, and the runtime job. No verdict
+  of it exists. Not built, and SL-4b's: the workflow, its guard on the two
+  jobs' results, and the tests of the workflow's shape. Not known until the
+  workflow is dispatched: whether this verifier's own command passes and keeps
+  its 600-second bound on hosted runners; whether LEARN's and HOST's parts
+  still reduce clean on `main`'s code; everything SL-3's item says of the
+  container.
 
 ### SL-5 — Readiness doc
 
@@ -629,8 +662,8 @@ Deliverables (the verifier commands are `experiment-phase.yml` steps):
 ```sh
 uv run python -m pytest -q tests/verification/test_experiment_phase.py tests/verification/test_development_runtime.py
 uv run python scripts/verify_experiment_phase.py --local-only --agent-harness .host/companion
-# the runtime job's step is this verifier's; it calls `prove` of scripts/verify_development_runtime.py with the local image id of the pinned digest. Its command line is fixed with SL-4.
-uv run python scripts/verify_experiment_phase.py --reduce-only --agent-harness .host/companion
+uv run python scripts/verify_experiment_phase.py --runtime <local image id of the pinned digest> --out <an empty directory outside the checkout>
+uv run python scripts/verify_experiment_phase.py --reduce-only --agent-harness .host/companion --runtime-receipt <that directory, as the reduce job downloads it>
 gh workflow run experiment-phase.yml --repo Consiliency/jevdrill --ref main -f companion_ref=<40-hex commit SHA>
 ```
 
@@ -693,6 +726,14 @@ never committed.
    names no criterion or coverage, and passes only with exactly the eleven
    named checks. Reason: the held command loaded a file that is not on `main`,
    and SL-3 depends on nothing; Consiliency/jevdrill#104, points 2, 4 and 5.
+9. This verifier wraps LEARN's as LEARN's wraps HOST's: one unmodified call of
+   LEARN's collector in a child, from the step's environment, then its own
+   command, static check and provenance probe. It adds nothing to LEARN's
+   command and edits no other verifier. Each control is counted from one
+   command; LEARN's reduction is reported apart; a run from a ref other than
+   `main` is named and lists no gate. Reason: the held verifier took three
+   names from LEARN's verifier that the re-cut one does not have, and added its
+   paths to LEARN's command.
 
 ## Acceptance Criteria
 
@@ -746,7 +787,9 @@ never committed.
 | Consiliency/jevdrill#202 | Not SL-1a's: `DevelopmentRunner`'s own handling of a credential; a lane for it has its own scope ruling, none yet; open |
 | Consiliency/jevdrill#211, #212 | Open; no lane yet |
 | Consiliency/jevdrill#215 | Controls added for three rows, and one falsifier reworded, by the pull request that adds this row |
-| Consiliency/jevdrill#104 | Points 2 and 5 built, and point 4 in part, by SL-3 (the pull request that adds this row). Points 1, 3, 6, 7, 8 and 9, and the rest of point 4, are SL-4's; open |
+| Consiliency/jevdrill#104 | Points 2 and 5, and point 4 in part, by SL-3. Points 1, 3, 6 and 9, and the verifier's half of point 7, by SL-4a (the pull request that changes this row). Point 8, the rest of points 4 and 7, are SL-4b's; open |
+| Consiliency/jevdrill#102, item 12 | A stated limit of the release-holdout clause in the coverage record; no change under `src/`; open |
+| Consiliency/jevdrill#236 | The row is split: made stale and taken out of use, covered; validated again, not covered. What the clause asks is the owner's; open |
 | The image; the held evidence inputs; malformed receipts and receipt-building tests; the runtime proof that `docs/contract-decisions.md:48` says is not run | Declared changes 1 to 3, 5 and 7; SL-3 and SL-4 |
 | Blocked by design | The rule under "The verifier" |
 | ROUTE verifier not reopened except for a defect this verifier exposes; the deadline-failure rule | Stated limits, standing |
