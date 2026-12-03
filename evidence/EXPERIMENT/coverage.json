@@ -1,0 +1,1596 @@
+{
+  "schema_version": 2,
+  "phase": "EXPERIMENT",
+  "controls": {
+    "tests/application/test_experiments.py::test_queue_survives_restart_deduplicates_and_counts_distinct_tasks": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/application/test_experiments.py::test_queue_priority_and_scope_isolation": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/application/test_experiments.py::test_proposal_cannot_self_authorize": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/application/test_experiments.py::test_a_rank_or_cost_written_as_a_float_is_refused_and_nothing_stored": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/application/test_experiments.py::test_a_stored_rank_or_cost_written_as_a_float_is_listed_as_an_integer": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/storage/test_experiments.py::test_opted_out_equivalent_recurrence_cannot_increase_priority": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_experiments.py::test_task_opting_out_after_it_was_counted_leaves_the_count_and_the_score": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_experiments.py::test_resolved_settings_disable_even_an_enabled_grant": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_experiments.py::test_settings_opt_out_after_admission_prevents_dispatch": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_experiments.py::test_all_grant_scope_fields_bind_admission": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 4,
+        "Darwin": 4,
+        "Windows": 4
+      }
+    },
+    "tests/storage/test_experiments.py::test_opt_out_lowers_a_proposal_in_the_order": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_experiments.py::test_proposal_leaves_the_list_when_every_counted_task_opted_out": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_experiments.py::test_first_proposer_opting_out_takes_the_proposal_off_the_list": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_experiments.py::test_equal_proposal_is_recorded_afresh_when_the_first_proposer_opted_out": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/storage/test_experiments.py::test_withdrawn_proposal_does_not_return_through_an_equal_proposal": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_experiment_limits.py::test_order_follows_each_factor_alone": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/experiments/test_experiment_limits.py::test_stated_counts_bound_plans_and_admissions": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/experiments/test_experiment_limits.py::test_each_compute_or_time_limit_above_authority_is_refused": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/experiments/test_experiment_limits.py::test_host_memory_below_the_stated_limit_is_refused": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_experiment_limits.py::test_daily_cap_alone_today_and_tomorrow": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/experiments/test_experiment_limits.py::test_proposal_missing_a_limit_stores_nothing": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 5,
+        "Darwin": 5,
+        "Windows": 5
+      }
+    },
+    "tests/experiments/test_experiment_limits.py::test_admission_missing_a_cap_reserves_nothing": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 4,
+        "Darwin": 4,
+        "Windows": 4
+      }
+    },
+    "tests/experiments/test_experiment_limits.py::test_immediate_mode_sends_nothing_after_the_deadline": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/experiments/test_experiment_limits.py::test_internal_readiness_needs_container_and_no_network": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 4,
+        "Darwin": 4,
+        "Windows": 4
+      }
+    },
+    "tests/experiments/test_experiment_limits.py::test_prepare_refused_without_a_container_runtime": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 7,
+        "Darwin": 7,
+        "Windows": 7
+      }
+    },
+    "tests/experiments/test_experiment_limits.py::test_regression_leaves_another_task_group_active": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_experiment_limits.py::test_policy_orders_nothing_for_another_objective": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_execution.py::test_authority_denials_never_dispatch_or_reserve": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 8,
+        "Darwin": 8,
+        "Windows": 8
+      }
+    },
+    "tests/experiments/test_execution.py::test_default_has_no_authority_or_runner": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_execution.py::test_current_host_readiness_required": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 11,
+        "Darwin": 11,
+        "Windows": 11
+      }
+    },
+    "tests/experiments/test_execution.py::test_spend_reservations_survive_deletion_and_daily_rollover": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_execution.py::test_recheck_before_dispatch_cancels_safely": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 5,
+        "Darwin": 5,
+        "Windows": 5
+      }
+    },
+    "tests/experiments/test_execution.py::test_cancellation_waits_for_cleanup_even_after_restart": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_execution.py::test_absent_host_after_dispatch_checkpoint_is_canceled_without_retry": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_execution.py::test_deletion_during_start_cannot_restore_content_or_accept_late_result": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_execution.py::test_completed_receipt_keeps_preference_separate_and_checks_binding": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_execution.py::test_admission_reserves_whole_run_without_dispatch_and_retries_reuse": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_execution.py::test_lost_ack_restart_polls_without_redispatch": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/cli/test_experiments.py::test_real_cli_lists_experiments_without_enabling_execution": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/cli/test_experiments.py::test_real_cli_blocks_critical_regression_without_promoting": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_development.py::test_actual_immediate_host_acceptance_is_bounded_and_not_redispatched": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_development.py::test_development_worker_rechecks_frozen_inputs_and_authority": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 5,
+        "Darwin": 5,
+        "Windows": 5
+      }
+    },
+    "tests/experiments/test_development.py::test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_development.py::test_development_cancel_inflight_waits_and_prevents_second_call": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_development.py::test_development_missing_usage_stays_unknown": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_development.py::test_development_provider_failures_never_retry": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/experiments/test_development_grader.py::test_native_macos_or_windows_requires_linux_grading_worker": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/promotion/test_recorded_evidence.py::test_recorded_evaluator_binds_real_durable_comparisons_without_new_calls": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/promotion/test_recorded_evidence.py::test_evaluation_requires_durable_exposure": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/promotion/test_lifecycle.py::test_grant_required_and_bounded_routes_survive_restart": {
+      "source": "learn_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/promotion/test_lifecycle.py::test_promotion_authority_cannot_cross_declared_scope": {
+      "source": "learn_call",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/promotion/test_lifecycle.py::test_negative_evidence_cannot_promote": {
+      "source": "learn_call",
+      "counts": {
+        "Linux": 6,
+        "Darwin": 6,
+        "Windows": 6
+      }
+    },
+    "tests/promotion/test_lifecycle.py::test_frozen_exposure_precedes_evaluator_and_cannot_be_repeated": {
+      "source": "learn_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/promotion/test_lifecycle.py::test_concurrent_routes_cannot_exceed_rollout_cap": {
+      "source": "learn_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/promotion/test_lifecycle.py::test_deleted_supporting_data_invalidates_active_policy": {
+      "source": "learn_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/promotion/test_lifecycle.py::test_optout_only_invalidates_policies_using_the_affected_task": {
+      "source": "learn_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/promotion/test_lifecycle.py::test_regression_restores_only_current_verified_previous_policy": {
+      "source": "learn_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/promotion/test_lifecycle.py::test_no_configured_evaluator_cannot_register_or_self_authorize": {
+      "source": "learn_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/evaluation/test_policy_evaluation.py::test_missing_incompatible_exposed_or_noncontrolled_evidence_never_passes": {
+      "source": "learn_call",
+      "counts": {
+        "Linux": 12,
+        "Darwin": 12,
+        "Windows": 12
+      }
+    },
+    "tests/evaluation/test_policy_evaluation.py::test_each_policy_split_needs_enough_independent_pairs_and_uncertainty": {
+      "source": "learn_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/promotion/test_policy_limits.py::test_a_release_holdout_case_is_not_registered_or_graded": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/promotion/test_policy_limits.py::test_an_evaluators_release_holdout_case_is_not_assessed": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/promotion/test_policy_limits.py::test_an_unrelated_active_policy_stays_active_and_ordered": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/verification/test_discovery_calibration.py::test_produced_duration_accepts_complete_overhead_and_rejects_omission": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/verification/test_discovery_calibration.py::test_critical_regression_is_observed_but_missing_outcome_remains_unknown": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/verification/test_discovery_calibration.py::test_linked_study_rejects_provenance_configuration_overhead_and_executor_substitutes": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 17,
+        "Darwin": 17,
+        "Windows": 17
+      }
+    },
+    "tests/experiments/test_evidence_proposals.py::test_builds_one_proposal_with_one_row_for_each_contributor": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_evidence_proposals.py::test_refused_and_nothing_written": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 5,
+        "Darwin": 5,
+        "Windows": 5
+      }
+    },
+    "tests/experiments/test_evidence_proposals.py::test_a_rank_or_cost_that_is_not_an_integer_is_refused_and_nothing_written": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/experiments/test_evidence_proposals.py::test_the_same_request_again_adds_no_proposal_and_no_row": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_evidence_proposals.py::test_a_refusal_at_the_last_contributor_leaves_nothing_of_the_build": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_evidence_proposals.py::test_an_experiment_request_with_an_invalid_scope_is_still_refused_before_storage_opens": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_nothing_is_proposed_without_a_request": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 5,
+        "Darwin": 5,
+        "Windows": 5
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_refused_source_and_nothing_written": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 4,
+        "Darwin": 4,
+        "Windows": 4
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_refused_setting_and_nothing_written": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_a_required_input_left_out_is_refused_and_nothing_written": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 7,
+        "Darwin": 7,
+        "Windows": 7
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_the_stored_proposal_states_only_what_the_request_stated": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_a_contributor_opted_out_before_the_build_gets_no_row": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_a_contributor_change_seen_inside_the_build_leaves_nothing": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_a_second_writer_waits_for_the_build": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_a_build_changes_no_table_column_or_version": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_a_deleted_contributor_takes_the_proposal_and_a_rebuild_is_new": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 12,
+        "Darwin": 12,
+        "Windows": 12
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_objective_deletion_leaves_the_proposal_and_refuses_admission_for_its_first_proposer": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_opt_out_by_each_writer_lowers_the_count_and_keeps_the_row": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_a_build_merges_into_a_callers_equal_proposal": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_a_build_is_recorded_afresh_where_the_first_proposer_opted_out": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_a_task_no_longer_in_the_group_stays_counted": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_evidence_proposal_limits.py::test_the_later_discovery_and_route_are_the_same_with_a_build": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_opt_out_withdrawal.py::test_each_writer_withdraws_the_first_proposers_proposal": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/experiments/test_opt_out_withdrawal.py::test_the_same_requests_again_after_a_withdrawal": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_opt_out_withdrawal.py::test_an_unfinished_run_is_stopped_at_its_next_advance": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/experiments/test_opt_out_withdrawal.py::test_a_finished_run_keeps_its_record": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_opt_out_withdrawal.py::test_a_queue_canceled_proposal_is_withdrawn_too": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_opt_out_withdrawal.py::test_deleting_the_opted_out_task_still_strips_its_run": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 4,
+        "Darwin": 4,
+        "Windows": 4
+      }
+    },
+    "tests/experiments/test_opt_out_withdrawal.py::test_a_proposal_hidden_by_an_earlier_version_is_swept_at_the_next_proposal": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/experiments/test_opt_out_withdrawal.py::test_a_second_opt_out_of_the_same_task_touches_nothing": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_opt_out_withdrawal.py::test_a_proposal_recorded_under_a_withdrawn_identity_does_not_start_its_run": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/experiments/test_opt_out_withdrawal.py::test_deleting_a_task_again_leaves_a_run_canceled_earlier_as_it_was": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/experiments/test_opt_out_withdrawal.py::test_a_build_sweeps_a_proposal_hidden_by_an_earlier_version_and_no_other": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/application/test_learning_limits.py::test_identical_inputs_give_the_same_later_discovery_and_route": {
+      "source": "learn_call",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/contracts/test_boundaries.py::test_terminal_events_and_experiment_authority_transitions": {
+      "source": "learn_call",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/experiments/test_development_judge.py::test_uncertain_judgments_never_retry_refund_or_accept_wrong_model": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 5,
+        "Darwin": 5,
+        "Windows": 5
+      }
+    },
+    "tests/experiments/test_development_reservation.py::test_the_reservation_is_stored_when_the_request_arrives": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 2,
+        "Darwin": 2,
+        "Windows": 2
+      }
+    },
+    "tests/verification/test_development_runtime.py::test_runtime_evidence_requires_every_test_successfully": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 8,
+        "Darwin": 8,
+        "Windows": 8
+      }
+    },
+    "tests/verification/test_development_runtime.py::test_runtime_evidence_rejects_missing_or_malformed_xml": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/verification/test_development_runtime.py::test_recorded_runtime_evidence_requires_both_controls": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
+    "tests/verification/test_experiment_phase.py::test_reducer_rejects_each_native_fault_with_its_own_error": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 43,
+        "Darwin": 43,
+        "Windows": 43
+      }
+    },
+    "tests/verification/test_experiment_phase.py::test_reducer_rejects_each_runtime_fault_with_its_own_error": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 22,
+        "Darwin": 22,
+        "Windows": 22
+      }
+    },
+    "tests/verification/test_experiment_phase.py::test_reducer_rejects_a_control_missing_from_the_learn_call": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 13,
+        "Darwin": 13,
+        "Windows": 13
+      }
+    },
+    "tests/verification/test_experiment_phase.py::test_owner_input_clauses_are_reported_not_covered_and_the_verdict_is_blocked": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    }
+  },
+  "gate_controls": [
+    "tests/verification/test_experiment_phase.py::test_reducer_rejects_each_native_fault_with_its_own_error",
+    "tests/verification/test_experiment_phase.py::test_reducer_rejects_each_runtime_fault_with_its_own_error",
+    "tests/verification/test_experiment_phase.py::test_reducer_rejects_a_control_missing_from_the_learn_call",
+    "tests/verification/test_experiment_phase.py::test_owner_input_clauses_are_reported_not_covered_and_the_verdict_is_blocked"
+  ],
+  "runtime": {
+    "receipt": "development-runtime.json",
+    "checks": [
+      "actual_baml_local_provider_and_restricted_evaluation",
+      "container_and_detached_child_removed_after_worker_death",
+      "container_client_retains_worker_custody",
+      "custody_released_after_container_exit",
+      "detached_child_observed",
+      "independent_grader_uses_restricted_runtime_and_external_answers",
+      "recorded_comparisons_use_independent_restricted_grader",
+      "restricted_container_limits",
+      "source_unchanged",
+      "unavailable_image_observed",
+      "unavailable_image_rejected_by_runtime_probe"
+    ],
+    "runtime_tests": [
+      "test_development_pair_uses_actual_baml_and_persistent_receipts",
+      "test_development_cancel_before_start_survives_restart",
+      "test_development_recovery_never_repeats_uncertain_call",
+      "test_development_cancel_inflight_waits_and_prevents_second_call",
+      "test_development_two_workers_cannot_dispatch_twice",
+      "test_development_killed_worker_recovers_without_another_call",
+      "test_actual_immediate_host_acceptance_is_bounded_and_not_redispatched",
+      "test_actual_baml_artifact_worker_preserves_independent_checks[review]",
+      "test_actual_baml_artifact_worker_preserves_independent_checks[documentation]",
+      "test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation",
+      "test_five_arm_comparison_reserves_once_and_survives_restart_without_redispatch",
+      "test_five_arm_cancellation_during_third_request_prevents_fourth_and_recovery_retry"
+    ],
+    "recorded_tests": [
+      "test_recorded_comparison_uses_restricted_grader[runtime_good]",
+      "test_recorded_comparison_uses_restricted_grader[runtime_bad]"
+    ],
+    "selected_twice": [
+      "tests/experiments/test_development.py::test_actual_immediate_host_acceptance_is_bounded_and_not_redispatched",
+      "tests/experiments/test_development.py::test_development_cancel_inflight_waits_and_prevents_second_call",
+      "tests/experiments/test_development.py::test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation"
+    ],
+    "selected_twice_note": "These tests are selected twice: by this verifier's own command, with the stand-in container, and by the runtime job's command, with the image. The two are recorded in two different receipts and show two different things. This record says which tests are selected, not that either command has run."
+  },
+  "clauses": {
+    "EC-EXPERIMENT-1/deduplicated-proposals": {
+      "criterion": "EC-EXPERIMENT-1",
+      "status": "covered",
+      "controls": [
+        "tests/application/test_experiments.py::test_queue_survives_restart_deduplicates_and_counts_distinct_tasks"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-1/prioritize-recurring-uncertainty-and-expected-benefit": {
+      "criterion": "EC-EXPERIMENT-1",
+      "status": "covered",
+      "controls": [
+        "tests/application/test_experiments.py::test_queue_survives_restart_deduplicates_and_counts_distinct_tasks",
+        "tests/application/test_experiments.py::test_queue_priority_and_scope_isolation",
+        "tests/storage/test_experiments.py::test_opted_out_equivalent_recurrence_cannot_increase_priority",
+        "tests/storage/test_experiments.py::test_task_opting_out_after_it_was_counted_leaves_the_count_and_the_score",
+        "tests/experiments/test_experiment_limits.py::test_order_follows_each_factor_alone"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-1/only-after-explicit-experiment-enablement": {
+      "criterion": "EC-EXPERIMENT-1",
+      "status": "covered",
+      "controls": [
+        "tests/storage/test_experiments.py::test_resolved_settings_disable_even_an_enabled_grant",
+        "tests/storage/test_experiments.py::test_settings_opt_out_after_admission_prevents_dispatch"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-1/applicable-standing-authorization": {
+      "criterion": "EC-EXPERIMENT-1",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_execution.py::test_authority_denials_never_dispatch_or_reserve",
+        "tests/experiments/test_execution.py::test_default_has_no_authority_or_runner",
+        "tests/storage/test_experiments.py::test_all_grant_scope_fields_bind_admission"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-1/default-limits-one-experiment-two-candidates": {
+      "criterion": "EC-EXPERIMENT-1",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_experiment_limits.py::test_proposal_missing_a_limit_stores_nothing",
+        "tests/experiments/test_experiment_limits.py::test_admission_missing_a_cap_reserves_nothing",
+        "tests/experiments/test_experiment_limits.py::test_stated_counts_bound_plans_and_admissions"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-1/explicit-compute-and-time": {
+      "criterion": "EC-EXPERIMENT-1",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_execution.py::test_current_host_readiness_required",
+        "tests/experiments/test_experiment_limits.py::test_each_compute_or_time_limit_above_authority_is_refused",
+        "tests/experiments/test_experiment_limits.py::test_host_memory_below_the_stated_limit_is_refused"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-1/external-per-experiment-and-daily-caps": {
+      "criterion": "EC-EXPERIMENT-1",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_execution.py::test_current_host_readiness_required",
+        "tests/experiments/test_execution.py::test_spend_reservations_survive_deletion_and_daily_rollover",
+        "tests/experiments/test_experiment_limits.py::test_daily_cap_alone_today_and_tomorrow"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-1/default-counts-do-not-enable-experiments": {
+      "criterion": "EC-EXPERIMENT-1",
+      "status": "covered",
+      "controls": [
+        "tests/application/test_experiments.py::test_proposal_cannot_self_authorize",
+        "tests/cli/test_experiments.py::test_real_cli_lists_experiments_without_enabling_execution"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-1/missing-limits-block-execution": {
+      "criterion": "EC-EXPERIMENT-1",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_experiment_limits.py::test_proposal_missing_a_limit_stores_nothing",
+        "tests/experiments/test_experiment_limits.py::test_admission_missing_a_cap_reserves_nothing"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-2/immediate-host-accepted-path": {
+      "criterion": "EC-EXPERIMENT-2",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_development.py::test_actual_immediate_host_acceptance_is_bounded_and_not_redispatched",
+        "tests/experiments/test_experiment_limits.py::test_immediate_mode_sends_nothing_after_the_deadline"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-2/immediate-host-accepted-path/host-side": {
+      "criterion": "EC-EXPERIMENT-2",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "the host integration: the draft has no agent-harness comparison adapter or tests",
+      "limits": []
+    },
+    "EC-EXPERIMENT-2/deferred-and-internal-paths-respect-deadlines": {
+      "criterion": "EC-EXPERIMENT-2",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_execution.py::test_recheck_before_dispatch_cancels_safely",
+        "tests/experiments/test_development.py::test_development_worker_rechecks_frozen_inputs_and_authority"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-2/respect-isolation": {
+      "criterion": "EC-EXPERIMENT-2",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_execution.py::test_current_host_readiness_required"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-2/respect-contention": {
+      "criterion": "EC-EXPERIMENT-2",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "a test that does not exist: no experiment code receives JD-074's contention report",
+      "limits": []
+    },
+    "EC-EXPERIMENT-2/internal-code-runs-require-restricted-containers": {
+      "criterion": "EC-EXPERIMENT-2",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_experiment_limits.py::test_internal_readiness_needs_container_and_no_network"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-2/internal-code-runs-require-restricted-containers/part-2": {
+      "criterion": "EC-EXPERIMENT-2",
+      "status": "covered",
+      "controls": [
+        "development-runtime.json::checks::actual_baml_local_provider_and_restricted_evaluation",
+        "development-runtime.json::checks::container_and_detached_child_removed_after_worker_death",
+        "development-runtime.json::checks::container_client_retains_worker_custody",
+        "development-runtime.json::checks::custody_released_after_container_exit",
+        "development-runtime.json::checks::detached_child_observed",
+        "development-runtime.json::checks::independent_grader_uses_restricted_runtime_and_external_answers",
+        "development-runtime.json::checks::recorded_comparisons_use_independent_restricted_grader",
+        "development-runtime.json::checks::restricted_container_limits",
+        "development-runtime.json::checks::source_unchanged",
+        "development-runtime.json::checks::unavailable_image_observed",
+        "development-runtime.json::checks::unavailable_image_rejected_by_runtime_probe",
+        "development-runtime.json::runtime_tests::test_development_pair_uses_actual_baml_and_persistent_receipts",
+        "development-runtime.json::runtime_tests::test_development_cancel_before_start_survives_restart",
+        "development-runtime.json::runtime_tests::test_development_recovery_never_repeats_uncertain_call",
+        "development-runtime.json::runtime_tests::test_development_cancel_inflight_waits_and_prevents_second_call",
+        "development-runtime.json::runtime_tests::test_development_two_workers_cannot_dispatch_twice",
+        "development-runtime.json::runtime_tests::test_development_killed_worker_recovers_without_another_call",
+        "development-runtime.json::runtime_tests::test_actual_immediate_host_acceptance_is_bounded_and_not_redispatched",
+        "development-runtime.json::runtime_tests::test_actual_baml_artifact_worker_preserves_independent_checks[review]",
+        "development-runtime.json::runtime_tests::test_actual_baml_artifact_worker_preserves_independent_checks[documentation]",
+        "development-runtime.json::runtime_tests::test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation",
+        "development-runtime.json::runtime_tests::test_five_arm_comparison_reserves_once_and_survives_restart_without_redispatch",
+        "development-runtime.json::runtime_tests::test_five_arm_cancellation_during_third_request_prevents_fourth_and_recovery_retry",
+        "development-runtime.json::recorded_tests::test_recorded_comparison_uses_restricted_grader[runtime_good]",
+        "development-runtime.json::recorded_tests::test_recorded_comparison_uses_restricted_grader[runtime_bad]"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-2/absent-runtimes-disable-code-experiments": {
+      "criterion": "EC-EXPERIMENT-2",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_development_grader.py::test_native_macos_or_windows_requires_linux_grading_worker",
+        "tests/experiments/test_experiment_limits.py::test_prepare_refused_without_a_container_runtime"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-2/absent-runtimes-disable-code-experiments/part-2": {
+      "criterion": "EC-EXPERIMENT-2",
+      "status": "covered",
+      "controls": [
+        "development-runtime.json::checks::actual_baml_local_provider_and_restricted_evaluation",
+        "development-runtime.json::checks::container_and_detached_child_removed_after_worker_death",
+        "development-runtime.json::checks::container_client_retains_worker_custody",
+        "development-runtime.json::checks::custody_released_after_container_exit",
+        "development-runtime.json::checks::detached_child_observed",
+        "development-runtime.json::checks::independent_grader_uses_restricted_runtime_and_external_answers",
+        "development-runtime.json::checks::recorded_comparisons_use_independent_restricted_grader",
+        "development-runtime.json::checks::restricted_container_limits",
+        "development-runtime.json::checks::source_unchanged",
+        "development-runtime.json::checks::unavailable_image_observed",
+        "development-runtime.json::checks::unavailable_image_rejected_by_runtime_probe",
+        "development-runtime.json::runtime_tests::test_development_pair_uses_actual_baml_and_persistent_receipts",
+        "development-runtime.json::runtime_tests::test_development_cancel_before_start_survives_restart",
+        "development-runtime.json::runtime_tests::test_development_recovery_never_repeats_uncertain_call",
+        "development-runtime.json::runtime_tests::test_development_cancel_inflight_waits_and_prevents_second_call",
+        "development-runtime.json::runtime_tests::test_development_two_workers_cannot_dispatch_twice",
+        "development-runtime.json::runtime_tests::test_development_killed_worker_recovers_without_another_call",
+        "development-runtime.json::runtime_tests::test_actual_immediate_host_acceptance_is_bounded_and_not_redispatched",
+        "development-runtime.json::runtime_tests::test_actual_baml_artifact_worker_preserves_independent_checks[review]",
+        "development-runtime.json::runtime_tests::test_actual_baml_artifact_worker_preserves_independent_checks[documentation]",
+        "development-runtime.json::runtime_tests::test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation",
+        "development-runtime.json::runtime_tests::test_five_arm_comparison_reserves_once_and_survives_restart_without_redispatch",
+        "development-runtime.json::runtime_tests::test_five_arm_cancellation_during_third_request_prevents_fourth_and_recovery_retry",
+        "development-runtime.json::recorded_tests::test_recorded_comparison_uses_restricted_grader[runtime_good]",
+        "development-runtime.json::recorded_tests::test_recorded_comparison_uses_restricted_grader[runtime_bad]"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-2/observed-work-retains-host-isolation": {
+      "criterion": "EC-EXPERIMENT-2",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "the host integration, and a test",
+      "limits": []
+    },
+    "EC-EXPERIMENT-2/pause-cancel-unavailability-keep-honest-partial-evidence": {
+      "criterion": "EC-EXPERIMENT-2",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_development.py::test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation",
+        "tests/experiments/test_development.py::test_development_cancel_inflight_waits_and_prevents_second_call",
+        "tests/experiments/test_development.py::test_development_missing_usage_stays_unknown",
+        "tests/experiments/test_execution.py::test_cancellation_waits_for_cleanup_even_after_restart",
+        "tests/experiments/test_execution.py::test_absent_host_after_dispatch_checkpoint_is_canceled_without_retry",
+        "tests/experiments/test_execution.py::test_deletion_during_start_cannot_restore_content_or_accept_late_result"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-2/shadow-runs-never-duplicate-external-side-effects": {
+      "criterion": "EC-EXPERIMENT-2",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "a test that does not exist: none exercises a side effect",
+      "limits": []
+    },
+    "EC-EXPERIMENT-3/host-preference-remains-separate-from-checks": {
+      "criterion": "EC-EXPERIMENT-3",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_execution.py::test_completed_receipt_keeps_preference_separate_and_checks_binding"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-3/measurements-support-reclassification": {
+      "criterion": "EC-EXPERIMENT-3",
+      "status": "covered",
+      "controls": [
+        "tests/promotion/test_recorded_evidence.py::test_recorded_evaluator_binds_real_durable_comparisons_without_new_calls"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-3/policy-changes-require-separate-authority": {
+      "criterion": "EC-EXPERIMENT-3",
+      "status": "covered",
+      "controls": [
+        "tests/promotion/test_lifecycle.py::test_grant_required_and_bounded_routes_survive_restart",
+        "tests/promotion/test_lifecycle.py::test_promotion_authority_cannot_cross_declared_scope"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-3/blinded-evaluation-on-held-out-and-regression-cases": {
+      "criterion": "EC-EXPERIMENT-3",
+      "status": "covered",
+      "controls": [
+        "tests/promotion/test_recorded_evidence.py::test_recorded_evaluator_binds_real_durable_comparisons_without_new_calls",
+        "tests/evaluation/test_policy_evaluation.py::test_missing_incompatible_exposed_or_noncontrolled_evidence_never_passes",
+        "tests/evaluation/test_policy_evaluation.py::test_each_policy_split_needs_enough_independent_pairs_and_uncertainty",
+        "tests/promotion/test_lifecycle.py::test_negative_evidence_cannot_promote"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-3/blinded-evaluation-on-held-out-and-regression-cases/as-evidence": {
+      "criterion": "EC-EXPERIMENT-3",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "an owner input: a private held-out set",
+      "limits": []
+    },
+    "EC-EXPERIMENT-3/recorded-exposure": {
+      "criterion": "EC-EXPERIMENT-3",
+      "status": "covered",
+      "controls": [
+        "tests/promotion/test_lifecycle.py::test_frozen_exposure_precedes_evaluator_and_cannot_be_repeated",
+        "tests/promotion/test_recorded_evidence.py::test_evaluation_requires_durable_exposure"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-3/predefined-quality-floors-and-tolerances": {
+      "criterion": "EC-EXPERIMENT-3",
+      "status": "covered",
+      "controls": [
+        "tests/evaluation/test_policy_evaluation.py::test_missing_incompatible_exposed_or_noncontrolled_evidence_never_passes"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-3/predefined-quality-floors-and-tolerances/values": {
+      "criterion": "EC-EXPERIMENT-3",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "an owner input: the Q-12 and Q-13 tolerances",
+      "limits": []
+    },
+    "EC-EXPERIMENT-3/bounded-rollout": {
+      "criterion": "EC-EXPERIMENT-3",
+      "status": "covered",
+      "controls": [
+        "tests/promotion/test_lifecycle.py::test_concurrent_routes_cannot_exceed_rollout_cap"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-3/release-holdout-remains-untouched": {
+      "criterion": "EC-EXPERIMENT-3",
+      "status": "covered",
+      "controls": [
+        "tests/evaluation/test_policy_evaluation.py::test_missing_incompatible_exposed_or_noncontrolled_evidence_never_passes",
+        "tests/promotion/test_policy_limits.py::test_a_release_holdout_case_is_not_registered_or_graded",
+        "tests/promotion/test_policy_limits.py::test_an_evaluators_release_holdout_case_is_not_assessed"
+      ],
+      "limits": [
+        {
+          "limit": "An assembled record with a fault that is checked earlier is classified by that fault and not by its release-holdout label (evaluation.py:273-313; for a critical regression or a failed mandatory requirement, item 12). And every check here reads the split a case is labelled with: which data an evaluator read is not observed.",
+          "issues": [
+            "Consiliency/jevdrill#102"
+          ]
+        }
+      ]
+    },
+    "EC-EXPERIMENT-3/policies-made-stale-by-deletion": {
+      "criterion": "EC-EXPERIMENT-3",
+      "status": "covered",
+      "controls": [
+        "tests/promotion/test_lifecycle.py::test_deleted_supporting_data_invalidates_active_policy",
+        "tests/promotion/test_lifecycle.py::test_optout_only_invalidates_policies_using_the_affected_task",
+        "tests/promotion/test_policy_limits.py::test_an_unrelated_active_policy_stays_active_and_ordered"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-3/policies-made-stale-by-deletion/validated-again": {
+      "criterion": "EC-EXPERIMENT-3",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "an owner input: what 'revalidate' asks (Consiliency/jevdrill#236)",
+      "limits": [
+        {
+          "limit": "A policy made stale is taken out of use and stays stale; registering the same revision again returns the stale record (analysis.py:470-473). No test registers, evaluates and activates a new revision after a policy went stale. What 'revalidate' asks is the owner's reading.",
+          "issues": [
+            "Consiliency/jevdrill#236"
+          ]
+        }
+      ]
+    },
+    "EC-EXPERIMENT-3/regression-rolls-back-with-verified-fallback": {
+      "criterion": "EC-EXPERIMENT-3",
+      "status": "covered",
+      "controls": [
+        "tests/promotion/test_lifecycle.py::test_regression_restores_only_current_verified_previous_policy",
+        "tests/experiments/test_experiment_limits.py::test_regression_leaves_another_task_group_active",
+        "tests/experiments/test_experiment_limits.py::test_policy_orders_nothing_for_another_objective"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-4/preregistered-evaluation-against-contract-baselines": {
+      "criterion": "EC-EXPERIMENT-4",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "an owner input: a study authority, and the Q-12 and Q-13 tolerances",
+      "limits": []
+    },
+    "EC-EXPERIMENT-4/ambiguous-cross-domain-no-guidance-objective-change-differing-needs": {
+      "criterion": "EC-EXPERIMENT-4",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "an owner input: a study authority, and the Q-12 and Q-13 tolerances",
+      "limits": []
+    },
+    "EC-EXPERIMENT-4/predeclared-choices-and-independent-outcome-checks": {
+      "criterion": "EC-EXPERIMENT-4",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "an owner input: a study authority, and the Q-12 and Q-13 tolerances",
+      "limits": []
+    },
+    "EC-EXPERIMENT-4/unsuitable-controls-expose-always-admit-and-all-default": {
+      "criterion": "EC-EXPERIMENT-4",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "an owner input: a study authority, and the Q-12 and Q-13 tolerances",
+      "limits": []
+    },
+    "EC-EXPERIMENT-4/report-errors-outcomes-overhead-and-cost-with-uncertainty": {
+      "criterion": "EC-EXPERIMENT-4",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "an owner input: a study authority, and the Q-12 and Q-13 tolerances",
+      "limits": []
+    },
+    "EC-EXPERIMENT-4/report-errors-outcomes-overhead-and-cost-with-uncertainty/validator-check": {
+      "criterion": "EC-EXPERIMENT-4",
+      "status": "covered",
+      "controls": [
+        "tests/verification/test_discovery_calibration.py::test_produced_duration_accepts_complete_overhead_and_rejects_omission",
+        "tests/verification/test_discovery_calibration.py::test_critical_regression_is_observed_but_missing_outcome_remains_unknown"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-4/executor-scores-alone-cannot-close": {
+      "criterion": "EC-EXPERIMENT-4",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "an owner input: a study authority, and the Q-12 and Q-13 tolerances",
+      "limits": []
+    },
+    "EC-EXPERIMENT-4/executor-scores-alone-cannot-close/validator-check": {
+      "criterion": "EC-EXPERIMENT-4",
+      "status": "covered",
+      "controls": [
+        "tests/verification/test_discovery_calibration.py::test_linked_study_rejects_provenance_configuration_overhead_and_executor_substitutes"
+      ],
+      "limits": []
+    },
+    "EC-EXPERIMENT-4/null-results-justify-no-benefit-or-promotion-claim": {
+      "criterion": "EC-EXPERIMENT-4",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "an owner input: a study authority, and the Q-12 and Q-13 tolerances",
+      "limits": []
+    },
+    "EC-LEARN-5/evidence-informs-later-discovery-and-selection": {
+      "criterion": "EC-LEARN-5",
+      "status": "deferred",
+      "controls": [],
+      "limits": []
+    },
+    "EC-LEARN-5/deferred-clause/the-builder-runs-only-on-request": {
+      "criterion": "EC-LEARN-5",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_evidence_proposals.py::test_builds_one_proposal_with_one_row_for_each_contributor",
+        "tests/experiments/test_evidence_proposals.py::test_refused_and_nothing_written",
+        "tests/experiments/test_evidence_proposals.py::test_a_rank_or_cost_that_is_not_an_integer_is_refused_and_nothing_written",
+        "tests/application/test_experiments.py::test_a_rank_or_cost_written_as_a_float_is_refused_and_nothing_stored",
+        "tests/application/test_experiments.py::test_a_stored_rank_or_cost_written_as_a_float_is_listed_as_an_integer",
+        "tests/experiments/test_evidence_proposal_limits.py::test_nothing_is_proposed_without_a_request",
+        "tests/experiments/test_evidence_proposal_limits.py::test_refused_source_and_nothing_written",
+        "tests/experiments/test_evidence_proposal_limits.py::test_refused_setting_and_nothing_written",
+        "tests/experiments/test_evidence_proposal_limits.py::test_a_required_input_left_out_is_refused_and_nothing_written",
+        "tests/experiments/test_evidence_proposal_limits.py::test_the_stored_proposal_states_only_what_the_request_stated",
+        "tests/experiments/test_evidence_proposal_limits.py::test_a_contributor_opted_out_before_the_build_gets_no_row"
+      ],
+      "limits": []
+    },
+    "EC-LEARN-5/deferred-clause/contributors-as-occurrences": {
+      "criterion": "EC-LEARN-5",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_evidence_proposals.py::test_builds_one_proposal_with_one_row_for_each_contributor",
+        "tests/experiments/test_evidence_proposals.py::test_the_same_request_again_adds_no_proposal_and_no_row",
+        "tests/experiments/test_evidence_proposals.py::test_a_refusal_at_the_last_contributor_leaves_nothing_of_the_build",
+        "tests/experiments/test_evidence_proposals.py::test_an_experiment_request_with_an_invalid_scope_is_still_refused_before_storage_opens",
+        "tests/experiments/test_evidence_proposal_limits.py::test_a_contributor_change_seen_inside_the_build_leaves_nothing",
+        "tests/experiments/test_evidence_proposal_limits.py::test_a_second_writer_waits_for_the_build",
+        "tests/experiments/test_evidence_proposal_limits.py::test_a_build_changes_no_table_column_or_version"
+      ],
+      "limits": []
+    },
+    "EC-LEARN-5/deferred-clause/a-contributors-deletion": {
+      "criterion": "EC-LEARN-5",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_evidence_proposal_limits.py::test_a_deleted_contributor_takes_the_proposal_and_a_rebuild_is_new",
+        "tests/experiments/test_evidence_proposal_limits.py::test_objective_deletion_leaves_the_proposal_and_refuses_admission_for_its_first_proposer"
+      ],
+      "limits": []
+    },
+    "EC-LEARN-5/deferred-clause/a-contributors-opt-out": {
+      "criterion": "EC-LEARN-5",
+      "status": "covered",
+      "controls": [
+        "tests/storage/test_experiments.py::test_task_opting_out_after_it_was_counted_leaves_the_count_and_the_score",
+        "tests/storage/test_experiments.py::test_opt_out_lowers_a_proposal_in_the_order",
+        "tests/storage/test_experiments.py::test_proposal_leaves_the_list_when_every_counted_task_opted_out",
+        "tests/storage/test_experiments.py::test_first_proposer_opting_out_takes_the_proposal_off_the_list",
+        "tests/experiments/test_evidence_proposal_limits.py::test_opt_out_by_each_writer_lowers_the_count_and_keeps_the_row",
+        "tests/experiments/test_opt_out_withdrawal.py::test_each_writer_withdraws_the_first_proposers_proposal",
+        "tests/experiments/test_opt_out_withdrawal.py::test_the_same_requests_again_after_a_withdrawal",
+        "tests/experiments/test_opt_out_withdrawal.py::test_an_unfinished_run_is_stopped_at_its_next_advance",
+        "tests/experiments/test_opt_out_withdrawal.py::test_a_finished_run_keeps_its_record",
+        "tests/experiments/test_opt_out_withdrawal.py::test_a_queue_canceled_proposal_is_withdrawn_too",
+        "tests/experiments/test_opt_out_withdrawal.py::test_deleting_the_opted_out_task_still_strips_its_run",
+        "tests/experiments/test_opt_out_withdrawal.py::test_a_proposal_hidden_by_an_earlier_version_is_swept_at_the_next_proposal",
+        "tests/experiments/test_opt_out_withdrawal.py::test_a_second_opt_out_of_the_same_task_touches_nothing",
+        "tests/experiments/test_opt_out_withdrawal.py::test_a_proposal_recorded_under_a_withdrawn_identity_does_not_start_its_run",
+        "tests/experiments/test_opt_out_withdrawal.py::test_deleting_a_task_again_leaves_a_run_canceled_earlier_as_it_was"
+      ],
+      "limits": []
+    },
+    "EC-LEARN-5/deferred-clause/an-equal-proposal-and-a-task-that-leaves-the-group": {
+      "criterion": "EC-LEARN-5",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_evidence_proposal_limits.py::test_a_build_merges_into_a_callers_equal_proposal",
+        "tests/experiments/test_evidence_proposal_limits.py::test_a_build_is_recorded_afresh_where_the_first_proposer_opted_out",
+        "tests/experiments/test_opt_out_withdrawal.py::test_a_build_sweeps_a_proposal_hidden_by_an_earlier_version_and_no_other",
+        "tests/experiments/test_evidence_proposal_limits.py::test_a_task_no_longer_in_the_group_stays_counted",
+        "tests/storage/test_experiments.py::test_equal_proposal_is_recorded_afresh_when_the_first_proposer_opted_out",
+        "tests/storage/test_experiments.py::test_withdrawn_proposal_does_not_return_through_an_equal_proposal"
+      ],
+      "limits": []
+    },
+    "EC-LEARN-5/deferred-clause/no-discovery-or-route-result-changed": {
+      "criterion": "EC-LEARN-5",
+      "status": "covered",
+      "controls": [
+        "tests/application/test_learning_limits.py::test_identical_inputs_give_the_same_later_discovery_and_route",
+        "tests/experiments/test_evidence_proposal_limits.py::test_the_later_discovery_and_route_are_the_same_with_a_build"
+      ],
+      "limits": []
+    },
+    "scope/freeze-experiment-transitions-from-contract": {
+      "criterion": "scope",
+      "status": "covered",
+      "controls": [
+        "tests/contracts/test_boundaries.py::test_terminal_events_and_experiment_authority_transitions"
+      ],
+      "limits": []
+    },
+    "scope/jd-078-reserve-before-a-call": {
+      "criterion": "scope",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_execution.py::test_admission_reserves_whole_run_without_dispatch_and_retries_reuse",
+        "tests/experiments/test_development_judge.py::test_uncertain_judgments_never_retry_refund_or_accept_wrong_model",
+        "tests/experiments/test_development_reservation.py::test_the_reservation_is_stored_when_the_request_arrives"
+      ],
+      "limits": []
+    },
+    "scope/no-retry-or-fallback": {
+      "criterion": "scope",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_development_judge.py::test_uncertain_judgments_never_retry_refund_or_accept_wrong_model",
+        "tests/experiments/test_development.py::test_development_provider_failures_never_retry",
+        "tests/experiments/test_execution.py::test_lost_ack_restart_polls_without_redispatch"
+      ],
+      "limits": []
+    },
+    "scope/no-retry-or-fallback/fallback": {
+      "criterion": "scope",
+      "status": "not_covered",
+      "controls": [],
+      "needs": "a test that does not exist: none observes another endpoint",
+      "limits": []
+    },
+    "scope/generated-code-requires-restricted-containers": {
+      "criterion": "scope",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_experiment_limits.py::test_internal_readiness_needs_container_and_no_network"
+      ],
+      "limits": []
+    },
+    "scope/generated-code-requires-restricted-containers/part-2": {
+      "criterion": "scope",
+      "status": "covered",
+      "controls": [
+        "development-runtime.json::checks::actual_baml_local_provider_and_restricted_evaluation",
+        "development-runtime.json::checks::container_and_detached_child_removed_after_worker_death",
+        "development-runtime.json::checks::container_client_retains_worker_custody",
+        "development-runtime.json::checks::custody_released_after_container_exit",
+        "development-runtime.json::checks::detached_child_observed",
+        "development-runtime.json::checks::independent_grader_uses_restricted_runtime_and_external_answers",
+        "development-runtime.json::checks::recorded_comparisons_use_independent_restricted_grader",
+        "development-runtime.json::checks::restricted_container_limits",
+        "development-runtime.json::checks::source_unchanged",
+        "development-runtime.json::checks::unavailable_image_observed",
+        "development-runtime.json::checks::unavailable_image_rejected_by_runtime_probe",
+        "development-runtime.json::runtime_tests::test_development_pair_uses_actual_baml_and_persistent_receipts",
+        "development-runtime.json::runtime_tests::test_development_cancel_before_start_survives_restart",
+        "development-runtime.json::runtime_tests::test_development_recovery_never_repeats_uncertain_call",
+        "development-runtime.json::runtime_tests::test_development_cancel_inflight_waits_and_prevents_second_call",
+        "development-runtime.json::runtime_tests::test_development_two_workers_cannot_dispatch_twice",
+        "development-runtime.json::runtime_tests::test_development_killed_worker_recovers_without_another_call",
+        "development-runtime.json::runtime_tests::test_actual_immediate_host_acceptance_is_bounded_and_not_redispatched",
+        "development-runtime.json::runtime_tests::test_actual_baml_artifact_worker_preserves_independent_checks[review]",
+        "development-runtime.json::runtime_tests::test_actual_baml_artifact_worker_preserves_independent_checks[documentation]",
+        "development-runtime.json::runtime_tests::test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation",
+        "development-runtime.json::runtime_tests::test_five_arm_comparison_reserves_once_and_survives_restart_without_redispatch",
+        "development-runtime.json::runtime_tests::test_five_arm_cancellation_during_third_request_prevents_fourth_and_recovery_retry",
+        "development-runtime.json::recorded_tests::test_recorded_comparison_uses_restricted_grader[runtime_good]",
+        "development-runtime.json::recorded_tests::test_recorded_comparison_uses_restricted_grader[runtime_bad]"
+      ],
+      "limits": []
+    },
+    "scope/policy-promotion-remains-disabled": {
+      "criterion": "scope",
+      "status": "covered",
+      "controls": [
+        "tests/promotion/test_lifecycle.py::test_no_configured_evaluator_cannot_register_or_self_authorize",
+        "tests/cli/test_experiments.py::test_real_cli_blocks_critical_regression_without_promoting"
+      ],
+      "limits": []
+    },
+    "IF-0-EXPERIMENT-1/reducer-rejects-invalid-receipts": {
+      "criterion": "IF-0-EXPERIMENT-1",
+      "status": "covered",
+      "controls": [
+        "tests/verification/test_experiment_phase.py::test_reducer_rejects_each_native_fault_with_its_own_error",
+        "tests/verification/test_experiment_phase.py::test_reducer_rejects_each_runtime_fault_with_its_own_error",
+        "tests/verification/test_experiment_phase.py::test_reducer_rejects_a_control_missing_from_the_learn_call",
+        "tests/verification/test_experiment_phase.py::test_owner_input_clauses_are_reported_not_covered_and_the_verdict_is_blocked",
+        "tests/verification/test_development_runtime.py::test_runtime_evidence_requires_every_test_successfully",
+        "tests/verification/test_development_runtime.py::test_runtime_evidence_rejects_missing_or_malformed_xml",
+        "tests/verification/test_development_runtime.py::test_recorded_runtime_evidence_requires_both_controls"
+      ],
+      "limits": []
+    },
+    "IF-0-EXPERIMENT-1/reduction": {
+      "criterion": "IF-0-EXPERIMENT-1",
+      "status": "covered",
+      "controls": [
+        "tests/verification/test_experiment_phase.py::test_reducer_rejects_each_native_fault_with_its_own_error",
+        "tests/verification/test_experiment_phase.py::test_reducer_rejects_each_runtime_fault_with_its_own_error",
+        "tests/verification/test_experiment_phase.py::test_reducer_rejects_a_control_missing_from_the_learn_call",
+        "tests/verification/test_experiment_phase.py::test_owner_input_clauses_are_reported_not_covered_and_the_verdict_is_blocked",
+        "tests/verification/test_development_runtime.py::test_runtime_evidence_requires_every_test_successfully",
+        "tests/verification/test_development_runtime.py::test_runtime_evidence_rejects_missing_or_malformed_xml",
+        "tests/verification/test_development_runtime.py::test_recorded_runtime_evidence_requires_both_controls"
+      ],
+      "limits": []
+    },
+    "IF-0-EXPERIMENT-1/reduction/part-2": {
+      "criterion": "IF-0-EXPERIMENT-1",
+      "status": "covered",
+      "controls": [
+        "development-runtime.json::checks::actual_baml_local_provider_and_restricted_evaluation",
+        "development-runtime.json::checks::container_and_detached_child_removed_after_worker_death",
+        "development-runtime.json::checks::container_client_retains_worker_custody",
+        "development-runtime.json::checks::custody_released_after_container_exit",
+        "development-runtime.json::checks::detached_child_observed",
+        "development-runtime.json::checks::independent_grader_uses_restricted_runtime_and_external_answers",
+        "development-runtime.json::checks::recorded_comparisons_use_independent_restricted_grader",
+        "development-runtime.json::checks::restricted_container_limits",
+        "development-runtime.json::checks::source_unchanged",
+        "development-runtime.json::checks::unavailable_image_observed",
+        "development-runtime.json::checks::unavailable_image_rejected_by_runtime_probe",
+        "development-runtime.json::runtime_tests::test_development_pair_uses_actual_baml_and_persistent_receipts",
+        "development-runtime.json::runtime_tests::test_development_cancel_before_start_survives_restart",
+        "development-runtime.json::runtime_tests::test_development_recovery_never_repeats_uncertain_call",
+        "development-runtime.json::runtime_tests::test_development_cancel_inflight_waits_and_prevents_second_call",
+        "development-runtime.json::runtime_tests::test_development_two_workers_cannot_dispatch_twice",
+        "development-runtime.json::runtime_tests::test_development_killed_worker_recovers_without_another_call",
+        "development-runtime.json::runtime_tests::test_actual_immediate_host_acceptance_is_bounded_and_not_redispatched",
+        "development-runtime.json::runtime_tests::test_actual_baml_artifact_worker_preserves_independent_checks[review]",
+        "development-runtime.json::runtime_tests::test_actual_baml_artifact_worker_preserves_independent_checks[documentation]",
+        "development-runtime.json::runtime_tests::test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation",
+        "development-runtime.json::runtime_tests::test_five_arm_comparison_reserves_once_and_survives_restart_without_redispatch",
+        "development-runtime.json::runtime_tests::test_five_arm_cancellation_during_third_request_prevents_fourth_and_recovery_retry",
+        "development-runtime.json::recorded_tests::test_recorded_comparison_uses_restricted_grader[runtime_good]",
+        "development-runtime.json::recorded_tests::test_recorded_comparison_uses_restricted_grader[runtime_bad]"
+      ],
+      "limits": []
+    }
+  }
+}
