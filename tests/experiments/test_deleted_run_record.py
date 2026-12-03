@@ -3,7 +3,8 @@
 Once such a run is `canceled`, the store's record has the nil UUID for `task_id` and 64 zeros
 for `experiment_digest`, and the row's task column with them; until then both are kept, since
 the host's cancel is bound to them. The development runner keeps the dispatch token and the
-state of a canceled run and nothing else of the record, and answers `canceled` to that token.
+state of a canceled run and nothing else of the record, and answers `canceled` to a later
+`start`, `run`, `poll` or `cancel` with that token.
 All synthetic: the `development` fixture's stand-in container and local fake provider. Its task
 id equals its comparison id, so the task id is read from the field, never from the file's bytes.
 """
@@ -107,8 +108,7 @@ def test_the_runner_keeps_only_the_token_of_a_canceled_run(development, tmp_path
     canceled_after_deletion(development, tmp_path)
     job = worker_job(runner, record)
     assert job["state"] == "canceled"
-    assert job["record"]["dispatch_token"] == record["dispatch_token"]
-    assert not set(BOUND) & set(job["record"])
+    assert job["record"] == {"dispatch_token": record["dispatch_token"]}
 
 
 @pytest.mark.parametrize("call", ["poll", "cancel"])
@@ -198,6 +198,7 @@ def test_a_replay_with_the_original_record_is_answered_canceled(development, tmp
 def test_a_canceled_run_still_in_flight_keeps_its_record(development, tmp_path, monkeypatch):
     service, runner, request, _, _, _, _ = development
     record = dispatch(development)
+    before = worker_job(runner, record)
     original, seen = runner._complete, []
 
     def in_flight(*args, **kwargs):
@@ -212,7 +213,9 @@ def test_a_canceled_run_still_in_flight_keeps_its_record(development, tmp_path, 
     runner.run(record)
     (job,) = seen
     assert job["state"] == "executing" and job["canceled"] is True
-    assert {key: job["record"][key] for key in BOUND} == {key: record[key] for key in BOUND}
+    assert job["record"] == before["record"]
+    assert not {"experiment", "frozen_inputs", "config"} & set(job)
+    assert job["observations"] == [] and job["results"] == []
 
 
 def test_observations_of_a_canceled_run_are_refused(development, tmp_path):

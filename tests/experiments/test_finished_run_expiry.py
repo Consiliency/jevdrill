@@ -5,6 +5,8 @@ its experiment, configuration, frozen case with the model profiles and outputs o
 runner's clock is at or after its `deadline_ms` plus 30 days. That happens when a runner is
 opened on the file and at each `start`. The execution record, the state and the results stay,
 and `retained_observations` refuses such a run with `development_observations_expired`.
+A run that was started and never ran is cleared by the same rule and is then `failed` at the
+runner.
 All synthetic: the `development` fixture's stand-in container and local fake provider.
 """
 
@@ -173,8 +175,8 @@ def test_a_run_inside_its_period_is_kept_whole(development, by):
     assert observations and observations == before["observations"]
 
 
-@pytest.mark.parametrize("state", ["queued", "executing", "canceled"])
-def test_only_a_finished_run_is_cleared(development, state):
+@pytest.mark.parametrize("state", ["executing", "canceled"])
+def test_an_executing_or_a_canceled_run_is_not_cleared(development, state):
     _, runner, _, _, _, now, _ = development
     if state == "canceled":
         record, _ = finished(development)
@@ -250,3 +252,117 @@ def test_a_runner_opens_on_a_busy_file(development):
             holder.execute("ROLLBACK")
     reopen(runner)
     assert "experiment" not in worker_job(runner, record)
+
+
+@pytest.mark.parametrize("by", ["opening", "start"])
+def test_a_run_that_never_ran_is_cleared_30_days_after_its_deadline(development, by):
+    _, runner, _, proposal, _, now, observed = development
+    record = dispatch(development)
+    before = worker_job(runner, record)
+    assert before["state"] == "queued"
+    assert PROMPT in file_bytes(runner)
+    now[0] = record["deadline_ms"] + PERIOD_MS
+    if by == "opening":
+        reopen(runner)
+    else:
+        runner.start(proposal["proposal"]["experiment"], record)
+    assert worker_job(runner, record) == {
+        "record": before["record"],
+        "state": "failed",
+        "canceled": False,
+        "cleanup": True,
+        "results": [],
+        "observations": [],
+    }
+    assert PROMPT not in file_bytes(runner)
+    assert observed["requests"] == []
+
+
+@pytest.mark.parametrize("call", ["poll", "start"])
+def test_a_cleared_run_that_never_ran_answers_failed(development, call):
+    _, runner, _, proposal, _, now, observed = development
+    record = dispatch(development)
+    now[0] = record["deadline_ms"] + PERIOD_MS
+    opened = reopen(runner)
+    if call == "poll":
+        receipt = opened.poll(record)
+    else:
+        receipt = opened.start(proposal["proposal"]["experiment"], record)
+    assert receipt["host_status"] == "failed"
+    assert receipt["cleanup_verified"] is True
+    assert receipt["candidates"] == []
+    assert observed["requests"] == []
+
+
+def test_a_late_worker_finds_a_cleared_run_failed(development):
+    _, runner, _, _, _, now, observed = development
+    record = dispatch(development)
+    before = worker_job(runner, record)
+    now[0] = record["deadline_ms"] + PERIOD_MS
+    opened = reopen(runner)
+    assert opened.run(record)["host_status"] == "failed"
+    assert worker_job(opened, record) == {
+        "record": before["record"],
+        "state": "failed",
+        "canceled": False,
+        "cleanup": True,
+        "results": [],
+        "observations": [],
+    }
+    assert observed["requests"] == []
+
+
+def test_observations_of_a_cleared_run_that_never_ran_are_refused_as_expired(development):
+    service, runner, request, _, _, now, _ = development
+    record = dispatch(development)
+    now[0] = record["deadline_ms"] + PERIOD_MS
+    opened = reopen(runner)
+    stored = service.execute(request | {"action": "inspect"})["record"]
+    with pytest.raises(ContractError, match="development_observations_expired"):
+        opened.retained_observations(stored)
+
+
+@pytest.mark.parametrize("by", ["opening", "start"])
+def test_a_run_that_never_ran_is_kept_whole_inside_its_period(development, by):
+    _, runner, _, proposal, _, now, _ = development
+    record = dispatch(development)
+    before = worker_job(runner, record)
+    now[0] = record["deadline_ms"] + PERIOD_MS - 1
+    if by == "opening":
+        reopen(runner)
+    else:
+        receipt = runner.start(proposal["proposal"]["experiment"], record)
+        assert receipt["host_status"] == "running"
+    assert worker_job(runner, record) == before
+
+
+@pytest.mark.parametrize("action", ["advance", "cancel"])
+def test_a_host_cancels_a_cleared_run_that_never_ran_as_before(development, action):
+    service, runner, request, _, _, now, _ = development
+    record = dispatch(development)
+    now[0] = record["deadline_ms"] + PERIOD_MS
+    service.runner = reopen(runner)
+    result = service.execute(request | {"action": action})
+    if action == "advance":
+        assert result["reasons"] == ["experiment_deadline_or_clock_invalid"]
+    assert service.execute(request | {"action": "inspect"})["record"]["execution_status"] == (
+        "canceled"
+    )
+    assert worker_job(runner, record) == {
+        "record": {"dispatch_token": record["dispatch_token"]},
+        "state": "canceled",
+        "canceled": True,
+        "cleanup": True,
+        "results": [],
+        "observations": [],
+    }
+
+
+def test_a_cleared_run_that_never_ran_is_not_written_again(development):
+    _, runner, _, _, _, now, _ = development
+    record = dispatch(development)
+    now[0] = record["deadline_ms"] + PERIOD_MS
+    reopen(runner)
+    content = file_bytes(runner)
+    reopen(runner)
+    assert file_bytes(runner) == content
