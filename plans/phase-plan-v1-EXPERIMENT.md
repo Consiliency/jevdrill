@@ -51,7 +51,10 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > clause under "Interface Freeze Gates", the phrase that points to its owner
 > input and two items under "Owner inputs" were changed with the roadmap's
 > paragraph on discovery by the pull request that adds this clause, read by
-> three seats.
+> three seats; the sentence on the workflow's dispatches, the paragraph on what
+> exists nowhere, the lane index's line for SL-4b and SL-5's last item were
+> changed or added by the pull request that adds this clause, read by three
+> seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -104,16 +107,17 @@ or study record. `scripts/verify_development_runtime.py` and its test were held
 there too; they are on `main`, re-cut by SL-3.
 `scripts/verify_experiment_phase.py` and its test were held there too; they are
 on `main`, re-made by SL-4a around LEARN's verifier, and its workflow,
-`experiment-phase.yml`, is on `main` and was dispatched twice: run 47204737279
-wrote no verdict, and run 47219697374 wrote one, which reads `blocked`. No
-evidence is restored: coverage and spec-delta records are re-made (SL-4a, on
+`experiment-phase.yml`, is on `main` and was dispatched three times: run
+47204737279 wrote no verdict, and runs 47219697374 and 47281068718 each wrote
+one, which reads `blocked`. No evidence is restored: coverage and spec-delta records are re-made (SL-4a, on
 `main`); receipts, verdicts and history are never committed.
 
-**Exists nowhere.** A verdict of this phase's verifier that reads `passed`: run
-47219697374's reads `blocked`, by design. A runtime proof whose receipt reads
-`passed` with no start of the image before it: run 47204737279's proof had no
-such start and failed, the cause not established, and in run 47219697374 the
-proof's receipt reads `passed` after the workflow had started the image twice
+**Exists nowhere.** A verdict of this phase's verifier that reads `passed`: the
+two written, by runs 47219697374 and 47281068718, read `blocked`, by design. A
+runtime proof whose receipt reads `passed` with no start of the image before
+it: run 47204737279's proof had no such start and failed, the cause not
+established, and in runs 47219697374 and 47281068718 the proof's receipt reads
+`passed` after the workflow had started the image twice
 (Consiliency/jevdrill#250). A comparison path in the host integration. A
 completed study record.
 
@@ -429,7 +433,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-2 — Admission and runtime controls (on `main`, Consiliency/jevdrill#190); Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-3 — Runtime proof (the verifier on `main`, by the pull request that adds these words; its container checks first run in run 47204737279, whose proof failed; in run 47219697374 the proof's receipt reads `passed`, on an image the workflow had started); Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-4a — Verifier (on `main`, Consiliency/jevdrill#246); Depends on: SL-1a, SL-1b, SL-2, SL-3, SL-6, SL-7a, SL-7b, SL-8, LEARN's verifier lane on `main`; Blocks: SL-4b; Parallel-safe: no
-- SL-4b — Workflow (on `main`, Consiliency/jevdrill#249; dispatched twice: run 47204737279 wrote no verdict; run 47219697374 wrote one, which reads `blocked`); Depends on: SL-4a; Blocks: SL-4c; Parallel-safe: no
+- SL-4b — Workflow (on `main`, Consiliency/jevdrill#249; dispatched three times: run 47204737279 wrote no verdict; runs 47219697374 and 47281068718 each wrote one, which reads `blocked`); Depends on: SL-4a; Blocks: SL-4c; Parallel-safe: no
 - SL-4c — A step in the workflow's runtime job that starts the image before the proof (on `main`, Consiliency/jevdrill#252; first run in run 47219697374); Depends on: SL-4b; Blocks: SL-5; Parallel-safe: no
 - SL-4d — The stack-dump limit in LEARN's test commands, 30 to 180 seconds (on `main`, by the pull request that adds these words); Depends on: SL-4b; Blocks: (none); Parallel-safe: no
 - SL-5 — Readiness doc (on `main`, by the pull request that adds these words); Depends on: SL-4c and a dispatched run after it; Blocks: (none); Parallel-safe: no
@@ -702,6 +706,25 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   with SL-4d's limit. The items above are kept as their pull requests wrote
   them; where one says that a step, the workflow, the proof or the limit was not
   run, or that no verdict exists, and disagrees with this item, this item holds.
+- **A third run** (by the pull request that adds this item). After the
+  workflow's actions were moved to newer pinned versions
+  (Consiliency/jevdrill#256, #151, #257 and #8), the workflow was dispatched a
+  third time, on `main` at `a0cf2166e`: run 47281068718. It reads as run
+  47219697374 did: four jobs succeeded, the reduce job failed at the reduction,
+  as built, and the verdict reads `blocked`, with no error, the same 14 clauses
+  not covered and LEARN's deferred clause. It is the first run of this workflow
+  with SL-4d's limit: each native receipt records 180 seconds in LEARN's two
+  commands and in this phase's own, with 568 rows for the last. The Windows
+  crash did not recur. Not shown: that the diagnostic caused it, or that it
+  cannot recur (Consiliency/jevdrill#251). SL-4c's step gave 3,680 ms and then
+  129 ms, and the proof's receipt reads `passed`, again on an image the
+  workflow had started; nothing is shown of a host's first request, and
+  Consiliency/jevdrill#250 is open. Built here: words only, in
+  `docs/experiment-readiness.md`, which still reports run 47219697374 and names
+  this one under "A later run", in `docs/roadmap-status.md` and in this plan.
+  Not changed: the workflow, any verifier, any test, any record. Where the item
+  above says that no EXPERIMENT run has been made with SL-4d's limit, this item
+  holds.
 
 ### SL-6 — Opted-out tasks left out of the count
 

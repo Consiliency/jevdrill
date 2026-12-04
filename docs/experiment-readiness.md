@@ -1,6 +1,6 @@
 # EXPERIMENT readiness
 
-"Readiness" is this file's name, not a claim. This page says what EXPERIMENT has on `main`, how a run is made, what one run shows and what it does not show. **The run's verdict reads `"status": "blocked"`, and it is built to read so.** No EXPERIMENT criterion is verified and no gate is produced. A run does not close a gate or a criterion: closing is the owner's decision, and no decision of the owner on EXPERIMENT exists. The plan is the [EXPERIMENT plan](../plans/phase-plan-v1-EXPERIMENT.md); the commands are in [EXPERIMENT interfaces](experiment-interfaces.md).
+"Readiness" is this file's name, not a claim. This page says what EXPERIMENT has on `main`, how a run is made, what one run shows and what it does not show. **The run's verdict reads `"status": "blocked"`, and it is built to read so.** A later run reads the same and is named under [A later run](#a-later-run). No EXPERIMENT criterion is verified and no gate is produced. A run does not close a gate or a criterion: closing is the owner's decision, and no decision of the owner on EXPERIMENT exists. The plan is the [EXPERIMENT plan](../plans/phase-plan-v1-EXPERIMENT.md); the commands are in [EXPERIMENT interfaces](experiment-interfaces.md).
 
 ## On `main`
 
@@ -129,7 +129,26 @@ These are one run's figures, not bounds, and they show no limit to be right, gen
 
 [Run 47204737279](https://github.com/Consiliency/jevdrill/actions/runs/47204737279), on `main` at `d1499f63c`, ended before the reduction and wrote no verdict. Its native Windows job failed when the Python process crashed in LEARN's own test command (Consiliency/jevdrill#251). Its runtime job failed at the proof: the first of its 12 runtime tests was denied with `development_container_unavailable`, and the other 11 passed (Consiliency/jevdrill#250). The cause of neither is established. The step that starts the image twice was added between the two runs ([Consiliency/jevdrill#252](https://github.com/Consiliency/jevdrill/pull/252)).
 
-In run 47219697374 the Windows job did not crash. In both runs LEARN's command set `faulthandler_timeout=30`. That limit was raised to 180 seconds after run 47219697374 ([Consiliency/jevdrill#254](https://github.com/Consiliency/jevdrill/pull/254)); no EXPERIMENT run has been made since. One run without a crash does not show that the crash cannot recur, and Consiliency/jevdrill#251 is open.
+In run 47219697374 the Windows job did not crash. In both runs LEARN's command set `faulthandler_timeout=30`. That limit was raised to 180 seconds after run 47219697374 ([Consiliency/jevdrill#254](https://github.com/Consiliency/jevdrill/pull/254)). One run without a crash does not show that the crash cannot recur.
+
+## A later run
+
+This page reports run 47219697374. One run has been made since. It is named here and not reported in full.
+
+[Run 47281068718](https://github.com/Consiliency/jevdrill/actions/runs/47281068718) was dispatched on 2026-12-04 (UTC) on `main` at `a0cf2166eb416612a1fc731d21859db53ecb856f`, with the same host-integration commit. It is attempt 1. Between the two runs the actions the workflow uses were moved to newer pinned versions (Consiliency/jevdrill#256, #151, #257 and #8), the stack-dump limit was raised (Consiliency/jevdrill#254), and this page and one test were added (Consiliency/jevdrill#255).
+
+**It reads as the run above does.** Its three native jobs and its runtime job are recorded `success`, and its reduce job `failure` at the reduction's step. Its verdict reads `"status": "blocked"` and `"controls_passed": true`, with `errors` and `runtime_errors` empty, the same 14 clauses under `not_covered`, the same clause under `deferred`, `runtime` `"passed"` and nothing under `produced_if_gates`. Every field of the two verdicts is equal but `jevdrill.commit`, `run` and `input_digest`.
+
+**What differs.**
+
+- Each native receipt records `faulthandler_timeout=180` in LEARN's command, in the installed control's command and in EXPERIMENT's own command. It is the first run of this workflow with that limit.
+- Rows recorded `passed`, on each platform: 270 for LEARN's command and 568 for EXPERIMENT's own command, against 267 and 567 above.
+- The runtime job's log prints `first start of the pinned image: 3680 ms` and `second start of the pinned image: 129 ms`. The proof ran after both, so it too ran on an image the workflow had already started, and Consiliency/jevdrill#250 is open.
+- The receipts give, in seconds, for Linux, macOS and Windows: the LEARN call 482.97, 913.01 and 1,147.23; EXPERIMENT's part 138.25, 221.01 and 232.28; the total 621.22, 1,134.02 and 1,379.50.
+
+The Windows job did not crash. With the limit at 180 seconds the diagnostic is written only when one test runs that long; in the `Unit tests` run on the same commit the slow test took 59.8 seconds on Windows. That the diagnostic caused the crash in run 47204737279 is not shown, and neither is that a crash cannot recur. Consiliency/jevdrill#251 holds the record.
+
+This run shows no more of a criterion or a gate than the run above. Two runs that read the same are not a bound and not a result for the phase.
 
 ## Red and green
 
