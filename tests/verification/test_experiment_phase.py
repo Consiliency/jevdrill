@@ -1697,14 +1697,15 @@ def test_the_runtime_job_pulls_only_the_pinned_digest():
     lines = [line.strip() for step in steps for line in step.get("run", "").splitlines()]
     docker = [line for line in lines if "docker" in line]
     assert docker[0] == f"docker pull --platform linux/amd64 {runtime.PINNED_IMAGE}"
-    assert docker[1] == (
+    inspect = f"id=\"$(docker image inspect --format '{{{{.Id}}}}' {runtime.PINNED_IMAGE})\""
+    # The timed probe's inspect, the warm-up's start, then the proof's inspect: the same text.
+    assert docker[1] == inspect
+    assert docker[2] == (
         "docker run --rm --pull=never --network=none --entrypoint=node "
         f"{runtime.PINNED_IMAGE} -e ''"
     )
-    assert docker[2] == (
-        f"id=\"$(docker image inspect --format '{{{{.Id}}}}' {runtime.PINNED_IMAGE})\""
-    )
-    assert len(docker) == 3
+    assert docker[3] == inspect
+    assert len(docker) == 4
     assert set(re.findall(r"sha256:[0-9a-f]*", text)) == {runtime.PINNED_DIGEST}
 
 
@@ -1724,11 +1725,31 @@ def test_the_runtime_job_starts_the_pinned_image_twice_between_the_pull_and_the_
             "docker run --rm --pull=never --network=none --entrypoint=node "
             f"{runtime.PINNED_IMAGE} -e ''"
         ),
-        'echo "$start start of the pinned image: $(( ($(date +%s%N) - began) / 1000000 )) ms"',
+        (
+            'echo "$start plain start of the pinned image after the probe: '
+            '$(( ($(date +%s%N) - began) / 1000000 )) ms"'
+        ),
         "done",
     ]
-    assert steps[index - 1]["name"] == "Pull the pinned image"
+    assert steps[index - 1]["name"] == "Time the probe on the image's first start"
     assert "--runtime" in steps[index + 1].get("run", "")
+
+
+def test_the_runtime_job_times_the_probe_between_the_pull_and_the_two_starts():
+    steps = _workflow("experiment-phase")["jobs"]["runtime"]["steps"]
+    names = [step.get("name") for step in steps]
+    assert names.count("Time the probe on the image's first start") == 1
+    index = names.index("Time the probe on the image's first start")
+    step = steps[index]
+    # Exactly its three keys: no `env`, no `if`, no `continue-on-error`, no time limit.
+    assert sorted(step) == ["name", "run", "shell"]
+    assert step["shell"] == "bash"
+    assert [line.strip() for line in step["run"].splitlines()] == [
+        f"id=\"$(docker image inspect --format '{{{{.Id}}}}' {runtime.PINNED_IMAGE})\"",
+        'uv run python scripts/time_development_probe.py "$id"',
+    ]
+    assert steps[index - 1]["name"] == "Pull the pinned image"
+    assert steps[index + 1]["name"] == "Start the pinned image twice"
 
 
 def test_the_runtime_step_checks_its_own_environment_before_the_proof():

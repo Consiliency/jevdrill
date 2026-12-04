@@ -56,7 +56,8 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > changed or added by the pull request that adds this clause, read by three
 > seats; the row "No retry or fallback", the lane index's line for SL-9 and
 > SL-9's item were changed or added by the pull request that adds this clause,
-> read by three seats.
+> read by three seats; the lane index's line for SL-10 and SL-10's item were
+> added by the pull request that adds this clause, read by three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -444,6 +445,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-7b — Proposals from saved evidence (on `main`, Consiliency/jevdrill#207); Depends on: SL-7a; Blocks: SL-4, SL-8; Parallel-safe: no
 - SL-8 — Controls on those proposals (on `main`, Consiliency/jevdrill#213); Depends on: SL-7b; Blocks: SL-4; Parallel-safe: no
 - SL-9 — Controls for the fallback clause (on `main`, by the pull request that adds these words); Depends on: SL-4a; Blocks: (none); Parallel-safe: no
+- SL-10 — The readiness probe timed on the image's first start in the runtime job (on `main`, by the pull request that adds these words; not yet run); Depends on: SL-4c; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -833,6 +835,37 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   requirement would catch one is not known. Also not shown: anything of a
   real provider; a run of the EXPERIMENT workflow with these controls, since
   none has been made.
+
+### SL-10 — The readiness probe timed on the image's first start
+
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** `.github/workflows/experiment-phase.yml`,
+  `scripts/time_development_probe.py`,
+  `tests/verification/test_time_development_probe.py`,
+  `tests/verification/test_experiment_phase.py` and this plan.
+- **Delivered:** one step in the runtime job, between the pull and the step
+  that starts the image twice. It runs a script that calls the product's own
+  probe, `RestrictedContainerRunner.evaluate`, with the source and input the
+  product's readiness check passes and with 30 seconds where the product
+  allows 2. It calls it twice and prints, for each call, the status, the time
+  the product measured and the time the script measured. The first call is the
+  first `docker run` of the image on that runner. The script ends without
+  error whatever the probe returns or raises, so a slow or refused probe does
+  not fail the job; a command of the step that fails still does. The step that
+  starts the image twice stays, after it, and the proof still never has the
+  image's first start. No product code changed: the 2 seconds, the watchdog
+  and the reason code are as they were. Tests read the workflow's file and
+  hold the step's text and its place; ten cases run the script against
+  stand-ins. No test runs docker.
+- **Not shown:** anything of the probe's time, until the workflow is
+  dispatched: this step has not run. One run will give one first start on one
+  hosted runner. The time is the probe's with 30 seconds allowed. It is not
+  the product's decision at 2 seconds, which also depends on the whole-second
+  deadline the product hands the watchdog inside the container. In runs
+  47219697374 and 47281068718 the step that starts the image twice printed the
+  times of an image's first and second start; from this item on its starts
+  follow the probe's, and its times are not to be compared with those. No
+  workflow checks the new script's style. Consiliency/jevdrill#250 is open.
 
 ## Verification
 
