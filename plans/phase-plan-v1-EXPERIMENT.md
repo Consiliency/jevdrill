@@ -827,10 +827,12 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   Neither test observes one. The second test reads text for three names and
   makes no request: a fallback written without those names passes it, as a
   plain Python one did in a scratch copy, and so does a wrapper under a name
-  bound outside the files it reads. The first test fails on such a fallback
-  only when its second request reaches the stand-in server. Also not shown:
-  anything of a real provider; a run of the EXPERIMENT workflow with these
-  controls, since none has been made.
+  bound outside the files it reads. The first test sees a second request only
+  if it reaches the stand-in server. It also requires that the first run ends
+  as `failed`. No fallback at another address was run, so whether that
+  requirement would catch one is not known. Also not shown: anything of a
+  real provider; a run of the EXPERIMENT workflow with these controls, since
+  none has been made.
 
 ## Verification
 
