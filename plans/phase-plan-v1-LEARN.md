@@ -2,7 +2,7 @@
 phase_loop_plan_version: 1
 phase: LEARN
 roadmap: specs/phase-plans-v1.md
-roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
+roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 ---
 
 # LEARN: Local learning and maintenance

@@ -111,7 +111,7 @@ The 14, with what the verdict's `needs` gives for each, quoted:
 
 Nine of the 14 name an owner input, two the host integration and three a test that does not exist. Naming an input is not a request: the plan lists its owner inputs and asks for none. No study is proposed, authorized or able to run from `main`.
 
-The deferred clause is LEARN's, "Comparable evidence can inform later discovery and task selection". The roadmap's amendment of 2026-12-01 defers it from IF-0-LEARN-1 and says EXPERIMENT must meet it for IF-0-EXPERIMENT-1. Deferred is not met: nothing in this run covers it.
+The deferred clause is LEARN's, "Comparable evidence can inform later discovery and task selection". The roadmap's amendment of 2026-12-01 defers it from IF-0-LEARN-1 and says EXPERIMENT must meet it for IF-0-EXPERIMENT-1. A paragraph added below that amendment, by the owner's direction of 2026-12-04, changes this for discovery: discovery is out of v1 and owed after it, and task selection stays EXPERIMENT's to meet. The verifier does not tell the two halves apart: it lists the one clause as deferred, and that blocks. Deferred is not met: nothing in this run covers it.
 
 ## Time
 
