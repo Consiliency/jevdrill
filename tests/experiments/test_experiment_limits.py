@@ -36,9 +36,10 @@ GIB = 1024**3
 RESERVED = 600_000  # What the fixture host reserves for one run, in microdollars.
 DOCKER_INFO = ["docker", "info", "--format", "{{json .}}"]
 ENGINE = {"OSType": "linux", "NCPU": 2, "MemTotal": 2 * GIB}
-# Each fault and the reason `DevelopmentRunner.prepare` gives for it. The three reasons `_runtime`
-# states itself pass through, and so does an error the container probe raises itself; a missing
-# `docker`, a timeout and output that is not JSON read `development_runtime_unavailable`.
+# Each fault and the reason `DevelopmentRunner.prepare` gives for it. The reasons `_runtime` states
+# itself pass through (three are here and the fourth is in `PROBE_REASONS`), and so does an error
+# the container probe raises itself; a missing `docker`, a `docker info` that times out and output
+# that is not JSON read `development_runtime_unavailable`.
 RUNTIME_FAULTS = {
     "not_linux": "development_linux_worker_required",
     "docker_missing": "development_runtime_unavailable",
@@ -49,12 +50,27 @@ RUNTIME_FAULTS = {
     "probe_fails": "development_container_unavailable",
 }
 # What the container probe returns when it does not complete in time or at all
-# (`integrations/experiments.py`). `_runtime` gives every one of them the same reason.
+# (`integrations/experiments.py`). `PROBE_REASONS` holds the reason `_runtime` gives for each.
 PROBE_REFUSALS = {
     "failed": {"status": "failed", "answers": None},
     "invalid_output": {"status": "invalid_output", "answers": None},
     "timeout": {"status": "timeout", "answers": None},
     "late_answer": {"status": "timeout", "answers": [1], "inputs_unchanged": True},
+}
+# A check that ran out of time has a reason of its own when no answer was read, or when the
+# right one was read late.
+PROBE_REASONS = {
+    "failed": "development_container_unavailable",
+    "invalid_output": "development_container_unavailable",
+    "timeout": "development_container_check_timed_out",
+    "late_answer": "development_container_check_timed_out",
+}
+# Answers that were read and are not `[1]`. Each keeps `development_container_unavailable`,
+# whatever the clock says.
+WRONG_ANSWERS = {
+    "wrong": {"status": "completed", "answers": [2], "inputs_unchanged": True},
+    "late_wrong": {"status": "timeout", "answers": [2], "inputs_unchanged": True},
+    "late_empty": {"status": "timeout", "answers": None, "inputs_unchanged": True},
 }
 
 
@@ -451,7 +467,7 @@ def test_the_same_admission_is_recorded_once_the_container_check_passes(
     """Consiliency/jevdrill#250: the same admission sent again after a refused container check.
     Refused while the probe fails, with nothing stored; recorded once the probe answers."""
     service, runner, request, _, _, _, observed = development
-    reason = RUNTIME_FAULTS["probe_fails"]
+    reason = PROBE_REASONS[refusal]
     assert request["action"] == "admit"
     assert type(runner.container) is Container and runner.base_url.startswith("http://127.0.0.1:")
     del runner._runtime  # The fixture's replacement; the product's own check runs below.
@@ -495,6 +511,40 @@ def test_the_same_admission_is_recorded_once_the_container_check_passes(
     # Sent once more: the record is returned, and the check is not made again.
     assert service.execute(request) == admitted
     assert calls == [DOCKER_INFO] * 3 and probes == [[[1]]] * 3
+    assert observed["requests"] == [] and others == []
+
+
+@pytest.mark.parametrize("answer", WRONG_ANSWERS)
+def test_an_answer_that_was_read_and_is_wrong_keeps_the_unavailable_reason(
+    development, monkeypatch, answer
+):
+    """Consiliency/jevdrill#250: an answer that was read and is not `[1]`, in time or late.
+    Refused as unavailable, and not with the reason for a check that ran out of time."""
+    service, runner, request, _, _, _, observed = development
+    assert request["action"] == "admit"
+    assert type(runner.container) is Container and runner.base_url.startswith("http://127.0.0.1:")
+    del runner._runtime  # The fixture's replacement; the product's own check runs below.
+    calls, probes, others = [], [], []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if command != DOCKER_INFO:
+            pytest.fail("a process other than `docker info` was started")
+        return SimpleNamespace(returncode=0, stdout=json.dumps(ENGINE).encode())
+
+    def popen(*args, **kwargs):
+        others.append(args)
+        pytest.fail("a process other than `docker info` was started")
+
+    def probe(source, inputs, deadline, *, run_id=None, custody_fd=None):
+        probes.append(inputs)
+        return dict(WRONG_ANSWERS[answer])
+
+    monkeypatch.setattr(development_module, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(development_module, "subprocess", processes(run, popen))
+    runner.container.evaluate = probe
+    assert_denied(service, request, "development_container_unavailable")
+    assert calls == [DOCKER_INFO] and probes == [[[1]]]
     assert observed["requests"] == [] and others == []
 
 

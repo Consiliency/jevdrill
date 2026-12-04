@@ -62,7 +62,9 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > the lane index's lines for SL-4b and SL-10 and SL-10's last item were changed
 > or added by the pull request that adds this clause, read by three seats; the
 > lane index's line for SL-11 and SL-11's item were added by the pull request
-> that adds this clause, read by three seats.
+> that adds this clause, read by three seats; the lane index's line for SL-12
+> and SL-12's item were added by the pull request that adds this clause, read
+> by three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -453,6 +455,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-9 — Controls for the fallback clause (on `main`, by the pull request that adds these words); Depends on: SL-4a; Blocks: (none); Parallel-safe: no
 - SL-10 — The readiness probe timed on the image's first start in the runtime job (on `main`, Consiliency/jevdrill#262; first run in run 47320024141); Depends on: SL-4c; Blocks: (none); Parallel-safe: no
 - SL-11 — A test of the same admission sent again after a refused container check (on `main`, by the pull request that adds these words); Depends on: SL-2; Blocks: (none); Parallel-safe: no
+- SL-12 — A reason of its own for a container check that ran out of time (on `main`, by the pull request that adds these words); Depends on: SL-11; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -932,6 +935,37 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   whether a second request there is admitted. A refusal with
   `container cleanup unverified; stop experiments` is not covered. No workflow
   run has collected these cases. Consiliency/jevdrill#250 is open.
+
+### SL-12 — A reason of its own for a container check that ran out of time
+
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** `src/jevdrill/integrations/development.py`,
+  `tests/experiments/test_experiment_limits.py`,
+  `docs/experiment-interfaces.md` and this plan.
+- **Delivered:** one branch in the runtime check of `DevelopmentRunner`. When
+  the container probe returns `timeout` with no answer read, or with the right
+  answer read after the deadline, the check now states
+  `development_container_check_timed_out`. Every other result that is not the
+  right answer in time keeps `development_container_unavailable`: `failed`,
+  `invalid_output`, and an answer that was read and is wrong or empty, in time
+  or late. The runtime check now states four reasons, and `prepare` passes
+  each through. The probe, its 2 seconds, the container's own deadline, the
+  schemas and `scripts/verify_development_runtime.py` did not change. Of
+  SL-11's four cases, `timeout` and `late_answer` now expect the new reason
+  and the other two expect the old one. One new test, three cases, holds the
+  old reason for an answer that was read and is not right. It is bound to no
+  clause and counted in no table of this plan.
+  `docs/experiment-interfaces.md` gained one paragraph, which says when each
+  of the two reasons is given.
+- **Not shown:** anything of Docker or a real container. Every case uses a
+  stand-in for the probe, so no test shows which reason a slow start, a
+  missing image or a failed start gets on a host. The new reason says that
+  time ran out and nothing of why. The script's check
+  `unavailable_image_rejected_by_runtime_probe` still demands
+  `development_container_unavailable`, so it now fails if the probe of a
+  missing image runs out of time; no run since this change has shown either
+  outcome. No workflow run has collected these cases.
+  Consiliency/jevdrill#250 is open.
 
 ## Verification
 

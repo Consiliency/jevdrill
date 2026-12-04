@@ -820,6 +820,10 @@ class DevelopmentRunner:
         probe = self.container.evaluate(
             "function solve(x) { return x; }", [[1]], monotonic() + 2, run_id=str(uuid4())
         )
+        if probe.get("status") == "timeout" and (
+            "inputs_unchanged" not in probe or probe.get("answers") == [1]
+        ):
+            raise ContractError("development_container_check_timed_out")
         if probe.get("status") != "completed" or probe.get("answers") != [1]:
             raise ContractError("development_container_unavailable")
 
