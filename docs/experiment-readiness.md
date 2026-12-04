@@ -1,6 +1,6 @@
 # EXPERIMENT readiness
 
-"Readiness" is this file's name, not a claim. This page says what EXPERIMENT has on `main`, how a run is made, what one run shows and what it does not show. **The run's verdict reads `"status": "blocked"`, and it is built to read so.** A later run reads the same and is named under [A later run](#a-later-run). No EXPERIMENT criterion is verified and no gate is produced. A run does not close a gate or a criterion: closing is the owner's decision, and no decision of the owner on EXPERIMENT exists. The plan is the [EXPERIMENT plan](../plans/phase-plan-v1-EXPERIMENT.md); the commands are in [EXPERIMENT interfaces](experiment-interfaces.md).
+"Readiness" is this file's name, not a claim. This page says what EXPERIMENT has on `main`, how a run is made, what one run shows and what it does not show. **The run's verdict reads `"status": "blocked"`, and it is built to read so.** Two later runs are named under [Later runs](#later-runs): the first reads the same, and the second reads `"blocked"` with 13 clauses not covered where this one has 14. No EXPERIMENT criterion is verified and no gate is produced. A run does not close a gate or a criterion: closing is the owner's decision, and no decision of the owner on EXPERIMENT exists. The plan is the [EXPERIMENT plan](../plans/phase-plan-v1-EXPERIMENT.md); the commands are in [EXPERIMENT interfaces](experiment-interfaces.md).
 
 ## On `main`
 
@@ -111,7 +111,7 @@ The 14, with what the verdict's `needs` gives for each, quoted:
 
 Nine of the 14 name an owner input, two the host integration and three a test that does not exist. Naming an input is not a request: the plan lists its owner inputs and asks for none. No study is proposed, authorized or able to run from `main`.
 
-Since that commit one of the 14 has been given controls: `scope/no-retry-or-fallback/fallback` is bound to two tests (by the pull request that adds this paragraph), and `coverage.json` on `main` holds 46 clauses `covered`, 13 `not_covered` and one `deferred`. No run has been made since, so no verdict reads 13, and the gate stays blocked as before. A control bound to a clause is not a result.
+Since that commit one of the 14 has been given controls: `scope/no-retry-or-fallback/fallback` is bound to two tests (by the pull request that adds this paragraph), and `coverage.json` on `main` holds 46 clauses `covered`, 13 `not_covered` and one `deferred`. Run 47320024141, made after that, lists the other 13 under `not_covered` ([Later runs](#later-runs)), and the gate stays blocked as before. A control bound to a clause is not a result.
 
 The deferred clause is LEARN's, "Comparable evidence can inform later discovery and task selection". The roadmap's amendment of 2026-12-01 defers it from IF-0-LEARN-1 and says EXPERIMENT must meet it for IF-0-EXPERIMENT-1. A paragraph added below that amendment, by the owner's direction of 2026-12-04, changes this for discovery: discovery is out of v1 and owed after it, and task selection stays EXPERIMENT's to meet. The verifier does not tell the two halves apart: it lists the one clause as deferred, and that blocks. Deferred is not met: nothing in this run covers it.
 
@@ -133,9 +133,11 @@ These are one run's figures, not bounds, and they show no limit to be right, gen
 
 In run 47219697374 the Windows job did not crash. In both runs LEARN's command set `faulthandler_timeout=30`. That limit was raised to 180 seconds after run 47219697374 ([Consiliency/jevdrill#254](https://github.com/Consiliency/jevdrill/pull/254)). One run without a crash does not show that the crash cannot recur.
 
-## A later run
+## Later runs
 
-This page reports run 47219697374. One run has been made since. It is named here and not reported in full.
+This page reports run 47219697374. Two runs have been made since. They are named here and not reported in full.
+
+### Run 47281068718
 
 [Run 47281068718](https://github.com/Consiliency/jevdrill/actions/runs/47281068718) was dispatched on 2026-12-04 (UTC) on `main` at `a0cf2166eb416612a1fc731d21859db53ecb856f`, with the same host-integration commit. It is attempt 1. Between the two runs the actions the workflow uses were moved to newer pinned versions (Consiliency/jevdrill#256, #151, #257 and #8), the stack-dump limit was raised (Consiliency/jevdrill#254), and this page and one test were added (Consiliency/jevdrill#255).
 
@@ -151,6 +153,32 @@ This page reports run 47219697374. One run has been made since. It is named here
 The Windows job did not crash. With the limit at 180 seconds the diagnostic is written only when one test runs that long; in the `Unit tests` run on the same commit the slow test took 59.8 seconds on Windows. That the diagnostic caused the crash in run 47204737279 is not shown, and neither is that a crash cannot recur. Consiliency/jevdrill#251 holds the record.
 
 This run shows no more of a criterion or a gate than the run above. Two runs that read the same are not a bound and not a result for the phase.
+
+### Run 47320024141
+
+[Run 47320024141](https://github.com/Consiliency/jevdrill/actions/runs/47320024141) was dispatched on 2026-12-04 (UTC) on `main` at `176e38d8624fd91bf92a2439e736f152398a7cba`, with the same host-integration commit. It is attempt 1. Between run 47281068718 and this one a paragraph was added to the roadmap (Consiliency/jevdrill#258), the section above was added to this page (Consiliency/jevdrill#260), two tests were bound to the fallback clause (Consiliency/jevdrill#261), and a step that times the product's readiness probe was added to the runtime job (Consiliency/jevdrill#262).
+
+**It ran as the two runs before it did, and its verdict differs in one list.** Its three native jobs and its runtime job are recorded `success`, and its reduce job `failure` at the reduction's step. Its verdict reads `"status": "blocked"` and `"controls_passed": true`, with `errors` and `runtime_errors` empty, 13 clauses under `not_covered`, the same clause under `deferred`, `runtime` `"passed"` and nothing under `produced_if_gates`. The 13 are the 14 of [The clauses](#the-clauses) without `scope/no-retry-or-fallback/fallback`, each with the same words under `needs`. Nine name an owner input, two the host integration and two a test that does not exist.
+
+**What differs.**
+
+- Rows recorded `passed`, on each platform: 270 for LEARN's command and 573 for EXPERIMENT's own command. The stack-dump limit is 180 seconds in the same three commands as in run 47281068718.
+- The runtime job has a new step, before the step that starts the image twice. It calls the product's own readiness probe twice, with 30 seconds allowed where the product allows 2, and prints what each call took. It does not gate the job. The job's log prints these four lines, in this order and before the proof:
+
+  ```text
+  probe on the first start: status=completed answers=ok duration_ms=3373 wall_ms=3387 deadline_s=30
+  probe on the second start: status=completed answers=ok duration_ms=214 wall_ms=227 deadline_s=30
+  first plain start of the pinned image after the probe: 195 ms
+  second plain start of the pinned image after the probe: 371 ms
+  ```
+
+  `duration_ms` is the time the product measured, up to its parsed answer; `wall_ms` is the time the script measured around the whole call. Nothing started the image on that runner before the first call, and that call completed, so 3,373 ms is the probe's time on the image's first start there, with 30 seconds allowed.
+- The proof ran after all four starts, so it too ran on an image the workflow had already started. Its receipt reads `"passed"`.
+- The receipts give, in seconds, for Linux, macOS and Windows: the LEARN call 714.05, 952.29 and 887.56; EXPERIMENT's part 211.94, 205.22 and 190.43; the total 925.99, 1,157.51 and 1,077.99.
+
+**What the probe's figure is not.** It is one call on one hosted runner. 3,373 is more than 2,000, and that is arithmetic. It is not the product's decision at 2 seconds: the product also hands the watchdog inside the container a deadline in whole seconds, and in this run no call with the product's 2 seconds had the image's first start. In run 47204737279 one did ([Earlier run](#earlier-run)): the first runtime test had the image's first start and was denied. The probe's result was not recorded there, so this figure supports a slow start as the cause of that denial and does not show it. The two plain starts follow the probe's calls, and their times are not to be compared with the first starts of 2,985 ms and 3,680 ms in the two runs above, which were plain starts and not the probe. Consiliency/jevdrill#250 is open.
+
+This run shows no more of a criterion or a gate than the runs before it. One figure from one runner is not a bound, and three runs that end the same way are not a result for the phase.
 
 ## Red and green
 
