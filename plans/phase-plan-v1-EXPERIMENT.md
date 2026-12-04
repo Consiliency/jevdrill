@@ -60,7 +60,9 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > added by the pull request that adds this clause, read by three seats; the
 > sentence on the workflow's dispatches, the paragraph on what exists nowhere,
 > the lane index's lines for SL-4b and SL-10 and SL-10's last item were changed
-> or added by the pull request that adds this clause, read by three seats.
+> or added by the pull request that adds this clause, read by three seats; the
+> lane index's line for SL-11 and SL-11's item were added by the pull request
+> that adds this clause, read by three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -450,6 +452,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-8 — Controls on those proposals (on `main`, Consiliency/jevdrill#213); Depends on: SL-7b; Blocks: SL-4; Parallel-safe: no
 - SL-9 — Controls for the fallback clause (on `main`, by the pull request that adds these words); Depends on: SL-4a; Blocks: (none); Parallel-safe: no
 - SL-10 — The readiness probe timed on the image's first start in the runtime job (on `main`, Consiliency/jevdrill#262; first run in run 47320024141); Depends on: SL-4c; Blocks: (none); Parallel-safe: no
+- SL-11 — A test of the same admission sent again after a refused container check (on `main`, by the pull request that adds these words); Depends on: SL-2; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -897,6 +900,38 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   `docs/experiment-readiness.md`, `docs/roadmap-status.md` and this plan. Not
   changed: the workflow, any verifier, any test, any record, anything under
   `src/`. Where the item above says that this step has not run, this item holds.
+
+### SL-11 — The same admission sent again after a refused container check
+
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** `tests/experiments/test_experiment_limits.py` and this plan.
+- **Delivered:** two tests, five cases, bound to no clause and counted in no
+  table of this plan. In four cases the container probe is replaced by a
+  stand-in that returns a result the product's container runner returns when
+  it does not complete in time or at all: `failed`, `invalid_output`,
+  `timeout`, and a right answer read after the deadline. An admission is then
+  refused with `development_container_unavailable` and nothing is stored. The
+  same admission sent again while the probe still fails gets the same answer.
+  Sent again once the probe answers, it is recorded, and a further admission
+  returns that record without another check. Every request goes through
+  `Experiments.execute`, and each of the first three runs the product's check
+  afresh. The fifth case reads the container runner's module as text. It
+  requires that the stand-ins are these four. For `failed`, `invalid_output`
+  and `timeout` it requires that the stand-in is that status with no answers
+  and that the module holds `return {"status": "<status>", "answers": None}`
+  with that status. For the late answer it requires that the stand-in is
+  `timeout` with the answer `[1]` and that the module holds
+  `"completed" if monotonic() <= deadline else "timeout"`. It does not check
+  that the return with that expression carries the answers, or anything else
+  of that return. The earlier test of a refused runtime now uses `failed`
+  where it used a status the product does not return. No product code
+  changed: the 2 seconds and the reason are as they were. Before this item
+  every test of this file was a control of the tables; these two are not.
+- **Not shown:** anything of Docker or a real container. No test here starts
+  one, so nothing is shown of how long a second start takes on a host, or of
+  whether a second request there is admitted. A refusal with
+  `container cleanup unverified; stop experiments` is not covered. No workflow
+  run has collected these cases. Consiliency/jevdrill#250 is open.
 
 ## Verification
 

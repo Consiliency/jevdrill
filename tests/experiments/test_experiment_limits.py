@@ -48,6 +48,14 @@ RUNTIME_FAULTS = {
     "engine_not_linux": "development_resources_unavailable",
     "probe_fails": "development_container_unavailable",
 }
+# What the container probe returns when it does not complete in time or at all
+# (`integrations/experiments.py`). `_runtime` gives every one of them the same reason.
+PROBE_REFUSALS = {
+    "failed": {"status": "failed", "answers": None},
+    "invalid_output": {"status": "invalid_output", "answers": None},
+    "timeout": {"status": "timeout", "answers": None},
+    "late_answer": {"status": "timeout", "answers": [1], "inputs_unchanged": True},
+}
 
 
 @pytest.fixture(autouse=True)
@@ -416,7 +424,7 @@ def test_prepare_refused_without_a_container_runtime(development, monkeypatch, f
     def probe(source, inputs, *args, **kwargs):
         probes.append(inputs)
         if "probe_fails" in faults:
-            return {"status": "incomplete", "answers": None}
+            return dict(PROBE_REFUSALS["failed"])
         return {"status": "completed", "answers": [1]}
 
     platform = SimpleNamespace(platform="darwin" if fault == "not_linux" else "linux")
@@ -434,6 +442,72 @@ def test_prepare_refused_without_a_container_runtime(development, monkeypatch, f
     platform.platform = "linux"
     assert runner.prepare(experiment, deadline)["context_available"] is True
     assert observed["requests"] == [] and others == []
+
+
+@pytest.mark.parametrize("refusal", PROBE_REFUSALS)
+def test_the_same_admission_is_recorded_once_the_container_check_passes(
+    development, monkeypatch, refusal
+):
+    """Consiliency/jevdrill#250: the same admission sent again after a refused container check.
+    Refused while the probe fails, with nothing stored; recorded once the probe answers."""
+    service, runner, request, _, _, _, observed = development
+    reason = RUNTIME_FAULTS["probe_fails"]
+    assert request["action"] == "admit"
+    assert type(runner.container) is Container and runner.base_url.startswith("http://127.0.0.1:")
+    del runner._runtime  # The fixture's replacement; the product's own check runs below.
+    faults, calls, probes, run_ids, others = {"probe_fails"}, [], [], [], []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if command != DOCKER_INFO:
+            pytest.fail("a process other than `docker info` was started")
+        return SimpleNamespace(returncode=0, stdout=json.dumps(ENGINE).encode())
+
+    def popen(*args, **kwargs):
+        others.append(args)
+        pytest.fail("a process other than `docker info` was started")
+
+    def probe(source, inputs, deadline, *, run_id=None, custody_fd=None):
+        probes.append(inputs)
+        run_ids.append(run_id)
+        if "probe_fails" in faults:
+            return dict(PROBE_REFUSALS[refusal])
+        return {"status": "completed", "answers": [1]}
+
+    monkeypatch.setattr(development_module, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(development_module, "subprocess", processes(run, popen))
+    runner.container.evaluate = probe
+    # Every step goes through `service.execute`, with the same request and the same clock.
+    assert_denied(service, request, reason)
+    assert calls == [DOCKER_INFO] and probes == [[[1]]]
+    # Sent again while the probe still fails: the same answer, and still nothing stored.
+    assert_denied(service, request, reason)
+    assert calls == [DOCKER_INFO] * 2 and probes == [[[1]]] * 2
+    # Sent again once the probe answers: recorded, after a check of its own.
+    faults.clear()
+    admitted = service.execute(request)
+    assert admitted["status"] == "recorded" and admitted["reasons"] == []
+    assert admitted["record"]["execution_status"] == "accepted"
+    assert admitted["record"]["comparison_experiment_id"] == request["comparison_experiment_id"]
+    assert execution(service, request)["record"] == admitted["record"]
+    assert calls == [DOCKER_INFO] * 3 and probes == [[[1]]] * 3
+    assert None not in run_ids and len(set(run_ids)) == 3
+    # Sent once more: the record is returned, and the check is not made again.
+    assert service.execute(request) == admitted
+    assert calls == [DOCKER_INFO] * 3 and probes == [[[1]]] * 3
+    assert observed["requests"] == [] and others == []
+
+
+def test_each_probe_refusal_is_a_result_the_container_runner_returns():
+    """The stand-in results above are the container runner's own: its module, read as text."""
+    text = Path(container_module.__file__).read_text(encoding="utf-8")
+    assert set(PROBE_REFUSALS) == {"failed", "invalid_output", "timeout", "late_answer"}
+    for status in ("failed", "invalid_output", "timeout"):
+        assert PROBE_REFUSALS[status] == {"status": status, "answers": None}
+        assert f'return {{"status": "{status}", "answers": None}}' in text, status
+    assert PROBE_REFUSALS["late_answer"]["status"] == "timeout"
+    assert PROBE_REFUSALS["late_answer"]["answers"] == [1]
+    assert '"completed" if monotonic() <= deadline else "timeout"' in text
 
 
 def test_regression_leaves_another_task_group_active(lifecycle):  # noqa: F811 -- pytest fixture
