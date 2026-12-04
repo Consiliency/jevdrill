@@ -64,7 +64,8 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > lane index's line for SL-11 and SL-11's item were added by the pull request
 > that adds this clause, read by three seats; the lane index's line for SL-12
 > and SL-12's item were added by the pull request that adds this clause, read
-> by three seats.
+> by three seats; the lane index's line for SL-13 and SL-13's item were added by
+> the pull request that adds this clause, read by two seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -456,6 +457,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-10 — The readiness probe timed on the image's first start in the runtime job (on `main`, Consiliency/jevdrill#262; first run in run 47320024141); Depends on: SL-4c; Blocks: (none); Parallel-safe: no
 - SL-11 — A test of the same admission sent again after a refused container check (on `main`, by the pull request that adds these words); Depends on: SL-2; Blocks: (none); Parallel-safe: no
 - SL-12 — A reason of its own for a container check that ran out of time (on `main`, by the pull request that adds these words); Depends on: SL-11; Blocks: (none); Parallel-safe: no
+- SL-13 — The runtime job's environment check stops on a failure of its own commands (on `main`, by the pull request that adds these words); Depends on: SL-4b; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -966,6 +968,34 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   missing image runs out of time; no run since this change has shown either
   outcome. No workflow run has collected these cases.
   Consiliency/jevdrill#250 is open.
+
+### SL-13 — The environment check stops on a failure of its own commands
+
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** `.github/workflows/experiment-phase.yml`,
+  `tests/verification/test_experiment_phase.py`,
+  `docs/experiment-readiness.md` and this plan.
+- **Delivered:** one line of the runtime job's proof step, and the comment
+  above the step. The line lists the names in the step's environment that
+  read as a credential. It ended in `|| true`, so a failure of any of its five
+  commands was read as no names and the proof ran. Now only `grep` finding no
+  name is let pass: `grep` is wrapped as `{ grep … || [ $? -eq 1 ]; }` and the
+  `|| true` is gone. A failure of `env`, `cut` or either `tr`, or an error of
+  `grep`, stops the step before the proof. The four words, what is printed and
+  the rest of the step did not change. The test that holds the step's first
+  five lines holds the new line, and requires that the step has no `|| true`.
+  No test was added. SL-5's item and `docs/experiment-readiness.md` said that
+  the check read such a failure as no names (Consiliency/jevdrill#253). The
+  item is kept as written, and the page's sentence now says which runs that
+  was true of.
+- **Not shown:** the line on a hosted runner. The step runs only when the
+  workflow is dispatched, and it has not been dispatched since this change.
+  The line was run on one Linux machine, outside the workflow, with a stand-in
+  for each failing command. That shows nothing of the runner's own tools. No
+  run shows whether one of these commands ever failed. A step stopped this way
+  prints no message of the check's own. A credential under a name without one
+  of the four words still passes. The workflow still names no `uv` version,
+  and Consiliency/jevdrill#253 is open.
 
 ## Verification
 

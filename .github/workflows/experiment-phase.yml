@@ -147,11 +147,12 @@ jobs:
             docker run --rm --pull=never --network=none --entrypoint=node docker.io/library/node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 -e ''
             echo "$start plain start of the pinned image after the probe: $(( ($(date +%s%N) - began) / 1000000 )) ms"
           done
-      # The environment check prints names only, never a value, and stops before the proof.
+      # The environment check prints names only, never a value, and stops before the proof. A
+      # command of the check that fails stops the step too; `grep` finding no name does not.
       - name: Runtime proof
         shell: bash
         run: |
-          names="$(env -0 | cut -z -d= -f1 | tr '\0' '\n' | grep -i -E 'TOKEN|SECRET|PASSWORD|CREDENTIAL' | tr '\n' ' ' || true)"
+          names="$(env -0 | cut -z -d= -f1 | tr '\0' '\n' | { grep -i -E 'TOKEN|SECRET|PASSWORD|CREDENTIAL' || [ $? -eq 1 ]; } | tr '\n' ' ')"
           if [ -n "$names" ]; then
             echo "::error::this step's environment holds a name that reads as a credential: $names" >&2
             exit 1
