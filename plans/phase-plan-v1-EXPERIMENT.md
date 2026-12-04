@@ -44,7 +44,10 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > by the pull request that adds this clause, read by three seats; the sentence
 > on how SL-4 was cut, the lane index's line for SL-4d and SL-4d's item were
 > changed or added by the pull request that adds this clause, read by three
-> seats.
+> seats; the paragraphs on what is held at the tag and what exists nowhere, the
+> lane index's lines for SL-3, SL-4b, SL-4c and SL-5, SL-5's item and the
+> backlog's row on the image were changed or added by the pull request that adds
+> this clause, read by three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -90,21 +93,25 @@ lanes and the fixes merged beside them.
 | A rank or cost that is not an integer is refused, and a stored one is listed (Consiliency/jevdrill#206) | Consiliency/jevdrill#209 |
 | SL-8: `tests/experiments/test_evidence_proposal_limits.py` | Consiliency/jevdrill#213 |
 
-**Held at the tag, not on `main`.** `docs/experiment-readiness.md` and
-October's `evidence/EXPERIMENT/**` except two judgment-version records.
-`scripts/verify_development_runtime.py` and its test were held there too; they
-are on `main`, re-cut by SL-3. `scripts/verify_experiment_phase.py` and its
-test were held there too; they are on `main`, re-made by SL-4a around LEARN's
-verifier, and its workflow, `experiment-phase.yml`, is on `main` and was
-dispatched once (run 47204737279), which wrote no verdict. No evidence is
-restored: coverage and spec-delta records are re-made (SL-4a, on `main`);
-receipts, verdicts and history are never committed.
+**Held at the tag, not on `main`.** October's `evidence/EXPERIMENT/**` except
+two judgment-version records. `docs/experiment-readiness.md` was held there too;
+the page of that name on `main` is SL-5's, and holds no October receipt, image
+or study record. `scripts/verify_development_runtime.py` and its test were held
+there too; they are on `main`, re-cut by SL-3.
+`scripts/verify_experiment_phase.py` and its test were held there too; they are
+on `main`, re-made by SL-4a around LEARN's verifier, and its workflow,
+`experiment-phase.yml`, is on `main` and was dispatched twice: run 47204737279
+wrote no verdict, and run 47219697374 wrote one, which reads `blocked`. No
+evidence is restored: coverage and spec-delta records are re-made (SL-4a, on
+`main`); receipts, verdicts and history are never committed.
 
-**Exists nowhere.** A runtime proof that passed on `main`'s code: run
-47204737279's runtime job ran the restricted container and
-`tests/promotion/runtime_recorded_evidence.py` there, and its proof failed
-(Consiliency/jevdrill#250). A verdict of this phase's verifier. A comparison
-path in the host integration. A completed study record.
+**Exists nowhere.** A verdict of this phase's verifier that reads `passed`: run
+47219697374's reads `blocked`, by design. A runtime proof whose receipt reads
+`passed` with no start of the image before it: run 47204737279's proof had no
+such start and failed, the cause not established, and in run 47219697374 the
+proof's receipt reads `passed` after the workflow had started the image twice
+(Consiliency/jevdrill#250). A comparison path in the host integration. A
+completed study record.
 
 **History, once.** On 2026-09-29 the owner made an exception for a development calibration pilot (`specs/jevdrill-design-input.md:588`). The roadmap's JD-078 note (`specs/phase-plans-v1.md:277`) names that pilot's caps: they are the record of the pilot, not a limit for or a grant of anything here. On 2026-10-09 the owner approved one study authority of at most 28.20 USD; it expired on 2026-10-15, and its one run stopped incomplete (`docs/evaluation-protocol.md:21`). The October authority names the image `sha256:70af8b01bcbd3a008522f36ea07b679f14f9ad3fb721868cf0cc3f80b7e3f958` (`scripts/verify_discovery_calibration.py:408` at the tag `pr1-final-record`; the script on `main` no longer holds it), a local id with no registry reference. None of this carries forward.
 
@@ -407,12 +414,12 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-1a — Judge credential, stored key and runtime reasons (on `main`, Consiliency/jevdrill#199); Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-1b — Study tooling defect fixes; Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-2 — Admission and runtime controls (on `main`, Consiliency/jevdrill#190); Depends on: (none); Blocks: SL-4; Parallel-safe: no
-- SL-3 — Runtime proof (the verifier on `main`, by the pull request that adds these words; its container checks first run in run 47204737279, whose proof failed); Depends on: (none); Blocks: SL-4; Parallel-safe: no
+- SL-3 — Runtime proof (the verifier on `main`, by the pull request that adds these words; its container checks first run in run 47204737279, whose proof failed; in run 47219697374 the proof's receipt reads `passed`, on an image the workflow had started); Depends on: (none); Blocks: SL-4; Parallel-safe: no
 - SL-4a — Verifier (on `main`, Consiliency/jevdrill#246); Depends on: SL-1a, SL-1b, SL-2, SL-3, SL-6, SL-7a, SL-7b, SL-8, LEARN's verifier lane on `main`; Blocks: SL-4b; Parallel-safe: no
-- SL-4b — Workflow (on `main`, Consiliency/jevdrill#249; dispatched once, run 47204737279, which wrote no verdict); Depends on: SL-4a; Blocks: SL-4c; Parallel-safe: no
-- SL-4c — A step in the workflow's runtime job that starts the image before the proof (on `main`, by the pull request that adds these words; not run); Depends on: SL-4b; Blocks: SL-5; Parallel-safe: no
+- SL-4b — Workflow (on `main`, Consiliency/jevdrill#249; dispatched twice: run 47204737279 wrote no verdict; run 47219697374 wrote one, which reads `blocked`); Depends on: SL-4a; Blocks: SL-4c; Parallel-safe: no
+- SL-4c — A step in the workflow's runtime job that starts the image before the proof (on `main`, Consiliency/jevdrill#252; first run in run 47219697374); Depends on: SL-4b; Blocks: SL-5; Parallel-safe: no
 - SL-4d — The stack-dump limit in LEARN's test commands, 30 to 180 seconds (on `main`, by the pull request that adds these words); Depends on: SL-4b; Blocks: (none); Parallel-safe: no
-- SL-5 — Readiness doc; Depends on: SL-4c and a dispatched run after it; Blocks: (none); Parallel-safe: no
+- SL-5 — Readiness doc (on `main`, by the pull request that adds these words); Depends on: SL-4c and a dispatched run after it; Blocks: (none); Parallel-safe: no
 - SL-6 — Opted-out tasks left out of the count (on `main`, Consiliency/jevdrill#203); Depends on: (none); Blocks: SL-4, SL-7a; Parallel-safe: no
 - SL-7a — A proposal whose proposing task opted out (on `main`, Consiliency/jevdrill#205); Depends on: SL-6; Blocks: SL-4, SL-7b; Parallel-safe: no
 - SL-7b — Proposals from saved evidence (on `main`, Consiliency/jevdrill#207); Depends on: SL-7a; Blocks: SL-4, SL-8; Parallel-safe: no
@@ -658,6 +665,30 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   that run's artifact or why it has none; the not-covered clauses and owner
   inputs; no
   October receipt, image or study record.
+- **On `main`** (by the pull request that adds this item). The workflow was
+  dispatched a second time, on `main` at `54b98a08c`: run 47219697374. Its three
+  native jobs and its runtime job succeeded; its reduce job failed at the
+  reduction, as built; its verdict reads `blocked`, with no error, the 14
+  clauses the verifier lists as not covered and LEARN's deferred clause. SL-4c's
+  step ran there for the first time: a first start of 2,985 ms and a second of
+  156 ms, then a proof whose receipt reads `passed`. That supports the reading
+  that a slow first start was what the probe refused in run 47204737279, and
+  does not show it. The proof's `passed` is on an image the workflow had
+  started; nothing is shown of a host's first request, and
+  Consiliency/jevdrill#250 is open. The Windows crash did not recur in that run;
+  Consiliency/jevdrill#251 is open. Built here: `docs/experiment-readiness.md`,
+  written new, with that run, its verdict's fields, the clauses not covered with
+  their needs, and what the run does not show; the sentences of
+  `docs/roadmap-status.md`, `docs/route-readiness.md` and
+  `docs/contract-decisions.md` that the run made untrue; and one test, that this
+  verifier's command takes its flags from LEARN's. Not changed: the workflow,
+  any verifier, anything under `src/`. Stated and not cured
+  (Consiliency/jevdrill#253): the runtime job's environment check reads a
+  failure of its own commands as no names, and the workflow names no `uv`
+  version. No run was made for this item, and no EXPERIMENT run has been made
+  with SL-4d's limit. The items above are kept as their pull requests wrote
+  them; where one says that a step, the workflow, the proof or the limit was not
+  run, or that no verdict exists, and disagrees with this item, this item holds.
 
 ### SL-6 — Opted-out tasks left out of the count
 
@@ -875,7 +906,7 @@ never committed.
 | Consiliency/jevdrill#104 | Points 2 and 5, and point 4 in part, by SL-3. Points 1, 3, 6 and 9, and the verifier's half of point 7, by SL-4a. Point 8, the rest of points 4 and 7, by SL-4b (the pull request that changes this row); closed by it |
 | Consiliency/jevdrill#102, item 12 | A stated limit of the release-holdout clause in the coverage record; no change under `src/`; open |
 | Consiliency/jevdrill#236 | The owner read the clause on 2026-12-03: a stale policy stays out of use, and the way back is a new revision, evaluated afresh. Two tests, five cases, by the pull request that changes this row; no change under `src/`; closed by that pull request's merge |
-| The image; the held evidence inputs; malformed receipts and receipt-building tests; the runtime proof that `docs/contract-decisions.md:48` says is not run | Declared changes 1 to 3, 5 and 7; SL-3 and SL-4 |
+| The image; the held evidence inputs; malformed receipts and receipt-building tests; the runtime proof that `docs/contract-decisions.md:48` said was not run on `main` | Declared changes 1 to 3, 5 and 7; SL-3 and SL-4 |
 | Blocked by design | The rule under "The verifier" |
 | ROUTE verifier not reopened except for a defect this verifier exposes; the deadline-failure rule | Stated limits, standing |
 
