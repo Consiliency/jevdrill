@@ -1,6 +1,7 @@
 """Restricted execution of copied development inputs in an existing Linux image."""
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,7 @@ process.stdout.write(JSON.stringify({answers, inputs_unchanged: JSON.stringify(i
 
 class RestrictedContainerRunner:
     def __init__(self, image_id: str) -> None:
-        if not image_id.startswith("sha256:") or len(image_id) != 71:
+        if re.fullmatch(r"sha256:[0-9a-f]{64}", image_id) is None:
             raise ContractError("an inspected immutable container image is required")
         self.image_id = image_id
 
