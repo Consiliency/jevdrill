@@ -55,11 +55,14 @@ def provider():
                 json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             )
             time.sleep(observed["delay"])
-            self.send_response(observed["status"])
+            # Optional: (status, body) for the first request alone; later ones get the defaults.
+            first = len(observed["requests"]) == 1 and observed.get("first_answer")
+            status, body = first or (observed["status"], observed["body"])
+            self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             try:
-                response = copy.deepcopy(observed["body"])
+                response = copy.deepcopy(body)
                 if response.get("model") == "synthetic-local":
                     response["model"] = observed["requests"][-1]["model"]
                 self.wfile.write(json.dumps(response).encode())
@@ -353,6 +356,42 @@ def test_development_provider_failures_never_retry(development, status, body):
     assert runner.run(record)["host_status"] == "failed"
     runner.run(record)
     assert len(observed["requests"]) == 1
+
+
+@pytest.mark.parametrize("status,body", [(429, {}), (500, {}), (200, {"invalid": True})])
+def test_a_failed_first_request_is_not_followed_by_a_request_to_any_model(
+    development, status, body
+):
+    _, runner, _, proposal, _, _, observed = development
+    plans = proposal["proposal"]["experiment"]["candidate_plans"]
+    first_model = plans[0]["resolved_model_revision"]
+    record = dispatch(development)
+    # The first request fails; every later one would be answered with the good body.
+    observed["first_answer"] = (status, body)
+    assert runner.run(record)["host_status"] == "failed"
+    received = [request["model"] for request in observed["requests"]]
+    assert received == [first_model]
+    runner.run(record)
+    assert [request["model"] for request in observed["requests"]] == received
+
+
+def test_no_client_is_wrapped_for_retry_or_fallback():
+    import re
+    from pathlib import Path
+
+    from baml_sdk.ai import clients
+
+    root = Path(__file__).resolve().parents[2]
+    paths = sorted((root / "baml_src").rglob("*.baml"))
+    paths.append(root / "src/jevdrill/integrations/development.py")
+    read = {path.resolve().relative_to(root.resolve()).as_posix(): path for path in paths}
+    assert read and "baml_src/development.baml" in read
+    wrappers = ("Retry", "Fallback", "RoundRobin")
+    # A runtime that renames a wrapper fails here instead of passing unseen.
+    assert all(hasattr(clients, name) for name in wrappers)
+    named = re.compile(r"\b(?:" + "|".join(wrappers) + r")\b")
+    found = {name: named.findall(path.read_text(encoding="utf-8")) for name, path in read.items()}
+    assert {name: words for name, words in found.items() if words} == {}
 
 
 def test_development_cancel_before_start_survives_restart(development):
