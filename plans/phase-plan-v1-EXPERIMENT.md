@@ -1013,13 +1013,17 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   strings are refused, four of which the earlier line took: uppercase hex, a
   letter outside hex, a newline in place of the last digit and a digit
   outside ASCII. One ID is taken. Four cases run the runner's own `evaluate`
-  with a stand-in for the `docker run` process and for the clock: an answer
-  read in time, one read at the deadline, one read after it, and a command
-  that has not ended when the wait for it ends. The answer read late comes
-  back as `timeout` with its answers, which is the result SL-12's reason
-  depends on, and the command that has not ended is killed and comes back as
-  `timeout` with none. SL-11's item says its fifth case does not check that
-  return; that case is unchanged, and these four are what check it. The
+  with a stand-in for the `docker run` process and for the clock. The
+  stand-in's output is there to be read from the start, so no case shows when
+  an answer is read. The cases differ in when the command ends on the stand-in
+  clock: before the deadline, at it, after it but within the runner's wait,
+  and not by the end of that wait. The runner decides between `completed` and
+  `timeout` after its wait, by the clock then. The first two cases come back
+  as `completed` with the answers. The third comes back as `timeout` with its
+  answers, which is the result SL-12's reason depends on. In the fourth the
+  stand-in is killed once and the result is `timeout` with no answers. SL-11's
+  item says its fifth case does not check the return that carries the answers;
+  that case is unchanged, and the first three of these are what check it. The
   code that makes those returns did not change.
 - **Not shown:** anything of Docker or a real container. No test here starts
   a process, so nothing is shown of what Docker does with any ID, of a real
