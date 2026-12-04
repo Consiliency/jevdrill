@@ -3,8 +3,8 @@
 # it calls no model, uses no secret and logs in to no registry. Every job stops first on a ref
 # other than main. Each native job collects one receipt with the companion at that commit: one
 # unmodified LEARN call, then EXPERIMENT's own part. The runtime job, on hosted Linux, pulls the
-# pinned image by its digest, gives the product's readiness probe the image's first start, timed
-# and not gating, starts the image twice and runs the runtime proof, so the proof never has
+# pinned image by its digest, gives the product's readiness probe a chance at the image's first
+# start, timed and not gating, starts the image twice and runs the runtime proof, which never has
 # the image's first start on that runner. The reduction accepts this run's receipts only, and its
 # verdict is this run's artifact. The native and reduce jobs are learn.yml's with only these
 # changed: the comments, the verifier, the artifact names and paths, the native job's timeout, the
