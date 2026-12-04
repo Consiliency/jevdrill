@@ -2,7 +2,7 @@
 phase_loop_plan_version: 1
 phase: PREPARE
 roadmap: specs/phase-plans-v1.md
-roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
+roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 ---
 
 # PREPARE: Release preparation and governance readiness
@@ -11,7 +11,10 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > with three seats (correctness; security and privacy; alternate vendor).
 > Rounds: two. Pull request: Consiliency/jevdrill#105; the sentence on which
 > verifiers are on `main` was corrected twice, each time by the pull request
-> that changed this clause, read by three seats.
+> that changed this clause, read by three seats; the EC-LEARN-5 row, "The debt
+> for discovery" and one line each under "This plan may not claim" and "Attached
+> backlog" were changed or added with the roadmap's paragraph on discovery by
+> the pull request that adds this clause, read by three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -145,8 +148,22 @@ reduction above.
 | --- | --- | --- |
 | EC-ROUTE-5 to 7 | ROUTE verifier on `main` (`scripts/verify_route_phase.py:70-85`), passing in `route.yml` | None reported; the evidence is synthetic (`docs/route-readiness.md:73-75`), and real decomposition is HOST's (`docs/drill-roadmap-map.md:43`) |
 | EC-HOST-4 | HOST plan, EC-HOST-4 rows | None reported (`evidence/HOST/coverage.json`) |
-| EC-LEARN-5 | LEARN plan, EC-LEARN-5 rows | "Comparable evidence can inform later discovery and task selection": deferred there, and EXPERIMENT's to meet for IF-0-EXPERIMENT-1 (`specs/phase-plans-v1.md:359`); a clause LEARN's verdict lists as `deferred` is not a covered one |
+| EC-LEARN-5 | LEARN plan, EC-LEARN-5 rows | "Comparable evidence can inform later discovery and task selection": deferred there. Task selection is EXPERIMENT's to meet for IF-0-EXPERIMENT-1 (`specs/phase-plans-v1.md:359`). Discovery is out of v1 and owed after it (`:365`): no phase of v1 must meet it ("The debt for discovery", below). A clause LEARN's verdict lists as `deferred` is not a covered one |
 | EC-EXPERIMENT-4 | EXPERIMENT plan, its EC-EXPERIMENT-4 table | Every clause: needs an owner input |
+
+**The debt for discovery.** By the roadmap's paragraph (`specs/phase-plans-v1.md:365`)
+discovery in EC-LEARN-5's deferred clause is owed after v1, and this plan
+keeps the debt. The deferral is the roadmap's, by the owner's direction of
+2026-12-04: this plan decides none. It changes what v1 requires and no
+gate's status. It is not an entry of the decision map: SL-3 maps the JD and
+DRAFT entries of `evidence/CONTRACT/coverage.json`, and none of them binds
+this sentence. It is kept under EC-PREPARE-4's clause "Verify every added
+drill-down criterion against the amended roadmap and current source": SL-6's
+readiness doc states it in the roadmap's words, as scope deferred beyond v1
+and not as met or waived. As planned, that clause's reduction cannot pass
+while LEARN's record lists the sentence as `deferred`; what SL-5's verifier
+checks for discovery once task selection is covered is fixed when SL-5 is
+scoped. No lane of this plan builds it.
 
 **Gates**
 
@@ -415,6 +432,9 @@ and workflow this plan delivers is new.
   that hosted runners can run the host integration or the container.
 - That the installed flow shows more than its HOST and LEARN rows show.
 - That a deferral is decided.
+- That discovery in EC-LEARN-5's deferred clause is met, dropped or waived. Its
+  deferral beyond v1 is the roadmap's, and it is the one deferral this plan
+  reports as decided ("The debt for discovery").
 - Anything on the strength of the September or October records.
 
 ## Attached backlog
@@ -425,6 +445,7 @@ and workflow this plan delivers is new.
 | Consiliency/jevdrill#81 (README links into `research/`) | Owner input; the README-links clause stays not covered |
 | The release holdout | Owner input; the release evaluation has no lane |
 | Consiliency/jevdrill#97, #103 | Parts not built, mapped by SL-3 |
+| Discovery in EC-LEARN-5's deferred clause | Owed after v1 (`specs/phase-plans-v1.md:365`); "The debt for discovery"; no lane |
 | ROUTE verifier not reopened except for a defect this verifier exposes; the deadline-failure rule | Stated limits, standing |
 
 ## Owner inputs

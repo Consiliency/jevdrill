@@ -388,7 +388,7 @@
       "status": "deferred",
       "controls": [],
       "evidence": "none",
-      "reason": "Deferred and not covered, by the roadmap's amendment (specs/phase-plans-v1.md:359): not required for IF-0-LEARN-1, and an open requirement that EXPERIMENT must meet for IF-0-EXPERIMENT-1. Nothing carries LEARN's observations or analysis into DiscoveryInputs or into selection, no test sends it either way, and no contract change is planned."
+      "reason": "Deferred and not covered, by the roadmap's amendment (specs/phase-plans-v1.md:359): not required for IF-0-LEARN-1, and an open requirement that EXPERIMENT must meet for IF-0-EXPERIMENT-1. For discovery, the paragraph below that amendment (specs/phase-plans-v1.md:365) changes only what EXPERIMENT must meet: no phase of v1 must meet it, and it is owed after v1. Nothing carries LEARN's observations or analysis into DiscoveryInputs or into selection, no test sends it either way, and no contract change is planned."
     },
     "EC-LEARN-5/missing-preference-substitution-failure-distinct": {
       "criterion": "EC-LEARN-5",

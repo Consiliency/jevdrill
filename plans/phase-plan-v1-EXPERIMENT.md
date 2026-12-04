@@ -2,7 +2,7 @@
 phase_loop_plan_version: 1
 phase: EXPERIMENT
 roadmap: specs/phase-plans-v1.md
-roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
+roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 ---
 
 # EXPERIMENT: Comparisons and governed policy updates
@@ -47,7 +47,11 @@ roadmap_sha256: ffa3c990502ac1f2065e7aef46d66ef026263c2353249a3c5c074ecbe07173ad
 > seats; the paragraphs on what is held at the tag and what exists nowhere, the
 > lane index's lines for SL-3, SL-4b, SL-4c and SL-5, SL-5's item and the
 > backlog's row on the image were changed or added by the pull request that adds
-> this clause, read by three seats.
+> this clause, read by three seats; the paragraph on EC-LEARN-5's deferred
+> clause under "Interface Freeze Gates", the phrase that points to its owner
+> input and two items under "Owner inputs" were changed with the roadmap's
+> paragraph on discovery by the pull request that adds this clause, read by
+> three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -141,17 +145,26 @@ completed study record.
 - [ ] IF-0-EXPERIMENT-1 — Authorized comparisons and objective-scoped
   promotion/rollback (`specs/phase-plans-v1.md:81`).
 - Consumed: IF-0-LEARN-1, as the LEARN plan defines it.
-- By the roadmap's amendment (`specs/phase-plans-v1.md:359`) this phase must
-  meet EC-LEARN-5's deferred clause, "Comparable evidence can inform later
-  discovery and task selection", for IF-0-EXPERIMENT-1. Not covered. The rows
-  headed "EC-LEARN-5's deferred clause" state what SL-6 to SL-8 built; those
-  lanes are on `main` and their controls run in `unit.yml`. Controls that pass
-  do not cover the clause: whether anything in those rows counts toward it is
-  the owner's reading, and for discovery it needs a contract change,
-  which is the owner's. It blocks this gate like any other clause not covered.
-  On 2026-12-01 the owner chose a direction for it, "Selection, governed path".
-  It is a direction and not an authorisation to build. The clause stays
-  deferred and not covered; no criterion is met and no gate is nearer by it.
+- By the roadmap's amendment (`specs/phase-plans-v1.md:359`), as the paragraph
+  below it changes it (`:365`), this phase must meet EC-LEARN-5's deferred
+  clause, "Comparable evidence can inform later discovery and task selection",
+  for task selection, for IF-0-EXPERIMENT-1. Not covered. Discovery in that
+  clause is out of v1 and owed after it, by the owner's direction of
+  2026-12-04. No phase of v1 must meet it, and the PREPARE plan keeps the
+  debt. The verifier does not tell the two halves apart: it keeps the one
+  clause `deferred`, and `deferred` blocks, which is true while selection is
+  not covered. The rows headed "EC-LEARN-5's deferred clause" state what SL-6
+  to SL-8 built; those lanes are on `main` and their controls run in
+  `unit.yml`. Controls that pass do not cover the clause: whether anything in
+  those rows counts toward it is the owner's reading. Asked on 2026-12-02
+  whether the method of Consiliency/jevdrill#207, with its tests, counts
+  toward task selection, the owner answered "Not yet". The clause blocks this
+  gate like any other clause not covered. On 2026-12-01 the owner chose a
+  direction for it, "Selection, governed path". It is a direction and not an
+  authorisation to build. On 2026-12-04 the owner chose to wait for the host
+  work: nothing is drafted or built for selection until it is settled who
+  takes the host integration forward. The clause stays deferred and not
+  covered; no criterion is met and no gate is nearer by it.
 
 ## Criteria, clause by clause
 
@@ -239,7 +252,7 @@ that readies; any of those tests failing, skipped or missing.
 **EC-LEARN-5's deferred clause** (`specs/phase-plans-v1.md:359`): deferred and
 not covered. The rows bind SL-6 to SL-8, which are on `main`.
 Their controls can pass and the clause still reads "not covered: needs an owner
-input" (its two items under "Owner inputs"). "One rule for this plan" does not
+input" (its item under "Owner inputs"). "One rule for this plan" does not
 reach it by its own words, since these rows have software controls: this plan
 applies that rule's label here, and the rule's last sentence blocks the gate.
 The builder is SL-7b's method, which proposes comparisons from a group of saved
@@ -926,11 +939,11 @@ None is asked here; each blocks what it names.
 - **A promotion authority.** Without it no policy is promoted.
 - **A container host**, only if hosted Linux cannot run the container.
   Without it part 2's rows block the gate.
-- **What is chosen for discovery** in EC-LEARN-5's deferred clause. Without it
-  the clause stays not covered.
-- **Whether anything in that clause's rows counts toward it.** This plan does
-  not say. Without the owner's reading the clause stays not covered, whatever
-  its controls show.
+- **Discovery in EC-LEARN-5's deferred clause** is no input to this phase
+  ("Interface Freeze Gates"; `specs/phase-plans-v1.md:365`).
+- **Whether anything in that clause's rows counts toward task selection.**
+  Without a later reading of the owner's than that of 2026-12-02 ("Interface
+  Freeze Gates") the clause stays not covered, whatever its controls show.
 - **Closing the EXPERIMENT gate**, including whether simulated and synthetic
   evidence satisfies EC-EXPERIMENT-2 and 3 under `specs/phase-plans-v1.md:354`,
   whether the JD-079 decision meets EC-EXPERIMENT-1, and each software clause
