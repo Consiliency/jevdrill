@@ -364,7 +364,7 @@ its evidence read to its last request and reads the queue once for each task
 | --- | --- | --- | --- | --- | --- |
 | 1 | Freeze experiment transitions from CONTRACT (`specs/phase-plans-v1.md:276`) | `contracts.py:298-302` | main `tests/contracts/test_boundaries.py::test_terminal_events_and_experiment_authority_transitions` | `proposed` to `running` accepted | native CI run |
 | 1 | JD-078's software clauses (`specs/phase-plans-v1.md:277`): reserve before a call | `experiments.py:231-240`; `integrations/development.py:305-308` | main `test_execution.py::test_admission_reserves_whole_run_without_dispatch_and_retries_reuse`, `tests/experiments/test_development_judge.py::test_uncertain_judgments_never_retry_refund_or_accept_wrong_model` [5], `tests/experiments/test_development_reservation.py::test_the_reservation_is_stored_when_the_request_arrives` [2] (a task judgment and a discovery observation: the stand-in reads the store when the request arrives) | A start or request with no reservation recorded first | native CI run |
-| 1 | No retry or fallback | `experiments.py:367`, `:381-385`, `:392-396`; `integrations/development.py:1167-1175`; `baml_src/development.baml:41-48`, `:65-73` | main the uncertain-judgment test, `test_development.py::test_development_provider_failures_never_retry` [3], `test_execution.py::test_lost_ack_restart_polls_without_redispatch`. Fallback: main `test_development.py::test_a_failed_first_request_is_not_followed_by_a_request_to_any_model` [3], `::test_no_client_is_wrapped_for_retry_or_fallback` (reads `baml_src/` and the runner's module as text; a request to an address other than the configured one is held by this test alone) | A second request after a failure or lost acknowledgment, to the same model or another; a client wrapped for retry or fallback | simulated; native CI run |
+| 1 | No retry or fallback | `experiments.py:367`, `:381-385`, `:392-396`; `integrations/development.py:1167-1175`; `baml_src/development.baml:41-48`, `:65-73` | main the uncertain-judgment test, `test_development.py::test_development_provider_failures_never_retry` [3], `test_execution.py::test_lost_ack_restart_polls_without_redispatch`. Fallback: main `test_development.py::test_a_failed_first_request_is_not_followed_by_a_request_to_any_model` [3], `::test_no_client_is_wrapped_for_retry_or_fallback` (reads `baml_src/` and the runner's module as text for three wrapper names; neither test observes a request to an address other than the configured one) | A second request after a failure or lost acknowledgment, to the same model or another; one of the three wrapper names in the text read | simulated; native CI run |
 | 1, 2 | Generated code requires restricted containers | As EC-EXPERIMENT-2 | As there | As there | As there |
 | 1 | Policy promotion remains disabled | `application.py:1397-1399`; `analysis.py:372-373`; `evaluation.py:266` | main `test_lifecycle.py::test_no_configured_evaluator_cannot_register_or_self_authorize` (a default lifecycle refuses), `tests/cli/test_experiments.py::test_real_cli_blocks_critical_regression_without_promoting` | A default lifecycle that registers, or an assessment authorizing promotion | native CI run |
 | 1 | EXPERIMENT reducer rejects invalid receipts (plan-level) | `scripts/verify_experiment_phase.py` | main `tests/verification/test_experiment_phase.py::test_reducer_rejects_each_native_fault_with_its_own_error` [44], `::test_reducer_rejects_each_runtime_fault_with_its_own_error` [22], `::test_reducer_rejects_a_control_missing_from_the_learn_call` [13], `::test_owner_input_clauses_are_reported_not_covered_and_the_verdict_is_blocked`, `tests/verification/test_development_runtime.py::test_runtime_evidence_requires_every_test_successfully` [8], `::test_runtime_evidence_rejects_missing_or_malformed_xml`, `::test_recorded_runtime_evidence_requires_both_controls` | A fault passing or not raising its own error; a valid receipt rejected | native CI run |
@@ -820,11 +820,17 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   every `.baml` file under `baml_src/` and the runner's module as text and
   requires that none names a retry, fallback or round-robin wrapper of the
   pinned BAML runtime. No product code changed. The verifier's own command
-  now selects 238 cases; where SL-4's item says 234, this item holds.
-- **Not shown:** a request to an address other than the configured one, which
-  only the second test would catch, and only where a wrapper is written under
-  the names it looks for; anything of a real provider; a run of the EXPERIMENT
-  workflow with these controls, since none has been made.
+  now selects the 238 test cases of this plan's tables that LEARN's call does
+  not run, among the others it collects; where SL-4's item says 234, this
+  item holds.
+- **Not shown:** a request to an address other than the configured one.
+  Neither test observes one. The second test reads text for three names and
+  makes no request: a fallback written without those names passes it, as a
+  plain Python one did in a scratch copy, and so does a wrapper under a name
+  bound outside the files it reads. The first test fails on such a fallback
+  only when its second request reaches the stand-in server. Also not shown:
+  anything of a real provider; a run of the EXPERIMENT workflow with these
+  controls, since none has been made.
 
 ## Verification
 
