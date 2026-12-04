@@ -56,7 +56,6 @@ NOT_COVERED = [
     "EC-EXPERIMENT-4/preregistered-evaluation-against-contract-baselines",
     "EC-EXPERIMENT-4/report-errors-outcomes-overhead-and-cost-with-uncertainty",
     "EC-EXPERIMENT-4/unsuitable-controls-expose-always-admit-and-all-default",
-    "scope/no-retry-or-fallback/fallback",
 ]
 OWNER_INPUT = [n for n in NOT_COVERED if n.startswith(("EC-EXPERIMENT-3", "EC-EXPERIMENT-4"))]
 
@@ -1049,7 +1048,7 @@ def plan_controls():
 
 def test_the_controls_are_the_plans_cases_each_counted_from_one_command():
     counts, gate = verifier.CONTROL_COUNTS, verifier.GATE_CONTROL_COUNTS
-    assert (len(counts), sum(counts.values())) == (108, 265)
+    assert (len(counts), sum(counts.values())) == (110, 269)
     assert (len(gate), sum(gate.values())) == (4, 80)
     by_source = {}
     for node, count in verifier.ALL_CONTROL_COUNTS.items():
@@ -1057,7 +1056,7 @@ def test_the_controls_are_the_plans_cases_each_counted_from_one_command():
         key = verifier.call_command(node) if source == LEARN_CALL else source
         key = "gate" if node in gate else key
         by_source[key] = by_source.get(key, 0) + count
-    assert by_source == {"route": 14, "learn": 17, EXPERIMENT: 234, "gate": 80}
+    assert by_source == {"route": 14, "learn": 17, EXPERIMENT: 238, "gate": 80}
     assert sum(c for n, c in counts.items() if verifier.call_command(n) == "host") == 0
     written = plan_controls()
     for node, count in written:

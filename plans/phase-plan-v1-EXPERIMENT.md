@@ -54,7 +54,9 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > three seats; the sentence on the workflow's dispatches, the paragraph on what
 > exists nowhere, the lane index's line for SL-4b and SL-5's last item were
 > changed or added by the pull request that adds this clause, read by three
-> seats.
+> seats; the row "No retry or fallback", the lane index's line for SL-9 and
+> SL-9's item were changed or added by the pull request that adds this clause,
+> read by three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -362,7 +364,7 @@ its evidence read to its last request and reads the queue once for each task
 | --- | --- | --- | --- | --- | --- |
 | 1 | Freeze experiment transitions from CONTRACT (`specs/phase-plans-v1.md:276`) | `contracts.py:298-302` | main `tests/contracts/test_boundaries.py::test_terminal_events_and_experiment_authority_transitions` | `proposed` to `running` accepted | native CI run |
 | 1 | JD-078's software clauses (`specs/phase-plans-v1.md:277`): reserve before a call | `experiments.py:231-240`; `integrations/development.py:305-308` | main `test_execution.py::test_admission_reserves_whole_run_without_dispatch_and_retries_reuse`, `tests/experiments/test_development_judge.py::test_uncertain_judgments_never_retry_refund_or_accept_wrong_model` [5], `tests/experiments/test_development_reservation.py::test_the_reservation_is_stored_when_the_request_arrives` [2] (a task judgment and a discovery observation: the stand-in reads the store when the request arrives) | A start or request with no reservation recorded first | native CI run |
-| 1 | No retry or fallback | `experiments.py:334-338` | main the uncertain-judgment test, `test_development.py::test_development_provider_failures_never_retry` [3], `test_execution.py::test_lost_ack_restart_polls_without_redispatch`. Fallback: not covered; no test observes another endpoint | A second request after a failure or lost acknowledgment | simulated; native CI run |
+| 1 | No retry or fallback | `experiments.py:367`, `:381-385`, `:392-396`; `integrations/development.py:1167-1175`; `baml_src/development.baml:41-48`, `:65-73` | main the uncertain-judgment test, `test_development.py::test_development_provider_failures_never_retry` [3], `test_execution.py::test_lost_ack_restart_polls_without_redispatch`. Fallback: main `test_development.py::test_a_failed_first_request_is_not_followed_by_a_request_to_any_model` [3], `::test_no_client_is_wrapped_for_retry_or_fallback` (reads `baml_src/` and the runner's module as text; a request to an address other than the configured one is held by this test alone) | A second request after a failure or lost acknowledgment, to the same model or another; a client wrapped for retry or fallback | simulated; native CI run |
 | 1, 2 | Generated code requires restricted containers | As EC-EXPERIMENT-2 | As there | As there | As there |
 | 1 | Policy promotion remains disabled | `application.py:1397-1399`; `analysis.py:372-373`; `evaluation.py:266` | main `test_lifecycle.py::test_no_configured_evaluator_cannot_register_or_self_authorize` (a default lifecycle refuses), `tests/cli/test_experiments.py::test_real_cli_blocks_critical_regression_without_promoting` | A default lifecycle that registers, or an assessment authorizing promotion | native CI run |
 | 1 | EXPERIMENT reducer rejects invalid receipts (plan-level) | `scripts/verify_experiment_phase.py` | main `tests/verification/test_experiment_phase.py::test_reducer_rejects_each_native_fault_with_its_own_error` [44], `::test_reducer_rejects_each_runtime_fault_with_its_own_error` [22], `::test_reducer_rejects_a_control_missing_from_the_learn_call` [13], `::test_owner_input_clauses_are_reported_not_covered_and_the_verdict_is_blocked`, `tests/verification/test_development_runtime.py::test_runtime_evidence_requires_every_test_successfully` [8], `::test_runtime_evidence_rejects_missing_or_malformed_xml`, `::test_recorded_runtime_evidence_requires_both_controls` | A fault passing or not raising its own error; a valid receipt rejected | native CI run |
@@ -441,6 +443,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-7a — A proposal whose proposing task opted out (on `main`, Consiliency/jevdrill#205); Depends on: SL-6; Blocks: SL-4, SL-7b; Parallel-safe: no
 - SL-7b — Proposals from saved evidence (on `main`, Consiliency/jevdrill#207); Depends on: SL-7a; Blocks: SL-4, SL-8; Parallel-safe: no
 - SL-8 — Controls on those proposals (on `main`, Consiliency/jevdrill#213); Depends on: SL-7b; Blocks: SL-4; Parallel-safe: no
+- SL-9 — Controls for the fallback clause (on `main`, by the pull request that adds these words); Depends on: SL-4a; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -798,6 +801,30 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   On synthetic stores, with replaced functions and the fake host, none through
   a command line. LEARN's no-change test stays as written. `unit.yml` runs them
   unedited.
+
+### SL-9 — Controls for the fallback clause
+
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** `tests/experiments/test_development.py` (two tests and one
+  optional key in its stand-in server), `scripts/verify_experiment_phase.py`,
+  `tests/verification/test_experiment_phase.py`,
+  `evidence/EXPERIMENT/coverage.json`, `docs/experiment-readiness.md` (one
+  paragraph) and this plan.
+- **Delivered:** two controls for `scope/no-retry-or-fallback/fallback`, which
+  the verifier now lists as covered. 13 clauses stay not covered and LEARN's
+  deferred clause stays deferred, so the verdict stays `blocked`. The first
+  test [3] has a stand-in server answer the first request with a 429, a 500 or
+  an invalid body and stand ready to answer any later request correctly; it
+  requires that the server received one request, carrying the first
+  candidate's model, and none more after a second run. The second test reads
+  every `.baml` file under `baml_src/` and the runner's module as text and
+  requires that none names a retry, fallback or round-robin wrapper of the
+  pinned BAML runtime. No product code changed. The verifier's own command
+  now selects 238 cases; where SL-4's item says 234, this item holds.
+- **Not shown:** a request to an address other than the configured one, which
+  only the second test would catch, and only where a wrapper is written under
+  the names it looks for; anything of a real provider; a run of the EXPERIMENT
+  workflow with these controls, since none has been made.
 
 ## Verification
 

@@ -370,6 +370,22 @@
         "Windows": 3
       }
     },
+    "tests/experiments/test_development.py::test_a_failed_first_request_is_not_followed_by_a_request_to_any_model": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 3,
+        "Darwin": 3,
+        "Windows": 3
+      }
+    },
+    "tests/experiments/test_development.py::test_no_client_is_wrapped_for_retry_or_fallback": {
+      "source": "experiment",
+      "counts": {
+        "Linux": 1,
+        "Darwin": 1,
+        "Windows": 1
+      }
+    },
     "tests/experiments/test_development_grader.py::test_native_macos_or_windows_requires_linux_grading_worker": {
       "source": "experiment",
       "counts": {
@@ -1496,9 +1512,11 @@
     },
     "scope/no-retry-or-fallback/fallback": {
       "criterion": "scope",
-      "status": "not_covered",
-      "controls": [],
-      "needs": "a test that does not exist: none observes another endpoint",
+      "status": "covered",
+      "controls": [
+        "tests/experiments/test_development.py::test_a_failed_first_request_is_not_followed_by_a_request_to_any_model",
+        "tests/experiments/test_development.py::test_no_client_is_wrapped_for_retry_or_fallback"
+      ],
       "limits": []
     },
     "scope/generated-code-requires-restricted-containers": {

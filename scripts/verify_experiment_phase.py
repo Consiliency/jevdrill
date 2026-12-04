@@ -161,6 +161,8 @@ _PAUSE = _DEV + "test_resolved_pause_during_actual_call_prevents_later_call_and_
 _CANCEL_INFLIGHT = _DEV + "test_development_cancel_inflight_waits_and_prevents_second_call"
 _MISSING_USAGE = _DEV + "test_development_missing_usage_stays_unknown"
 _NEVER_RETRY = _DEV + "test_development_provider_failures_never_retry"
+_NO_FALLBACK = _DEV + "test_a_failed_first_request_is_not_followed_by_a_request_to_any_model"
+_UNWRAPPED = _DEV + "test_no_client_is_wrapped_for_retry_or_fallback"
 _LINUX_GRADER = _GR + "test_native_macos_or_windows_requires_linux_grading_worker"
 _RECORDED = _RE + "test_recorded_evaluator_binds_real_durable_comparisons_without_new_calls"
 _EXPOSURE_REQUIRED = _RE + "test_evaluation_requires_durable_exposure"
@@ -285,6 +287,8 @@ CONTROL_COUNTS = {
     _CANCEL_INFLIGHT: 1,
     _MISSING_USAGE: 1,
     _NEVER_RETRY: 3,
+    _NO_FALLBACK: 3,
+    _UNWRAPPED: 1,
     _LINUX_GRADER: 1,
     _RECORDED: 1,
     _EXPOSURE_REQUIRED: 1,
@@ -648,7 +652,7 @@ CLAUSES = {
         (_RESERVES, _UNCERTAIN, _RESERVATION),
     ),
     "scope/no-retry-or-fallback": ("scope", COVERED, (_UNCERTAIN, _NEVER_RETRY, _LOST_ACK)),
-    "scope/no-retry-or-fallback/fallback": ("scope", NOT_COVERED, ()),
+    "scope/no-retry-or-fallback/fallback": ("scope", COVERED, (_NO_FALLBACK, _UNWRAPPED)),
     "scope/generated-code-requires-restricted-containers": (
         "scope",
         COVERED,
@@ -688,9 +692,6 @@ NEEDS = {
     "EC-EXPERIMENT-4/report-errors-outcomes-overhead-and-cost-with-uncertainty": _STUDY,
     "EC-EXPERIMENT-4/executor-scores-alone-cannot-close": _STUDY,
     "EC-EXPERIMENT-4/null-results-justify-no-benefit-or-promotion-claim": _STUDY,
-    "scope/no-retry-or-fallback/fallback": (
-        "a test that does not exist: none observes another endpoint"
-    ),
 }
 # The limits the coverage record states beside their clauses, each with its issues.
 LIMITS = {
