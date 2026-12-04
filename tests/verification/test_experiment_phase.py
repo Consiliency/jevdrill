@@ -1758,9 +1758,10 @@ def test_the_runtime_step_checks_its_own_environment_before_the_proof():
     assert proof["shell"] == "bash"
     lines = [line.strip() for line in proof["run"].splitlines()]
     # Names only: the environment is read once, through `cut`, which keeps each name alone.
+    # Of the line's own commands only `grep` finding no name is let pass.
     names = (
         "names=\"$(env -0 | cut -z -d= -f1 | tr '\\0' '\\n' "
-        "| grep -i -E 'TOKEN|SECRET|PASSWORD|CREDENTIAL' | tr '\\n' ' ' || true)\""
+        "| { grep -i -E 'TOKEN|SECRET|PASSWORD|CREDENTIAL' || [ $? -eq 1 ]; } | tr '\\n' ' ')\""
     )
     assert lines[:5] == [
         names,
@@ -1772,6 +1773,7 @@ def test_the_runtime_step_checks_its_own_environment_before_the_proof():
         "exit 1",
         "fi",
     ]
+    assert "|| true" not in proof["run"]
     inspect = next(i for i, line in enumerate(lines) if "docker image inspect" in line)
     run = next(i for i, line in enumerate(lines) if "verify_experiment_phase.py --runtime" in line)
     assert 4 < inspect < run == len(lines) - 1

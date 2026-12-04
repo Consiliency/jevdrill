@@ -213,7 +213,7 @@ Nothing of a run is committed. The repository is public, so a run's artifacts an
 - That a host's first request is answered inside the probe's 2 seconds. In this run a first start took longer (Consiliency/jevdrill#250).
 - That the image holds what the product needs beyond what the eleven checks exercised.
 - That the Windows crash of the earlier run cannot recur (Consiliency/jevdrill#251).
-- That the runtime job's check of its own environment catches every credential. It looks for four words in a name; and its one line reads a failure of its own commands as "no names" (Consiliency/jevdrill#253).
+- That the runtime job's check of its own environment catches every credential. It looks for four words in a name. In every run named on this page its one line read a failure of its own commands as "no names", and no run shows whether one failed. The line on `main` now stops the step when one of them fails, and no run has been made with it (Consiliency/jevdrill#253).
 - That a later run uses the same `uv`: the workflow pins the setup action by commit and names no `uv` version; this run used 0.13.12 (Consiliency/jevdrill#253).
 - That the host integration is accepted, merged or carries a comparison path.
 - That synthetic or simulated evidence satisfies a criterion; that is the owner's reading, and none exists.
