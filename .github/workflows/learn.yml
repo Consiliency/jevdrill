@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # The input reaches this step only as an environment variable, before any other use.
@@ -46,7 +46,7 @@ jobs:
             echo "::error::companion_ref must be the full commit SHA that evidence/HOST/adapter-handoff.json names" >&2
             exit 1
           fi
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Consiliency/agent-harness
           ref: ${{ inputs.companion_ref }}
@@ -97,7 +97,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # Without this a receipt already in the checkout could stand in for a native job that failed.
@@ -115,7 +115,7 @@ jobs:
             echo "::error::companion_ref must be the full commit SHA that evidence/HOST/adapter-handoff.json names" >&2
             exit 1
           fi
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Consiliency/agent-harness
           ref: ${{ inputs.companion_ref }}
