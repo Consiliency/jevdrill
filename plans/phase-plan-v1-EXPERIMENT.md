@@ -1017,14 +1017,16 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   stand-in's output is there to be read from the start, so no case shows when
   an answer is read. The cases differ in when the command ends on the stand-in
   clock: before the deadline, at it, after it but within the runner's wait,
-  and not by the end of that wait. The runner decides between `completed` and
-  `timeout` after its wait, by the clock then. The first two cases come back
-  as `completed` with the answers. The third comes back as `timeout` with its
-  answers, which is the result SL-12's reason depends on. In the fourth the
-  stand-in is killed once and the result is `timeout` with no answers. SL-11's
-  item says its fifth case does not check the return that carries the answers;
-  that case is unchanged, and the first three of these are what check it. The
-  code that makes those returns did not change.
+  and not by the end of that wait. The runner chooses between `completed` and
+  `timeout` by the clock only for a command that has ended within its wait,
+  and only once it has collected the output and accepted the exit code and the
+  output. The first two cases come back as `completed` with the answers. The
+  third comes back as `timeout` with its answers, which is the result SL-12's
+  reason depends on. In the fourth the wait runs out, so that choice is not
+  reached: the stand-in is killed once and the result is `timeout` with no
+  answers. SL-11's item says its fifth case does not check the return that
+  carries the answers; that case is unchanged, and the first three of these
+  are what check it. The code that makes those returns did not change.
 - **Not shown:** anything of Docker or a real container. No test here starts
   a process, so nothing is shown of what Docker does with any ID, of a real
   command's output or timing, or of the cleanup when it fails. The runtime
