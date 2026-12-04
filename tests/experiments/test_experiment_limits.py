@@ -2,11 +2,14 @@
 
 Each enters through `Experiments`, `Application`, `DevelopmentRunner` or `PolicyLifecycle`
 and tests `main` as it is. Requests go to a stand-in on an explicit 127.0.0.1 address, the
-container is the fake one, and no process is started. The file shows software conformance on
-simulated and synthetic inputs. It shows no isolation and verifies no criterion.
+container is the fake one, and no process is started. The three tests named for the
+container runner build the real one, and they too start no process. The file shows software
+conformance on simulated and synthetic inputs. It shows no isolation and verifies no
+criterion.
 """
 
 import copy
+import io
 import json
 import subprocess
 from datetime import timedelta
@@ -72,6 +75,27 @@ WRONG_ANSWERS = {
     "late_wrong": {"status": "timeout", "answers": [2], "inputs_unchanged": True},
     "late_empty": {"status": "timeout", "answers": None, "inputs_unchanged": True},
 }
+# An image ID as `docker image inspect` gives it, and strings the container runner refuses.
+IMAGE_ID = "sha256:" + "0123456789abcdef" * 4
+IMAGE_ID_REFUSALS = {
+    "uppercase": "sha256:" + "A" * 64,
+    "not_hex": "sha256:" + "g" * 64,
+    "newline_for_the_last_digit": "sha256:" + "a" * 63 + "\n",
+    "non_ascii_digit": "sha256:" + "a" * 63 + "٣",
+    "newline_after": "sha256:" + "a" * 64 + "\n",
+    "short": "sha256:" + "a" * 63,
+    "long": "sha256:" + "a" * 65,
+    "other_algorithm": "sha512:" + "a" * 64,
+}
+# Runs of the container runner's own `evaluate` on a stand-in command and clock, with 2 seconds
+# allowed: the seconds the command takes to start, the seconds it then runs, and the status and
+# `duration_ms` returned. `not_ended` is still running when the wait for it ends.
+PROBE_RUNS = {
+    "in_time": (0.25, 1.0, "completed", 1250),
+    "at_the_deadline": (0.5, 1.5, "completed", 2000),
+    "late": (0.5, 2.0, "timeout", 2500),
+    "not_ended": (0.5, 3.0, "timeout", None),
+}
 
 
 @pytest.fixture(autouse=True)
@@ -99,6 +123,33 @@ def processes(run, popen):
         DEVNULL=subprocess.DEVNULL,
         TimeoutExpired=subprocess.TimeoutExpired,
     )
+
+
+class StandInCommand:
+    """In place of the `docker run` process: it ends after `runs` seconds on the test's clock,
+    or is still running when the wait for it ends. No process is started."""
+
+    def __init__(self, clock, runs, payload):
+        self.clock, self.runs = clock, runs
+        self.stdout = io.BytesIO(payload)
+        self.returncode = None
+        self.killed = 0
+
+    def wait(self, timeout=None):
+        if self.returncode is None:
+            if self.runs > timeout:
+                self.clock[0] += timeout
+                raise subprocess.TimeoutExpired("docker", timeout)
+            self.clock[0] += self.runs
+            self.returncode = 0
+        return self.returncode
+
+    def poll(self):
+        return self.returncode
+
+    def kill(self):
+        self.killed += 1
+        self.returncode = -9
 
 
 def relabeled(proposal, label):
@@ -558,6 +609,64 @@ def test_each_probe_refusal_is_a_result_the_container_runner_returns():
     assert PROBE_REFUSALS["late_answer"]["status"] == "timeout"
     assert PROBE_REFUSALS["late_answer"]["answers"] == [1]
     assert '"completed" if monotonic() <= deadline else "timeout"' in text
+
+
+@pytest.mark.parametrize("case", IMAGE_ID_REFUSALS)
+def test_the_container_runner_refuses_an_image_id_that_is_not_lowercase_hex(case):
+    """Only `sha256:` and 64 lowercase hex digits are taken, and nothing after them."""
+    with pytest.raises(ContractError, match="^an inspected immutable container image is required$"):
+        container_module.RestrictedContainerRunner(IMAGE_ID_REFUSALS[case])
+
+
+def test_the_container_runner_takes_an_image_id_of_lowercase_hex():
+    assert container_module.RestrictedContainerRunner(IMAGE_ID).image_id == IMAGE_ID
+
+
+@pytest.mark.parametrize("case", PROBE_RUNS)
+def test_the_container_runner_returns_the_answers_it_read_in_time_or_late(monkeypatch, case):
+    """The runner's own `evaluate`, on a stand-in command and a stand-in clock. An answer read
+    after the deadline is returned as `timeout` with the answers; a command that has not ended
+    is killed and returned as `timeout` with none. These are two of the stand-ins above."""
+    starts, runs, status, duration_ms = PROBE_RUNS[case]
+    clock, commands, started, removed = [100.0], [], [], []
+
+    def popen(command, **kwargs):
+        started.append(command)
+        clock[0] += starts
+        ended = runs <= 2.0
+        payload = json.dumps({"answers": [1], "inputs_unchanged": True}).encode() if ended else b""
+        commands.append(StandInCommand(clock, runs, payload))
+        return commands[-1]
+
+    def run(command, **kwargs):
+        removed.append(command)
+        return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(container_module, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(container_module, "subprocess", processes(run, popen))
+    monkeypatch.setattr(container_module, "monotonic", lambda: clock[0])
+    runner = container_module.RestrictedContainerRunner(IMAGE_ID)
+    result = runner.evaluate("function solve(x) { return x; }", [[1]], 102.0)
+    if case == "not_ended":
+        assert result == PROBE_REFUSALS["timeout"]
+        assert commands[0].killed == 1
+    else:
+        assert result == {
+            "status": status,
+            "answers": [1],
+            "inputs_unchanged": True,
+            "duration_ms": duration_ms,
+            "image_id": IMAGE_ID,
+        }
+        assert commands[0].killed == 0
+    if case == "late":
+        late = PROBE_REFUSALS["late_answer"]
+        assert {key: result[key] for key in late} == late
+    assert len(started) == 1 and started[0][:2] == ["docker", "run"]
+    assert "--pull=never" in started[0]
+    assert started[0][started[0].index("--entrypoint=sh") + 1] == IMAGE_ID
+    name = started[0][started[0].index("--name") + 1]
+    assert removed == [["docker", "rm", "--force", name]]
 
 
 def test_regression_leaves_another_task_group_active(lifecycle):  # noqa: F811 -- pytest fixture

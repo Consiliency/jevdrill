@@ -65,7 +65,9 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > that adds this clause, read by three seats; the lane index's line for SL-12
 > and SL-12's item were added by the pull request that adds this clause, read
 > by three seats; the lane index's line for SL-13 and SL-13's item were added by
-> the pull request that adds this clause, read by two seats.
+> the pull request that adds this clause, read by two seats; the lane index's
+> line for SL-14 and SL-14's item were added by the pull request that adds this
+> clause, read by three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -458,6 +460,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-11 — A test of the same admission sent again after a refused container check (on `main`, by the pull request that adds these words); Depends on: SL-2; Blocks: (none); Parallel-safe: no
 - SL-12 — A reason of its own for a container check that ran out of time (on `main`, by the pull request that adds these words); Depends on: SL-11; Blocks: (none); Parallel-safe: no
 - SL-13 — The runtime job's environment check stops on a failure of its own commands (on `main`, by the pull request that adds these words); Depends on: SL-4b; Blocks: (none); Parallel-safe: no
+- SL-14 — The container runner takes only a lowercase hex image ID, and tests of its own returns (on `main`, by the pull request that adds these words); Depends on: SL-12; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -996,6 +999,35 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   prints no message of the check's own. A credential under a name without one
   of the four words still passes. The workflow still names no `uv` version,
   and Consiliency/jevdrill#253 is open.
+
+### SL-14 — The image ID's form, and the container runner's own returns
+
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** `src/jevdrill/integrations/experiments.py`,
+  `tests/experiments/test_experiment_limits.py` and this plan.
+- **Delivered:** one line of the container runner. It took any string of 71
+  characters that began with `sha256:`. It now takes only `sha256:` followed
+  by 64 lowercase hex digits, and nothing after them. The message of the
+  refusal did not change, and no schema or reason code did. Three tests, 13
+  cases, bound to no clause and counted in no table of this plan. Eight
+  strings are refused, four of which the earlier line took: uppercase hex, a
+  letter outside hex, a newline in place of the last digit and a digit
+  outside ASCII. One ID is taken. Four cases run the runner's own `evaluate`
+  with a stand-in for the `docker run` process and for the clock: an answer
+  read in time, one read at the deadline, one read after it, and a command
+  that has not ended when the wait for it ends. The answer read late comes
+  back as `timeout` with its answers, which is the result SL-12's reason
+  depends on, and the command that has not ended is killed and comes back as
+  `timeout` with none. SL-11's item says its fifth case does not check that
+  return; that case is unchanged, and these four are what check it. The
+  code that makes those returns did not change.
+- **Not shown:** anything of Docker or a real container. No test here starts
+  a process, so nothing is shown of what Docker does with any ID, of a real
+  command's output or timing, or of the cleanup when it fails. The runtime
+  still checks only the form of the ID and never inspects the image. The
+  script `scripts/verify_development_runtime.py` holds its own copy of the
+  pattern. No workflow run has collected these cases.
+  Consiliency/jevdrill#250 is open.
 
 ## Verification
 
