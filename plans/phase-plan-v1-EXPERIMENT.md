@@ -848,24 +848,28 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   probe, `RestrictedContainerRunner.evaluate`, with the source and input the
   product's readiness check passes and with 30 seconds where the product
   allows 2. It calls it twice and prints, for each call, the status, the time
-  the product measured and the time the script measured. The first call is the
-  first `docker run` of the image on that runner. The script ends without
-  error whatever the probe returns or raises, so a slow or refused probe does
-  not fail the job; a command of the step that fails still does. The step that
-  starts the image twice stays, after it, and the proof still never has the
-  image's first start. No product code changed: the 2 seconds, the watchdog
-  and the reason code are as they were. Tests read the workflow's file and
-  hold the step's text and its place; ten cases run the script against
-  stand-ins. No test runs docker.
+  the script measured and, when the product returns one, the time the product
+  measured. Nothing starts the image on that runner before the first call, so
+  that call has the image's first start if it gets as far as starting it. A
+  call that ends earlier starts nothing, and the first start then falls to the
+  second call or to the step after. The script ends without error whatever the
+  probe returns or raises, so a slow or refused probe does not fail the job; a
+  command of the step that fails still does. The step that starts the image
+  twice stays, after it, and the proof still never has the image's first
+  start. No product code changed: the 2 seconds, the watchdog and the reason
+  code are as they were. Tests read the workflow's file and hold the step's
+  text and its place; ten cases run the script against stand-ins. No test runs
+  docker.
 - **Not shown:** anything of the probe's time, until the workflow is
-  dispatched: this step has not run. One run will give one first start on one
-  hosted runner. The time is the probe's with 30 seconds allowed. It is not
-  the product's decision at 2 seconds, which also depends on the whole-second
-  deadline the product hands the watchdog inside the container. In runs
-  47219697374 and 47281068718 the step that starts the image twice printed the
-  times of an image's first and second start; from this item on its starts
-  follow the probe's, and its times are not to be compared with those. No
-  workflow checks the new script's style. Consiliency/jevdrill#250 is open.
+  dispatched: this step has not run. One run gives the probe one chance at a
+  first start on one hosted runner. The time is the probe's with 30 seconds
+  allowed. It is not the product's decision at 2 seconds, which also depends
+  on the whole-second deadline the product hands the watchdog inside the
+  container. In runs 47219697374 and 47281068718 the step that starts the
+  image twice printed the times of an image's first and second start; from
+  this item on its starts follow the probe's calls, and its times are not to
+  be compared with those. No workflow checks the new script's style.
+  Consiliency/jevdrill#250 is open.
 
 ## Verification
 
