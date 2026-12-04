@@ -915,12 +915,18 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   Sent again once the probe answers, it is recorded, and a further admission
   returns that record without another check. Every request goes through
   `Experiments.execute`, and each of the first three runs the product's check
-  afresh. The fifth case reads the container runner's module as text and
-  requires that each stand-in result is one it returns. The earlier test of a
-  refused runtime now uses `failed` where it used a status the product does
-  not return. No product code changed: the 2 seconds and the reason are as
-  they were. Before this item every test of this file was a control of the
-  tables; these two are not.
+  afresh. The fifth case reads the container runner's module as text. It
+  requires that the stand-ins are these four. For `failed`, `invalid_output`
+  and `timeout` it requires that the stand-in is that status with no answers
+  and that the module holds `return {"status": "<status>", "answers": None}`
+  with that status. For the late answer it requires that the stand-in is
+  `timeout` with the answer `[1]` and that the module holds
+  `"completed" if monotonic() <= deadline else "timeout"`. It does not check
+  that the return with that expression carries the answers, or anything else
+  of that return. The earlier test of a refused runtime now uses `failed`
+  where it used a status the product does not return. No product code
+  changed: the 2 seconds and the reason are as they were. Before this item
+  every test of this file was a control of the tables; these two are not.
 - **Not shown:** anything of Docker or a real container. No test here starts
   one, so nothing is shown of how long a second start takes on a host, or of
   whether a second request there is admitted. A refusal with
