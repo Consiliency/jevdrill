@@ -2,7 +2,7 @@
 
 Each enters through `Experiments`, `Application`, `DevelopmentRunner` or `PolicyLifecycle`
 and tests `main` as it is. Requests go to a stand-in on an explicit 127.0.0.1 address, the
-container is the fake one, and no process is started. The three tests named for the
+container is the fake one, and no process is started. The four tests named for the
 container runner build the real one, and they too start no process. The file shows software
 conformance on simulated and synthetic inputs. It shows no isolation and verifies no
 criterion.
@@ -16,7 +16,7 @@ from datetime import timedelta
 from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -96,6 +96,14 @@ PROBE_RUNS = {
     "late": (0.5, 2.0, "timeout", 2500),
     "not_ended": (0.5, 3.0, "timeout", None),
 }
+# Runs of the same `evaluate` whose `docker rm --force` then exits 1: the run of `PROBE_RUNS`,
+# what the removal prints as its error, and whether the runner then raises in place of a result.
+REMOVAL_FAILURES = {
+    "completed_not_removed": ("in_time", b"stand-in: removal failed", True),
+    "not_ended_not_removed": ("not_ended", b"stand-in: removal failed", True),
+    "no_such_container": ("in_time", b"stand-in: No such container", False),
+}
+CLEANUP_UNVERIFIED = "container cleanup unverified; stop experiments"
 
 
 @pytest.fixture(autouse=True)
@@ -666,6 +674,52 @@ def test_the_container_runner_returns_the_answers_it_read_in_time_or_late(monkey
     assert "--pull=never" in started[0]
     assert started[0][started[0].index("--entrypoint=sh") + 1] == IMAGE_ID
     name = started[0][started[0].index("--name") + 1]
+    assert removed == [["docker", "rm", "--force", name]]
+
+
+@pytest.mark.parametrize("case", REMOVAL_FAILURES)
+def test_the_container_runner_gives_no_result_when_its_container_is_not_removed(monkeypatch, case):
+    """The runner's own `evaluate`, on the stand-ins above, with a removal that exits 1. It raises
+    in place of its result, a completed one included, unless the error says no such container."""
+    probe_run, error, raises = REMOVAL_FAILURES[case]
+    starts, runs = PROBE_RUNS[probe_run][:2]
+    clock, commands, started, removed = [100.0], [], [], []
+
+    def popen(command, **kwargs):
+        started.append(command)
+        clock[0] += starts
+        ended = runs <= 2.0
+        payload = json.dumps({"answers": [1], "inputs_unchanged": True}).encode() if ended else b""
+        commands.append(StandInCommand(clock, runs, payload))
+        return commands[-1]
+
+    def run(command, **kwargs):
+        removed.append(command)
+        return SimpleNamespace(returncode=1, stdout=b"", stderr=error)
+
+    monkeypatch.setattr(container_module, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(container_module, "subprocess", processes(run, popen))
+    monkeypatch.setattr(container_module, "monotonic", lambda: clock[0])
+    runner = container_module.RestrictedContainerRunner(IMAGE_ID)
+    run_id = str(uuid4())
+    if raises:
+        with pytest.raises(ContractError) as refusal:
+            runner.evaluate("function solve(x) { return x; }", [[1]], 102.0, run_id=run_id)
+        assert str(refusal.value) == CLEANUP_UNVERIFIED
+        assert commands[0].killed == (1 if probe_run == "not_ended" else 0)
+    else:
+        result = runner.evaluate("function solve(x) { return x; }", [[1]], 102.0, run_id=run_id)
+        assert result == {
+            "status": "completed",
+            "answers": [1],
+            "inputs_unchanged": True,
+            "duration_ms": 1250,
+            "image_id": IMAGE_ID,
+        }
+        assert commands[0].killed == 0
+    assert len(started) == 1 and started[0][:2] == ["docker", "run"]
+    name = started[0][started[0].index("--name") + 1]
+    assert name == "jevdrill-development-" + UUID(run_id).hex
     assert removed == [["docker", "rm", "--force", name]]
 
 
