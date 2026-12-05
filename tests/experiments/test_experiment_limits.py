@@ -3,15 +3,19 @@
 Each enters through `Experiments`, `Application`, `DevelopmentRunner` or `PolicyLifecycle`
 and tests `main` as it is. Requests go to a stand-in on an explicit 127.0.0.1 address, the
 container is the fake one, and no process is started. The four tests named for the
-container runner build the real one, and they too start no process. The file shows software
-conformance on simulated and synthetic inputs. It shows no isolation and verifies no
-criterion.
+container runner build the real one, and they too start no process. The test of an
+admission refused for an unremoved container gives the runner the real one, on stand-ins,
+and starts no process either. The test of the container check made again before an admitted
+run is started does the same. The file shows software conformance on simulated and
+synthetic inputs. It shows no isolation and verifies no criterion.
 """
 
 import copy
 import io
 import json
+import sqlite3
 import subprocess
+from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
 from time import monotonic
@@ -104,6 +108,20 @@ REMOVAL_FAILURES = {
     "no_such_container": ("in_time", b"stand-in: No such container", False),
 }
 CLEANUP_UNVERIFIED = "container cleanup unverified; stop experiments"
+# Container checks that fail when an `accepted` record is advanced: the run of `PROBE_RUNS`, what
+# the removal answers, what else fails once in that call, and the reason of the first answer
+# given. `save` is the store's update of the record and `cancel` is the runner's cancel.
+SECOND_CHECKS = {
+    "not_removed": ("in_time", (1, b"stand-in: removal failed"), None, CLEANUP_UNVERIFIED),
+    "timed_out": ("not_ended", (0, b""), None, "development_container_check_timed_out"),
+    "cancel_fails": (
+        "in_time",
+        (1, b"stand-in: removal failed"),
+        "cancel",
+        "experiment_host_unavailable",
+    ),
+    "mark_not_saved": ("in_time", (1, b"stand-in: removal failed"), "save", CLEANUP_UNVERIFIED),
+}
 
 
 @pytest.fixture(autouse=True)
@@ -210,6 +228,12 @@ def assert_denied(service, request, reason):
     }
     assert execution(service, request) is None
     assert advance(service, request)["status"] == "not_found"
+
+
+def runner_rows(runner):
+    """The rows in the runner's own file."""
+    with closing(sqlite3.connect(runner.path)) as db:
+        return db.execute("SELECT count(*) FROM development_runs").fetchone()[0]
 
 
 @pytest.mark.parametrize("factor", ["recurrence", "uncertainty", "benefit"])
@@ -721,6 +745,215 @@ def test_the_container_runner_gives_no_result_when_its_container_is_not_removed(
     name = started[0][started[0].index("--name") + 1]
     assert name == "jevdrill-development-" + UUID(run_id).hex
     assert removed == [["docker", "rm", "--force", name]]
+
+
+@pytest.mark.parametrize("case", REMOVAL_FAILURES)
+def test_an_admission_refused_for_an_unremoved_container_is_checked_afresh_when_sent_again(
+    development, monkeypatch, case
+):
+    """An admission through `service.execute`, with the real container runner on the stand-ins
+    above. While the removal of the check's container exits 1 the admission is denied with the
+    runner's reason and nothing is stored, unless the error says no such container. Sent again,
+    it is checked with a new container, and it is recorded once a check's removal succeeds."""
+    service, runner, request, _, _, _, observed = development
+    probe_run, error, refused = REMOVAL_FAILURES[case]
+    assert request["action"] == "admit"
+    assert type(runner.container) is Container and runner.base_url.startswith("http://127.0.0.1:")
+    del runner._runtime  # The fixture's replacement; the product's own check runs below.
+    runner.container = container_module.RestrictedContainerRunner(runner.container.image_id)
+    stand_in = {"run": probe_run, "removal": (1, error)}
+    clock, calls, commands, others = [100.0], [], [], []
+
+    def info(command, **kwargs):
+        calls.append(command)
+        if command != DOCKER_INFO:
+            pytest.fail("a process other than `docker info` was started")
+        return SimpleNamespace(returncode=0, stdout=json.dumps(ENGINE).encode())
+
+    def forbidden(*args, **kwargs):
+        others.append(args)
+        pytest.fail("a process other than `docker info` was started")
+
+    def popen(command, **kwargs):
+        calls.append(command)
+        starts, runs = PROBE_RUNS[stand_in["run"]][:2]
+        clock[0] += starts
+        ended = runs <= 2.0
+        payload = json.dumps({"answers": [1], "inputs_unchanged": True}).encode() if ended else b""
+        commands.append(StandInCommand(clock, runs, payload))
+        return commands[-1]
+
+    def removal(command, **kwargs):
+        calls.append(command)
+        code, stderr = stand_in["removal"]
+        return SimpleNamespace(returncode=code, stdout=b"", stderr=stderr)
+
+    def checks():
+        """Each check so far as `docker info`, one `docker run` and the removal of its container;
+        the containers' names."""
+        names = [command[command.index("--name") + 1] for command in calls[1::3]]
+        expected = []
+        for index, name in enumerate(names):
+            assert calls[3 * index + 1][:2] == ["docker", "run"]
+            assert name.startswith("jevdrill-development-")
+            expected += [DOCKER_INFO, calls[3 * index + 1], ["docker", "rm", "--force", name]]
+        assert calls == expected and len(commands) == len(names) == len(set(names))
+        return names
+
+    for module in (development_module, container_module):
+        monkeypatch.setattr(module, "sys", SimpleNamespace(platform="linux"))
+        monkeypatch.setattr(module, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(development_module, "subprocess", processes(info, forbidden))
+    monkeypatch.setattr(container_module, "subprocess", processes(removal, popen))
+    # Every step goes through `service.execute`, with the same request.
+    if refused:
+        assert_denied(service, request, CLEANUP_UNVERIFIED)
+        assert len(checks()) == 1 and runner_rows(runner) == 0
+        assert commands[0].killed == (1 if probe_run == "not_ended" else 0)
+        # Sent again while a removal still exits 1: the same answer, after a check of its own.
+        assert_denied(service, request, CLEANUP_UNVERIFIED)
+        assert len(checks()) == 2 and runner_rows(runner) == 0
+        # From here the command answers in time and its removal exits 0.
+        stand_in.update(run="in_time", removal=(0, b""))
+    admitted = service.execute(request)
+    assert admitted["status"] == "recorded" and admitted["reasons"] == []
+    assert admitted["record"]["execution_status"] == "accepted"
+    assert admitted["record"]["comparison_experiment_id"] == request["comparison_experiment_id"]
+    assert execution(service, request)["record"] == admitted["record"]
+    names = checks()
+    assert len(names) == (3 if refused else 1) and commands[-1].killed == 0
+    # No command after a check's own removal names its container.
+    for index, name in enumerate(names):
+        assert [number for number, command in enumerate(calls) if name in command] == [
+            3 * index + 1,
+            3 * index + 2,
+        ]
+    # Sent once more: the record is returned, and no check is made.
+    assert service.execute(request) == admitted
+    assert checks() == names
+    assert observed["requests"] == [] and others == []
+
+
+@pytest.mark.parametrize("case", SECOND_CHECKS)
+def test_the_container_check_made_again_before_an_admitted_run_is_started(
+    development, monkeypatch, case
+):
+    """An `advance` of an `accepted` record through `service.execute`, with the real container
+    runner on the stand-ins above. The check is made again with a new container. When it fails
+    the run is not started, and the record is kept as `canceled` once the runner's cancel
+    completes; no later call then makes a check. Where the store's update raises, the record
+    stays `accepted` and the next `advance` checks again."""
+    service, runner, request, _, _, _, observed = development
+    probe_run, removal_answer, fault, reason = SECOND_CHECKS[case]
+    assert request["action"] == "admit"
+    assert type(runner.container) is Container and runner.base_url.startswith("http://127.0.0.1:")
+    del runner._runtime  # The fixture's replacement; the product's own check runs below.
+    runner.container = container_module.RestrictedContainerRunner(runner.container.image_id)
+    stand_in = {"run": "in_time", "removal": (0, b"")}
+    clock, calls, commands, others, faults = [100.0], [], [], [], set()
+    runner_cancel, store_update = runner.cancel, service.storage.update_experiment_execution
+
+    def info(command, **kwargs):
+        calls.append(command)
+        if command != DOCKER_INFO:
+            pytest.fail("a process other than `docker info` was started")
+        return SimpleNamespace(returncode=0, stdout=json.dumps(ENGINE).encode())
+
+    def forbidden(*args, **kwargs):
+        others.append(args)
+        pytest.fail("a process other than `docker info` was started, or a run was")
+
+    def popen(command, **kwargs):
+        calls.append(command)
+        starts, runs = PROBE_RUNS[stand_in["run"]][:2]
+        clock[0] += starts
+        ended = runs <= 2.0
+        payload = json.dumps({"answers": [1], "inputs_unchanged": True}).encode() if ended else b""
+        commands.append(StandInCommand(clock, runs, payload))
+        return commands[-1]
+
+    def removal(command, **kwargs):
+        calls.append(command)
+        code, stderr = stand_in["removal"]
+        return SimpleNamespace(returncode=code, stdout=b"", stderr=stderr)
+
+    def cancel(record):
+        if "cancel" in faults:
+            faults.clear()
+            raise OSError("stand-in: the cancel failed")
+        return runner_cancel(record)
+
+    def update(*args):
+        if "save" in faults:
+            faults.clear()
+            raise sqlite3.OperationalError("stand-in: database is locked")
+        return store_update(*args)
+
+    def checks():
+        """Each check so far as `docker info`, one `docker run` and the removal of its container;
+        the containers' names."""
+        names = [command[command.index("--name") + 1] for command in calls[1::3]]
+        expected = []
+        for index, name in enumerate(names):
+            assert calls[3 * index + 1][:2] == ["docker", "run"]
+            assert name.startswith("jevdrill-development-")
+            expected += [DOCKER_INFO, calls[3 * index + 1], ["docker", "rm", "--force", name]]
+        assert calls == expected and len(commands) == len(names) == len(set(names))
+        return names
+
+    for module in (development_module, container_module):
+        monkeypatch.setattr(module, "sys", SimpleNamespace(platform="linux"))
+        monkeypatch.setattr(module, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(development_module, "subprocess", processes(info, forbidden))
+    monkeypatch.setattr(container_module, "subprocess", processes(removal, popen))
+    monkeypatch.setattr(service.storage, "update_experiment_execution", update)
+    runner.cancel, runner.start, runner.run = cancel, forbidden, forbidden
+    # Admitted while the check passes: the first check, and no row in the runner's file.
+    admitted = service.execute(request)
+    assert admitted["status"] == "recorded" and admitted["reasons"] == []
+    assert admitted["record"]["execution_status"] == "accepted"
+    assert len(checks()) == 1 and runner_rows(runner) == 0
+    # From here the check fails, and every later step is an `advance` unless it says otherwise.
+    stand_in.update(run=probe_run, removal=removal_answer)
+    faults.add(fault)
+    if fault == "save":
+        # The store's update raises: the call fails, and the record is as it was.
+        with pytest.raises(sqlite3.OperationalError):
+            advance(service, request)
+        assert execution(service, request)["record"] == admitted["record"]
+        assert len(checks()) == 2 and runner_rows(runner) == 0
+    answer = advance(service, request)
+    assert answer["status"] == "denied" and answer["reasons"] == [reason]
+    assert len(checks()) == (3 if fault == "save" else 2) and faults <= {None}
+    assert commands[-1].killed == (1 if probe_run == "not_ended" else 0)
+    if fault == "cancel":
+        # The runner's cancel raised: the record waits, and the next call cancels with no check.
+        assert answer["record"] == admitted["record"] | {"execution_status": "cancel_pending"}
+        assert execution(service, request)["record"] == answer["record"]
+        assert runner_rows(runner) == 0
+        answer = advance(service, request)
+        assert answer["status"] == "recorded" and answer["reasons"] == []
+    canceled = answer["record"]
+    receipt = canceled["receipt"]
+    assert canceled == admitted["record"] | {"execution_status": "canceled", "receipt": receipt}
+    assert (receipt["host_status"], receipt["cleanup_verified"]) == ("canceled", True)
+    assert execution(service, request)["record"] == canceled and runner_rows(runner) == 1
+    names = checks()
+    # From here the command answers in time and its removal exits 0. Neither an admission nor
+    # an `advance` makes a check: each returns the `canceled` record.
+    stand_in.update(run="in_time", removal=(0, b""))
+    again = service.execute(request)
+    assert again == {"schema_version": "1", "status": "recorded", "reasons": [], "record": canceled}
+    assert advance(service, request) == again
+    assert execution(service, request)["record"] == canceled and runner_rows(runner) == 1
+    assert checks() == names
+    # No command after a check's own removal names its container.
+    for index, name in enumerate(names):
+        assert [number for number, command in enumerate(calls) if name in command] == [
+            3 * index + 1,
+            3 * index + 2,
+        ]
+    assert observed["requests"] == [] and others == []
 
 
 def test_regression_leaves_another_task_group_active(lifecycle):  # noqa: F811 -- pytest fixture
