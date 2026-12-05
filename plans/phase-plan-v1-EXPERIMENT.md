@@ -1204,8 +1204,10 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - **What the look cannot see:** a process started or a connection opened by
   code that is not Python; a start or a connection that raises none of the
   watched events; anything in a process the hook is not in, which on Windows
-  includes the launcher's own start of the interpreter; and any case not
-  run. It is not on the three cases above.
+  includes the launcher's own start of the interpreter; anything run while
+  the hook is not in place, such as the code of a `.pth` file that Python
+  runs before `sitecustomize`; and any case not run. It is not on the three
+  cases above.
 - **Not shown:** anything of a runner, a container or a provider, or of a
   process that has an authority or a runner. That a host can run a
   comparison. Which refusal sets the record to `cancel_pending`: the answer

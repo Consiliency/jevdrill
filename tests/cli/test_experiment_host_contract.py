@@ -9,10 +9,12 @@ the command that is a record another process wrote.
 The look for a process start or a connection. The child is given a `sitecustomize` module, by
 `PYTHONPATH`, that adds one Python audit hook and writes a line for each watched event. It sees
 what Python code in that interpreter does through `subprocess`, the `os` calls that start a
-process, and `socket`. It cannot see a process started or a connection opened by code that is
-not Python, a start that raises none of the watched events, or anything in a process the hook
-is not in. On Windows the script is a launcher that starts the interpreter; that start is not
-seen. Two cases show that the look sees a start and a connection when there is one.
+process, and `socket`, while the hook is in place. It cannot see a process started or a
+connection opened by code that is not Python, a start that raises none of the watched events,
+anything in a process the hook is not in, or anything run while the hook is not in place, such
+as the code of a `.pth` file that Python runs before `sitecustomize`. On Windows the script is
+a launcher that starts the interpreter; that start is not seen. Two cases show that the look
+sees a start and a connection when there is one.
 
 The last two tests, three cases, call the command's `main` in this process, with stand-ins.
 They are not run as a process and the look is not on them.
