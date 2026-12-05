@@ -70,7 +70,11 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > clause, read by three seats; the lane index's line for SL-15 and SL-15's item
 > were added by the pull request that adds this clause, read by three seats; the
 > lane index's line for SL-16 and SL-16's item were added by the pull request
-> that adds this clause, read by three seats.
+> that adds this clause, read by three seats; the lane index's lines for SL-17
+> to SL-23 and their items, two items, a paragraph and the last two sentences
+> of the first item under "Owner inputs" and four items under "This plan may
+> not claim" were added by the pull request that adds this clause, read by
+> three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -466,6 +470,13 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-14 — The container runner takes only a lowercase hex image ID, and tests of its own returns (on `main`, by the pull request that adds these words); Depends on: SL-12; Blocks: (none); Parallel-safe: no
 - SL-15 — A test of the container runner when its container is not removed (on `main`, by the pull request that adds these words); Depends on: SL-14; Blocks: (none); Parallel-safe: no
 - SL-16 — The cleanup reason and the second container check on the public page, and a test of each (on `main`, by the pull request that adds these words); Depends on: SL-15; Blocks: (none); Parallel-safe: no
+- SL-17 — Tests of the two experiment commands through the installed command line (not cut); Depends on: (none); Blocks: SL-18; Parallel-safe: no
+- SL-18 — Contract vectors for an experiment result, for `inspect` and `cancel` requests and for a `harness_assisted` experiment (not cut); Depends on: SL-17; Blocks: SL-19, SL-20; Parallel-safe: no
+- SL-19 — A list of the digests of the eight experiment schemas, and a test of it (not cut); Depends on: SL-18; Blocks: SL-20; Parallel-safe: no
+- SL-20 — A replay stand-in for the two experiment commands, outside the installed package, and a test of it (not cut); Depends on: SL-18, SL-19; Blocks: SL-21; Parallel-safe: no
+- SL-21 — A page on the two experiment commands as a host is given them (not cut); Depends on: SL-17, SL-18, SL-19, SL-20; Blocks: (none); Parallel-safe: no
+- SL-22 — A page on `host_accepted` (not cut; merged only on the owner's approval of its text); Depends on: the owner's approval; Blocks: SL-23; Parallel-safe: no
+- SL-23 — A page on what is any host's and what is JEV Drill's own (not cut; merged only on the owner's approval of its text); Depends on: SL-22, the owner's approval; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -1130,6 +1141,114 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   covered. Each is true of its own tests. The two tests here are what cover
   it, on stand-ins.
 
+### SL-17 — Tests of the two experiment commands through the installed command line
+
+- **Not cut.** It is cut on its own scope.
+- **Owned files, when cut:** one new file,
+  `tests/cli/test_experiment_host_contract.py`, and this plan.
+- **To deliver:** tests that run `experiment` and `experiment-execution` as a
+  process and read the exit code, the printed body and the store. For
+  `experiment`: the same key sent twice with the same body, and with a
+  different body; a `cancel`, the same `cancel` again, and a `cancel` under a
+  new key; a proposal under a new key after a cancel. For
+  `experiment-execution`: an `admit` with no authority; `admit`, `inspect`,
+  `advance` and `cancel` on a record that another process wrote; an `inspect`
+  after the task's `delete`. For each command, exit 4 and a time budget that
+  has run out. And that, in the cases run, no process start is seen; the
+  lane's scope names how the test looks and what it cannot see. No product
+  code changes.
+- **Read from the code at `c93b0609c`, and run by no test:** through the
+  installed command line, an `advance` of a record that is `accepted` or
+  `running` writes the record as `cancel_pending` and answers with
+  `experiment_runner_unavailable` alone, where no other write comes between
+  and the time budget has not run out. SL-17 runs it. Nothing here says
+  whether it is kept.
+- **Will not show:** anything of a runner, a container or a provider. That a
+  host can run a comparison. No test of it is bound to a clause.
+
+### SL-18 — Contract vectors for an experiment result, for `inspect` and `cancel` requests and for a `harness_assisted` experiment
+
+- **Not cut.** It is cut on its own scope.
+- **Owned files, when cut:** `tests/contracts/fixtures/experiment.json` and
+  this plan; `tests/contracts/test_experiment_contracts.py` only if a vector
+  needs it.
+- **To deliver:** rows the file does not have, each accepted or refused the
+  same way by the Python and the Node reader: an `ExperimentResult`, accepted
+  and refused; an `ExperimentRequest` for `inspect` and for `cancel`; and an
+  accepted and a refused row for the contract's rule on a `harness_assisted`
+  experiment whose `host_accepted` is false. Each is a vector for a rule that
+  is on `main`. No contract, schema or validator changes.
+- **Will not show:** any check a host makes on `host_accepted`. No way to set
+  that field exists on `main`.
+
+### SL-19 — A list of the digests of the eight experiment schemas
+
+- **Not cut.** It is cut on its own scope.
+- **Owned files, when cut:** one new data file, one new test file and this
+  plan. The scope names the paths. The data file is not under `schemas/` and
+  not under `tests/contracts/fixtures/`.
+- **To deliver:** the digest of each schema under `schemas/` whose name holds
+  `Experiment`, eight today, in one file in this repository, and a test that
+  fails when a schema changes and the file does not.
+- **Will not show:** that any host holds or checks these digests. The HOST
+  verifier's list of schemas is not changed.
+
+### SL-20 — A replay stand-in for the two experiment commands
+
+- **Not cut.** It is cut on its own scope.
+- **Owned files, when cut:** one new file outside `src/`, one new test file
+  under `tests/cli/` and this plan. The scope names the paths.
+- **To deliver:** a program that, given a request equal to one of SL-18's
+  accepted requests, prints the response paired with it and exits as the
+  installed command would, and exits 2 for an invalid one. It reads SL-18's
+  rows and holds no copy. It is not in the installed package, and the
+  installed command gains no command.
+- **Will not show:** that a comparison can be run by command. `main` has no
+  command that runs one, and the stand-in's header says so. It reaches no
+  store, runner or provider.
+
+### SL-21 — A page on the two experiment commands as a host is given them
+
+- **Not cut.** It is cut on its own scope, after SL-17 to SL-20, so that each
+  sentence can cite a test, a vector or a line that is on `main`.
+- **Owned files, when cut:** one new file,
+  `docs/experiment-host-interfaces.md`, and this plan.
+- **To deliver:** what `main` does, and nothing new: the two commands with
+  their request and response schemas, exit codes and the one time budget;
+  what a repeated request gets, action by action; what `cancel`, a task's
+  deletion and an opt-out do to an experiment; that the store sets no
+  retention period for experiment rows; that no provider is reached through
+  the installed command line, and where a provider is called when a Python
+  program attaches a runner; and what `isolation_ref` is on `main`.
+- **Named, and not built:** a key on `experiment-execution` requests; a
+  retention period for experiment rows; a command that runs a comparison; a
+  signature on any record. The page says that `main` has none of them.
+- **Will not show:** that a host has read the page or can meet it.
+
+### SL-22 — A page on `host_accepted`
+
+- **Not cut.** Its text is drafted off `main` and shown to the owner. It is
+  merged only on the owner's approval of that text, byte for byte.
+- **Owned files, when cut:** one new file,
+  `docs/experiment-host-acceptance.md`, and this plan.
+- **To deliver:** what the field is on `main` today, and what a host's
+  acceptance means in version 1, in the words the owner approves.
+- **Will not show:** any new field, check or way to set the field. Words that
+  need one are a contract change and are not this lane.
+
+### SL-23 — A page on what is any host's and what is JEV Drill's own
+
+- **Not cut.** Its text is drafted off `main` and shown to the owner. It is
+  merged only on the owner's approval of that text, byte for byte, and after
+  SL-22.
+- **Owned files, when cut:** one new file, `docs/experiment-host-split.md`,
+  and this plan.
+- **To deliver:** which parts of the two commands and their records any host
+  integration would need, and which are JEV Drill's own, in the words the
+  owner approves.
+- **Will not show:** that a general host capability exists, is planned, or
+  would meet this phase's key files (`specs/phase-plans-v1.md:286`).
+
 ## Verification
 
 Runs on `main` today (the second line with the pinned compiler that
@@ -1246,6 +1365,10 @@ never committed.
   informs later discovery or selection; that synthetic HOST receipts are more
   than software conformance.
 - Ratified review, publication, adoption or release readiness.
+- That SL-17 to SL-23 cover a clause of any criterion or move the verdict.
+- That a host has agreed to build anything, or will.
+- That a general host capability would meet `specs/phase-plans-v1.md:286`.
+- That SL-20's stand-in shows a comparison can be run by command.
 
 ## Attached backlog
 
@@ -1283,7 +1406,9 @@ None is asked here; each blocks what it names.
 
 - **Who takes the host integration to a merged state**, as in the HOST plan.
   Only SL-1 to SL-3 and SL-6 to SL-8 do not wait for it. That is a dependency
-  and starts no lane ("Execution Notes").
+  and starts no lane ("Execution Notes"). The second sentence was written
+  when this plan's lanes were SL-1 to SL-8, and is not read again here. SL-17
+  to SL-23 do not wait for this input.
 - **The Q-12 and Q-13 tolerances.** Without them EC-EXPERIMENT-3's floors and
   tolerances and every EC-EXPERIMENT-4 clause stay not covered.
 - **A study authority naming every number anew.** Without it every
@@ -1302,10 +1427,23 @@ None is asked here; each blocks what it names.
   evidence satisfies EC-EXPERIMENT-2 and 3 under `specs/phase-plans-v1.md:354`,
   whether the JD-079 decision meets EC-EXPERIMENT-1, and each software clause
   not covered.
+- **The words of SL-22's and SL-23's pages.** Each page is merged only on the
+  owner's approval of its text. Without it that page is not on `main`. No
+  other lane waits for it.
+- **Whether experiment rows are given a retention period.** The store sets
+  none for them today. Without an answer that stays so, and SL-21's page says
+  so. No lane waits for it.
 
 Owner decisions on `main`: `docs/contract-decisions.md`, "Changes to accepted
 decisions", whose JD-043 paragraph (`:52`) keeps separate authorization for external
 providers in background experiments.
+
+Decided by the owner on 2026-12-05: this repository first prepares its own
+side of a host's use of the two experiment commands; no work on a host's side
+is planned yet; and the owner decides on a general host capability once this
+repository's side is ready. SL-17 to SL-23 are that preparation. These words
+are this plan's, not the owner's. The decision names nobody to take the host
+integration to a merged state: the first item above stays open.
 
 ## Execution Notes
 
