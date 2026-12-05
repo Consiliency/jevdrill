@@ -68,7 +68,9 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > the pull request that adds this clause, read by two seats; the lane index's
 > line for SL-14 and SL-14's item were added by the pull request that adds this
 > clause, read by three seats; the lane index's line for SL-15 and SL-15's item
-> were added by the pull request that adds this clause, read by three seats.
+> were added by the pull request that adds this clause, read by three seats; the
+> lane index's line for SL-16 and SL-16's item were added by the pull request
+> that adds this clause, read by three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -463,6 +465,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-13 — The runtime job's environment check stops on a failure of its own commands (on `main`, by the pull request that adds these words); Depends on: SL-4b; Blocks: (none); Parallel-safe: no
 - SL-14 — The container runner takes only a lowercase hex image ID, and tests of its own returns (on `main`, by the pull request that adds these words); Depends on: SL-12; Blocks: (none); Parallel-safe: no
 - SL-15 — A test of the container runner when its container is not removed (on `main`, by the pull request that adds these words); Depends on: SL-14; Blocks: (none); Parallel-safe: no
+- SL-16 — The cleanup reason and the second container check on the public page, and a test of each (on `main`, by the pull request that adds these words); Depends on: SL-15; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -1058,6 +1061,74 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   be started is not covered. What a host is given after this refusal, and
   what a later request is then given, are not covered. No workflow run has
   collected these cases. Consiliency/jevdrill#250 is open.
+
+### SL-16 — The cleanup reason and the second container check on the public page
+
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** `docs/experiment-interfaces.md`,
+  `tests/experiments/test_experiment_limits.py` and this plan.
+- **Delivered, the page:** two changes to `docs/experiment-interfaces.md`,
+  both in words the owner approved. The sentence on other reasons now ends
+  "for example when Docker cannot be run". Two new paragraphs follow it. The
+  first is on `container cleanup unverified; stop experiments`. The second is
+  on the container check that is made again before an admitted experiment's
+  run is started, and on what a failure of it leaves. Their words are the
+  page's and are not repeated here. No product code changed.
+- **Delivered, the tests:** two tests, seven cases, bound to no clause and
+  counted in no table of this plan. Every request goes through
+  `Experiments.execute` to a `DevelopmentRunner` whose container runner is
+  the product's own, with stand-ins for `docker info`, for the `docker run`
+  process, for `docker rm --force` and for both clocks. Each check is one
+  `docker info`, one `docker run` and one removal of that run's container.
+  The containers of one case all have different names, and no command after
+  a check's own removal names its container.
+- **The first test, at admission,** three cases. In two the removal exits 1
+  with an error that does not hold `No such container`: once where the
+  check's command had answered in time, and once where it had not ended and
+  was killed. The admission is denied with that reason alone. The store then
+  holds no execution record for it, an `advance` answers `not_found`, and the
+  runner's own file holds no row. Sent again while the removal still exits 1,
+  it gets the same answer after a check of its own. Sent again once the
+  command answers in time and its removal exits 0, it is recorded, and a
+  further admission returns that record without a check. In the third case
+  the error holds `No such container`, and the first admission is recorded.
+- **The second test, where the check is made again,** four cases. Each
+  admits the experiment while the check passes, and then sends an `advance`
+  while the check fails. The check is made again with a new container, and
+  in no case is the runner's `start` or `run` called. Where the removal exits
+  1, the answer is denied with the cleanup reason alone and carries the
+  record, kept as `canceled`. Where the command has not ended and its removal
+  exits 0, it is the same with `development_container_check_timed_out`. In
+  the third case a stand-in makes the runner's cancel raise an `OSError`
+  once: the answer is denied with `experiment_host_unavailable` alone, the
+  record is kept as `cancel_pending` and the runner's file holds no row; the
+  next `advance` makes no check and answers with the record as `canceled`
+  and no reason, so the cleanup reason is in neither answer. In the fourth
+  case a stand-in makes the store's update of the record raise once: the
+  call raises, the record is still `accepted`, and the next `advance` makes
+  a third check and is denied with the cleanup reason, the record
+  `canceled`. In every case the `canceled` record carries the runner's
+  receipt for the cancel, with `host_status` `canceled` and
+  `cleanup_verified` true. That receipt is of the run, which was never
+  started, and not of the check's container. The runner's file then holds
+  one row. A later admission and a later `advance`, sent once the stand-ins
+  pass again, each return the `canceled` record without a check.
+- **Not shown:** anything of Docker or a real container. No test here starts
+  a process, so nothing is shown of what Docker prints when a removal fails,
+  or of whether a container is then left. Nothing is shown of what a host
+  does with a reason. Of the second check, these are read from the code and
+  run by no test: the page's sentence on a record changed by another call;
+  a cancel that raises another error, a receipt that is refused or does not
+  verify cleanup, and a service with no runner; a later `cancel` in place of
+  an `advance`; a failure of the store itself in place of the stand-in; what
+  the next `advance` does after the fourth case when its check passes; and
+  every reason but the two named. Runners other than `DevelopmentRunner` are
+  not covered. What is reserved, at either check, is not checked. A removal
+  that times out or cannot be started is not covered. No workflow run has
+  collected these cases. Consiliency/jevdrill#250 is open.
+- **Earlier items:** SL-11's and SL-15's items say this refusal is not
+  covered. Each is true of its own tests. The two tests here are what cover
+  it, on stand-ins.
 
 ## Verification
 
