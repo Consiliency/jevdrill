@@ -71,9 +71,10 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > were added by the pull request that adds this clause, read by three seats; the
 > lane index's line for SL-16 and SL-16's item were added by the pull request
 > that adds this clause, read by three seats; the lane index's lines for SL-17
-> to SL-23 and their items, two items and a paragraph under "Owner inputs" and
-> four items under "This plan may not claim" were added by the pull request that
-> adds this clause, read by three seats.
+> to SL-23 and their items, two items, a paragraph and the last two sentences
+> of the first item under "Owner inputs" and four items under "This plan may
+> not claim" were added by the pull request that adds this clause, read by
+> three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -1153,12 +1154,14 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   `experiment-execution`: an `admit` with no authority; `admit`, `inspect`,
   `advance` and `cancel` on a record that another process wrote; an `inspect`
   after the task's `delete`. For each command, exit 4 and a time budget that
-  has run out. And that these commands start no process. No product code
-  changes.
+  has run out. And that, in the cases run, no process start is seen; the
+  lane's scope names how the test looks and what it cannot see. No product
+  code changes.
 - **Read from the code at `c93b0609c`, and run by no test:** through the
   installed command line, an `advance` of a record that is `accepted` or
   `running` writes the record as `cancel_pending` and answers with
-  `experiment_runner_unavailable` alone. SL-17 runs it. Nothing here says
+  `experiment_runner_unavailable` alone, where no other write comes between
+  and the time budget has not run out. SL-17 runs it. Nothing here says
   whether it is kept.
 - **Will not show:** anything of a runner, a container or a provider. That a
   host can run a comparison. No test of it is bound to a clause.
@@ -1175,8 +1178,8 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   accepted and a refused row for the contract's rule on a `harness_assisted`
   experiment whose `host_accepted` is false. Each is a vector for a rule that
   is on `main`. No contract, schema or validator changes.
-- **Will not show:** what `host_accepted` obliges a host to check. No way to
-  set it exists on `main`.
+- **Will not show:** any check a host makes on `host_accepted`. No way to set
+  that field exists on `main`.
 
 ### SL-19 — A list of the digests of the eight experiment schemas
 
@@ -1403,7 +1406,9 @@ None is asked here; each blocks what it names.
 
 - **Who takes the host integration to a merged state**, as in the HOST plan.
   Only SL-1 to SL-3 and SL-6 to SL-8 do not wait for it. That is a dependency
-  and starts no lane ("Execution Notes").
+  and starts no lane ("Execution Notes"). The second sentence was written
+  when this plan's lanes were SL-1 to SL-8, and is not read again here. SL-17
+  to SL-23 do not wait for this input.
 - **The Q-12 and Q-13 tolerances.** Without them EC-EXPERIMENT-3's floors and
   tolerances and every EC-EXPERIMENT-4 clause stay not covered.
 - **A study authority naming every number anew.** Without it every
@@ -1434,10 +1439,11 @@ decisions", whose JD-043 paragraph (`:52`) keeps separate authorization for exte
 providers in background experiments.
 
 Decided by the owner on 2026-12-05: this repository first prepares its own
-side of a host's use of the two experiment commands, and the owner decides on
-a host-side capability after that. SL-17 to SL-23 are that preparation. These
-words are this plan's, not the owner's. The decision names nobody to take the
-host integration to a merged state: the first item above is as it was.
+side of a host's use of the two experiment commands; no work on a host's side
+is planned yet; and the owner decides on a general host capability once this
+repository's side is ready. SL-17 to SL-23 are that preparation. These words
+are this plan's, not the owner's. The decision names nobody to take the host
+integration to a merged state: the first item above stays open.
 
 ## Execution Notes
 
