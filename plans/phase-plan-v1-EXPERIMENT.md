@@ -67,7 +67,8 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > by three seats; the lane index's line for SL-13 and SL-13's item were added by
 > the pull request that adds this clause, read by two seats; the lane index's
 > line for SL-14 and SL-14's item were added by the pull request that adds this
-> clause, read by three seats.
+> clause, read by three seats; the lane index's line for SL-15 and SL-15's item
+> were added by the pull request that adds this clause, read by three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -461,6 +462,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-12 — A reason of its own for a container check that ran out of time (on `main`, by the pull request that adds these words); Depends on: SL-11; Blocks: (none); Parallel-safe: no
 - SL-13 — The runtime job's environment check stops on a failure of its own commands (on `main`, by the pull request that adds these words); Depends on: SL-4b; Blocks: (none); Parallel-safe: no
 - SL-14 — The container runner takes only a lowercase hex image ID, and tests of its own returns (on `main`, by the pull request that adds these words); Depends on: SL-12; Blocks: (none); Parallel-safe: no
+- SL-15 — A test of the container runner when its container is not removed (on `main`, by the pull request that adds these words); Depends on: SL-14; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -1034,6 +1036,28 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   script `scripts/verify_development_runtime.py` holds its own copy of the
   pattern. No workflow run has collected these cases.
   Consiliency/jevdrill#250 is open.
+
+### SL-15 — The container runner when its container is not removed
+
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** `tests/experiments/test_experiment_limits.py` and this plan.
+- **Delivered:** one test, three cases, bound to no clause and counted in no
+  table of this plan. Each runs the container runner's own `evaluate` as
+  SL-14's cases do, with a stand-in for the `docker run` process and for the
+  clock, and with a run identifier, as the container check passes one. The
+  stand-in for `docker rm --force` exits 1. Where its error output does not
+  hold `No such container`, `evaluate` raises
+  `container cleanup unverified; stop experiments` and gives no result: once
+  where the command had completed in time, and once where it had not ended
+  and was killed. Where the error output holds `No such container`, the
+  completed result is returned as it is. In each case one removal is asked,
+  of the container named after the run identifier. No product code changed.
+- **Not shown:** anything of Docker or a real container. No test here starts
+  a process, so nothing is shown of what Docker prints when a removal fails,
+  or of whether a container is then left. A removal that times out or cannot
+  be started is not covered. What a host is given after this refusal, and
+  what a later request is then given, are not covered. No workflow run has
+  collected these cases. Consiliency/jevdrill#250 is open.
 
 ## Verification
 
