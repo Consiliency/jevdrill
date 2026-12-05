@@ -74,7 +74,8 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > to SL-23 and their items, two items, a paragraph and the last two sentences
 > of the first item under "Owner inputs" and four items under "This plan may
 > not claim" were added by the pull request that adds this clause, read by
-> three seats.
+> three seats; the lane index's line for SL-17 and SL-17's item were changed by
+> the pull request that adds this clause, read by two seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -470,7 +471,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-14 — The container runner takes only a lowercase hex image ID, and tests of its own returns (on `main`, by the pull request that adds these words); Depends on: SL-12; Blocks: (none); Parallel-safe: no
 - SL-15 — A test of the container runner when its container is not removed (on `main`, by the pull request that adds these words); Depends on: SL-14; Blocks: (none); Parallel-safe: no
 - SL-16 — The cleanup reason and the second container check on the public page, and a test of each (on `main`, by the pull request that adds these words); Depends on: SL-15; Blocks: (none); Parallel-safe: no
-- SL-17 — Tests of the two experiment commands through the installed command line (not cut); Depends on: (none); Blocks: SL-18; Parallel-safe: no
+- SL-17 — Tests of the two experiment commands through the installed command line (on `main`, by the pull request that adds these words); Depends on: (none); Blocks: SL-18; Parallel-safe: no
 - SL-18 — Contract vectors for an experiment result, for `inspect` and `cancel` requests and for a `harness_assisted` experiment (not cut); Depends on: SL-17; Blocks: SL-19, SL-20; Parallel-safe: no
 - SL-19 — A list of the digests of the eight experiment schemas, and a test of it (not cut); Depends on: SL-18; Blocks: SL-20; Parallel-safe: no
 - SL-20 — A replay stand-in for the two experiment commands, outside the installed package, and a test of it (not cut); Depends on: SL-18, SL-19; Blocks: SL-21; Parallel-safe: no
@@ -1143,28 +1144,76 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 
 ### SL-17 — Tests of the two experiment commands through the installed command line
 
-- **Not cut.** It is cut on its own scope.
-- **Owned files, when cut:** one new file,
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** one new file,
   `tests/cli/test_experiment_host_contract.py`, and this plan.
-- **To deliver:** tests that run `experiment` and `experiment-execution` as a
-  process and read the exit code, the printed body and the store. For
-  `experiment`: the same key sent twice with the same body, and with a
-  different body; a `cancel`, the same `cancel` again, and a `cancel` under a
-  new key; a proposal under a new key after a cancel. For
-  `experiment-execution`: an `admit` with no authority; `admit`, `inspect`,
-  `advance` and `cancel` on a record that another process wrote; an `inspect`
-  after the task's `delete`. For each command, exit 4 and a time budget that
-  has run out. And that, in the cases run, no process start is seen; the
-  lane's scope names how the test looks and what it cannot see. No product
-  code changes.
-- **Read from the code at `c93b0609c`, and run by no test:** through the
-  installed command line, an `advance` of a record that is `accepted` or
-  `running` writes the record as `cancel_pending` and answers with
-  `experiment_runner_unavailable` alone, where no other write comes between
-  and the time budget has not run out. SL-17 runs it. Nothing here says
-  whether it is kept.
-- **Will not show:** anything of a runner, a container or a provider. That a
-  host can run a comparison. No test of it is bound to a clause.
+- **Delivered:** twelve tests, twenty cases, bound to no clause and counted
+  in no table of this plan. No product code changed. Fifteen cases start the
+  `jevdrill` script installed beside the test's interpreter, give it one
+  request on standard input, and read the exit code, the one printed body,
+  standard error and the store. Where a case needs a task or an admitted
+  run, the test's own process writes it first, with an authority and a
+  stand-in runner that runs nothing. To the command that is a record another
+  process wrote.
+- **`experiment`, as a process:** a proposal is `recorded`. Sent again with
+  its key and its body it is `duplicate`. The same key with another body,
+  and a new key with the same identity and another body, each exit 3 with
+  `{"schema_version": "1", "status": "conflict", "durable": false}`, and the
+  list is then as it was. A `cancel` is `canceled`; the same `cancel` again
+  is `duplicate`; a `cancel` under a new key is `canceled` again. The same
+  proposal under a new key then exits 2 with the `invalid_input` body, and
+  under its first key it is `duplicate`.
+- **`experiment-execution`, as a process:** an `admit` before any proposal
+  is `not_found`. After a proposal it is `denied` with
+  `experiment_authority_unavailable` alone, each time it is sent, and nothing
+  is stored: an `advance`, a `cancel` and an `inspect` are then `not_found`.
+  On a run that another process admitted, `inspect` and `admit` return the
+  stored record. So does an `admit` that asks for a background run where the
+  stored one did not, and no refusal says so. After the task's `delete`, an
+  `inspect` returns the record as `cancel_pending` with no receipt, the store
+  holds none of the experiment's content, and `experiment` lists nothing.
+- **The `advance` that this item named as read from the code, now run:**
+  four cases, an `advance` and a `cancel`, each of a run that was `accepted`
+  and of one that was `running`, each sent before the run's deadline. Each
+  answers `denied` with `experiment_runner_unavailable` alone and writes the
+  record as `cancel_pending`, and an `inspect` returns it so. Sent again, it
+  gives the same answer and changes only the time observed. In the test, the
+  next call of the process that admitted the run, made in the test's own
+  process, cancels at its stand-in runner, and the record is then
+  `canceled`. The command then returns that record unchanged. Nothing here
+  says whether this is kept.
+- **Exits 2 and 4, as a process:** for each command, a store that cannot be
+  opened is exit 4, and a budget of one millisecond is exit 4 with
+  `TimeoutError` named on standard error and nothing written. An
+  `experiment-execution` request with an unknown action is exit 2.
+- **Three cases that are not run as a process:** they call the command's
+  `main` in the test's process, with stand-ins. Where another write comes
+  between the command's read of the record and its own write, the `advance`
+  exits 0 and answers `denied` with `experiment_concurrent_update` alone,
+  and the record is as the other writer left it, here `running`. Where the
+  budget runs out after the write, the command exits 4 with the general
+  failure body, and the record is `cancel_pending`.
+- **The look for a process start or a connection:** each of the fifteen
+  cases gives the child a `sitecustomize` module, by `PYTHONPATH`, that adds
+  one Python audit hook and writes a line for each watched event: eleven
+  events of `subprocess` and of the `os` calls that start a process, and
+  seven of `socket`, `http.client` and `urllib`. In each of the 48 starts of
+  the script, one interpreter ran and no watched event was written. Two more
+  cases show that the look writes the event when a child starts a process,
+  and when one connects to the test's own listener on 127.0.0.1.
+- **What the look cannot see:** a process started or a connection opened by
+  code that is not Python; a start or a connection that raises none of the
+  watched events; anything in a process the hook is not in, which on Windows
+  includes the launcher's own start of the interpreter; anything run while
+  the hook is not in place, such as the code of a `.pth` file that Python
+  runs before `sitecustomize`; and any case not run. It is not on the three
+  cases above.
+- **Not shown:** anything of a runner, a container or a provider, or of a
+  process that has an authority or a runner. That a host can run a
+  comparison. Which refusal sets the record to `cancel_pending`: the answer
+  does not carry it. An opt-out. A real second writer: the write between is
+  a stand-in. No test here is bound to a clause, and none of the three
+  workflows that run only when dispatched collects the file.
 
 ### SL-18 — Contract vectors for an experiment result, for `inspect` and `cancel` requests and for a `harness_assisted` experiment
 
