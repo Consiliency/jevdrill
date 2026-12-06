@@ -1925,5 +1925,596 @@
       }
     },
     "accepted": false
+  },
+  {
+    "id": "experiment-inspect-valid",
+    "contract": "ExperimentRequest",
+    "payload": {
+      "schema_version": "1",
+      "scope": {
+        "project_id": "00000000-0000-4000-8000-000000000001",
+        "workspace_id": "00000000-0000-4000-8000-000000000001",
+        "producer": "fixture",
+        "operation": "route"
+      },
+      "idempotency_key": "fixture-inspect",
+      "action": "inspect",
+      "proposal": null,
+      "comparison_experiment_id": null
+    },
+    "accepted": true
+  },
+  {
+    "id": "experiment-cancel-valid",
+    "contract": "ExperimentRequest",
+    "payload": {
+      "schema_version": "1",
+      "scope": {
+        "project_id": "00000000-0000-4000-8000-000000000001",
+        "workspace_id": "00000000-0000-4000-8000-000000000001",
+        "producer": "fixture",
+        "operation": "route"
+      },
+      "idempotency_key": "fixture-cancel",
+      "action": "cancel",
+      "proposal": null,
+      "comparison_experiment_id": "00000000-0000-4000-8000-000000000001"
+    },
+    "accepted": true
+  },
+  {
+    "id": "experiment-result-recorded",
+    "contract": "ExperimentResult",
+    "payload": {
+      "schema_version": "1",
+      "status": "recorded",
+      "experiments": [
+        {
+          "proposal": {
+            "experiment": {
+              "assignment_policy": "fixture",
+              "assignment_probabilities": {},
+              "authorization_revision": null,
+              "candidate_plans": [
+                {
+                  "access_route": "fixture",
+                  "execution_plan_id": "00000000-0000-4000-8000-000000000001",
+                  "execution_target_id": "fixture",
+                  "guidance_action": "none",
+                  "harness_id": "fixture",
+                  "model_id": "fixture",
+                  "native_effort": {
+                    "kind": "explicit",
+                    "native_value": "fixture"
+                  },
+                  "optional_guidance": [],
+                  "predecessor_plan_id": null,
+                  "provider": "fixture",
+                  "required_capabilities": [],
+                  "required_guidance": [],
+                  "resolved_model_revision": null
+                },
+                {
+                  "access_route": "fixture",
+                  "execution_plan_id": "00000000-0000-4000-8000-000000000002",
+                  "execution_target_id": "fixture",
+                  "guidance_action": "none",
+                  "harness_id": "fixture",
+                  "model_id": "fixture",
+                  "native_effort": {
+                    "kind": "explicit",
+                    "native_value": "fixture"
+                  },
+                  "optional_guidance": [],
+                  "predecessor_plan_id": null,
+                  "provider": "fixture",
+                  "required_capabilities": [],
+                  "required_guidance": [],
+                  "resolved_model_revision": null
+                }
+              ],
+              "comparison_experiment_id": "00000000-0000-4000-8000-000000000001",
+              "context_hash": "fixture",
+              "context_ref": "fixture",
+              "evaluator_ref": "fixture",
+              "execution_path": "internal",
+              "experiment_state": "proposed",
+              "host_accepted": false,
+              "isolation_ref": "fixture",
+              "limits": {
+                "cpu_limit": 1,
+                "daily_spend": null,
+                "max_candidates": 2,
+                "max_concurrency": 1,
+                "max_duration_ms": 1,
+                "memory_limit_bytes": 1,
+                "per_experiment_spend": null
+              },
+              "optimization_objectives": [],
+              "rubric_revision": "fixture",
+              "schema_version": "1",
+              "task_id": "00000000-0000-4000-8000-000000000001"
+            },
+            "task_group": "fixture",
+            "uncertainty_rank": 2,
+            "benefit_rank": 3,
+            "estimated_cost_microusd": 100
+          },
+          "occurrence_count": 1,
+          "priority_revision": "recurrence-benefit-cost-v1",
+          "priority_score": "6/101"
+        }
+      ],
+      "execution_authorized": false
+    },
+    "accepted": true
+  },
+  {
+    "id": "experiment-result-listed",
+    "contract": "ExperimentResult",
+    "payload": {
+      "schema_version": "1",
+      "status": "listed",
+      "experiments": [
+        {
+          "proposal": {
+            "experiment": {
+              "assignment_policy": "fixture",
+              "assignment_probabilities": {},
+              "authorization_revision": null,
+              "candidate_plans": [
+                {
+                  "access_route": "fixture",
+                  "execution_plan_id": "00000000-0000-4000-8000-000000000001",
+                  "execution_target_id": "fixture",
+                  "guidance_action": "none",
+                  "harness_id": "fixture",
+                  "model_id": "fixture",
+                  "native_effort": {
+                    "kind": "explicit",
+                    "native_value": "fixture"
+                  },
+                  "optional_guidance": [],
+                  "predecessor_plan_id": null,
+                  "provider": "fixture",
+                  "required_capabilities": [],
+                  "required_guidance": [],
+                  "resolved_model_revision": null
+                },
+                {
+                  "access_route": "fixture",
+                  "execution_plan_id": "00000000-0000-4000-8000-000000000002",
+                  "execution_target_id": "fixture",
+                  "guidance_action": "none",
+                  "harness_id": "fixture",
+                  "model_id": "fixture",
+                  "native_effort": {
+                    "kind": "explicit",
+                    "native_value": "fixture"
+                  },
+                  "optional_guidance": [],
+                  "predecessor_plan_id": null,
+                  "provider": "fixture",
+                  "required_capabilities": [],
+                  "required_guidance": [],
+                  "resolved_model_revision": null
+                }
+              ],
+              "comparison_experiment_id": "00000000-0000-4000-8000-000000000001",
+              "context_hash": "fixture",
+              "context_ref": "fixture",
+              "evaluator_ref": "fixture",
+              "execution_path": "internal",
+              "experiment_state": "proposed",
+              "host_accepted": false,
+              "isolation_ref": "fixture",
+              "limits": {
+                "cpu_limit": 1,
+                "daily_spend": null,
+                "max_candidates": 2,
+                "max_concurrency": 1,
+                "max_duration_ms": 1,
+                "memory_limit_bytes": 1,
+                "per_experiment_spend": null
+              },
+              "optimization_objectives": [],
+              "rubric_revision": "fixture",
+              "schema_version": "1",
+              "task_id": "00000000-0000-4000-8000-000000000001"
+            },
+            "task_group": "fixture",
+            "uncertainty_rank": 2,
+            "benefit_rank": 3,
+            "estimated_cost_microusd": 100
+          },
+          "occurrence_count": 1,
+          "priority_revision": "recurrence-benefit-cost-v1",
+          "priority_score": "6/101"
+        }
+      ],
+      "execution_authorized": false
+    },
+    "accepted": true
+  },
+  {
+    "id": "experiment-result-canceled",
+    "contract": "ExperimentResult",
+    "payload": {
+      "schema_version": "1",
+      "status": "canceled",
+      "experiments": [
+        {
+          "proposal": {
+            "experiment": {
+              "assignment_policy": "fixture",
+              "assignment_probabilities": {},
+              "authorization_revision": null,
+              "candidate_plans": [
+                {
+                  "access_route": "fixture",
+                  "execution_plan_id": "00000000-0000-4000-8000-000000000001",
+                  "execution_target_id": "fixture",
+                  "guidance_action": "none",
+                  "harness_id": "fixture",
+                  "model_id": "fixture",
+                  "native_effort": {
+                    "kind": "explicit",
+                    "native_value": "fixture"
+                  },
+                  "optional_guidance": [],
+                  "predecessor_plan_id": null,
+                  "provider": "fixture",
+                  "required_capabilities": [],
+                  "required_guidance": [],
+                  "resolved_model_revision": null
+                },
+                {
+                  "access_route": "fixture",
+                  "execution_plan_id": "00000000-0000-4000-8000-000000000002",
+                  "execution_target_id": "fixture",
+                  "guidance_action": "none",
+                  "harness_id": "fixture",
+                  "model_id": "fixture",
+                  "native_effort": {
+                    "kind": "explicit",
+                    "native_value": "fixture"
+                  },
+                  "optional_guidance": [],
+                  "predecessor_plan_id": null,
+                  "provider": "fixture",
+                  "required_capabilities": [],
+                  "required_guidance": [],
+                  "resolved_model_revision": null
+                }
+              ],
+              "comparison_experiment_id": "00000000-0000-4000-8000-000000000001",
+              "context_hash": "fixture",
+              "context_ref": "fixture",
+              "evaluator_ref": "fixture",
+              "execution_path": "internal",
+              "experiment_state": "canceled",
+              "host_accepted": false,
+              "isolation_ref": "fixture",
+              "limits": {
+                "cpu_limit": 1,
+                "daily_spend": null,
+                "max_candidates": 2,
+                "max_concurrency": 1,
+                "max_duration_ms": 1,
+                "memory_limit_bytes": 1,
+                "per_experiment_spend": null
+              },
+              "optimization_objectives": [],
+              "rubric_revision": "fixture",
+              "schema_version": "1",
+              "task_id": "00000000-0000-4000-8000-000000000001"
+            },
+            "task_group": "fixture",
+            "uncertainty_rank": 2,
+            "benefit_rank": 3,
+            "estimated_cost_microusd": 100
+          },
+          "occurrence_count": 1,
+          "priority_revision": "recurrence-benefit-cost-v1",
+          "priority_score": "6/101"
+        }
+      ],
+      "execution_authorized": false
+    },
+    "accepted": true
+  },
+  {
+    "id": "experiment-result-execution-authorized",
+    "contract": "ExperimentResult",
+    "payload": {
+      "schema_version": "1",
+      "status": "listed",
+      "experiments": [
+        {
+          "proposal": {
+            "experiment": {
+              "assignment_policy": "fixture",
+              "assignment_probabilities": {},
+              "authorization_revision": null,
+              "candidate_plans": [
+                {
+                  "access_route": "fixture",
+                  "execution_plan_id": "00000000-0000-4000-8000-000000000001",
+                  "execution_target_id": "fixture",
+                  "guidance_action": "none",
+                  "harness_id": "fixture",
+                  "model_id": "fixture",
+                  "native_effort": {
+                    "kind": "explicit",
+                    "native_value": "fixture"
+                  },
+                  "optional_guidance": [],
+                  "predecessor_plan_id": null,
+                  "provider": "fixture",
+                  "required_capabilities": [],
+                  "required_guidance": [],
+                  "resolved_model_revision": null
+                },
+                {
+                  "access_route": "fixture",
+                  "execution_plan_id": "00000000-0000-4000-8000-000000000002",
+                  "execution_target_id": "fixture",
+                  "guidance_action": "none",
+                  "harness_id": "fixture",
+                  "model_id": "fixture",
+                  "native_effort": {
+                    "kind": "explicit",
+                    "native_value": "fixture"
+                  },
+                  "optional_guidance": [],
+                  "predecessor_plan_id": null,
+                  "provider": "fixture",
+                  "required_capabilities": [],
+                  "required_guidance": [],
+                  "resolved_model_revision": null
+                }
+              ],
+              "comparison_experiment_id": "00000000-0000-4000-8000-000000000001",
+              "context_hash": "fixture",
+              "context_ref": "fixture",
+              "evaluator_ref": "fixture",
+              "execution_path": "internal",
+              "experiment_state": "proposed",
+              "host_accepted": false,
+              "isolation_ref": "fixture",
+              "limits": {
+                "cpu_limit": 1,
+                "daily_spend": null,
+                "max_candidates": 2,
+                "max_concurrency": 1,
+                "max_duration_ms": 1,
+                "memory_limit_bytes": 1,
+                "per_experiment_spend": null
+              },
+              "optimization_objectives": [],
+              "rubric_revision": "fixture",
+              "schema_version": "1",
+              "task_id": "00000000-0000-4000-8000-000000000001"
+            },
+            "task_group": "fixture",
+            "uncertainty_rank": 2,
+            "benefit_rank": 3,
+            "estimated_cost_microusd": 100
+          },
+          "occurrence_count": 1,
+          "priority_revision": "recurrence-benefit-cost-v1",
+          "priority_score": "6/101"
+        }
+      ],
+      "execution_authorized": true
+    },
+    "accepted": false
+  },
+  {
+    "id": "comparison-harness-assisted-proposed",
+    "contract": "ComparisonExperiment",
+    "payload": {
+      "assignment_policy": "fixture",
+      "assignment_probabilities": {},
+      "authorization_revision": null,
+      "candidate_plans": [
+        {
+          "access_route": "fixture",
+          "execution_plan_id": "00000000-0000-4000-8000-000000000001",
+          "execution_target_id": "fixture",
+          "guidance_action": "none",
+          "harness_id": "fixture",
+          "model_id": "fixture",
+          "native_effort": {
+            "kind": "explicit",
+            "native_value": "fixture"
+          },
+          "optional_guidance": [],
+          "predecessor_plan_id": null,
+          "provider": "fixture",
+          "required_capabilities": [],
+          "required_guidance": [],
+          "resolved_model_revision": null
+        },
+        {
+          "access_route": "fixture",
+          "execution_plan_id": "00000000-0000-4000-8000-000000000002",
+          "execution_target_id": "fixture",
+          "guidance_action": "none",
+          "harness_id": "fixture",
+          "model_id": "fixture",
+          "native_effort": {
+            "kind": "explicit",
+            "native_value": "fixture"
+          },
+          "optional_guidance": [],
+          "predecessor_plan_id": null,
+          "provider": "fixture",
+          "required_capabilities": [],
+          "required_guidance": [],
+          "resolved_model_revision": null
+        }
+      ],
+      "comparison_experiment_id": "00000000-0000-4000-8000-000000000001",
+      "context_hash": "fixture",
+      "context_ref": "fixture",
+      "evaluator_ref": "fixture",
+      "execution_path": "harness_assisted",
+      "experiment_state": "proposed",
+      "host_accepted": false,
+      "isolation_ref": "fixture",
+      "limits": {
+        "cpu_limit": 1,
+        "daily_spend": null,
+        "max_candidates": 2,
+        "max_concurrency": 1,
+        "max_duration_ms": 1,
+        "memory_limit_bytes": 1,
+        "per_experiment_spend": null
+      },
+      "optimization_objectives": [],
+      "rubric_revision": "fixture",
+      "schema_version": "1",
+      "task_id": "00000000-0000-4000-8000-000000000001"
+    },
+    "accepted": true
+  },
+  {
+    "id": "comparison-internal-accepted",
+    "contract": "ComparisonExperiment",
+    "payload": {
+      "assignment_policy": "fixture",
+      "assignment_probabilities": {},
+      "authorization_revision": "fixture",
+      "candidate_plans": [
+        {
+          "access_route": "fixture",
+          "execution_plan_id": "00000000-0000-4000-8000-000000000001",
+          "execution_target_id": "fixture",
+          "guidance_action": "none",
+          "harness_id": "fixture",
+          "model_id": "fixture",
+          "native_effort": {
+            "kind": "explicit",
+            "native_value": "fixture"
+          },
+          "optional_guidance": [],
+          "predecessor_plan_id": null,
+          "provider": "fixture",
+          "required_capabilities": [],
+          "required_guidance": [],
+          "resolved_model_revision": null
+        },
+        {
+          "access_route": "fixture",
+          "execution_plan_id": "00000000-0000-4000-8000-000000000002",
+          "execution_target_id": "fixture",
+          "guidance_action": "none",
+          "harness_id": "fixture",
+          "model_id": "fixture",
+          "native_effort": {
+            "kind": "explicit",
+            "native_value": "fixture"
+          },
+          "optional_guidance": [],
+          "predecessor_plan_id": null,
+          "provider": "fixture",
+          "required_capabilities": [],
+          "required_guidance": [],
+          "resolved_model_revision": null
+        }
+      ],
+      "comparison_experiment_id": "00000000-0000-4000-8000-000000000001",
+      "context_hash": "fixture",
+      "context_ref": "fixture",
+      "evaluator_ref": "fixture",
+      "execution_path": "internal",
+      "experiment_state": "accepted",
+      "host_accepted": false,
+      "isolation_ref": "fixture",
+      "limits": {
+        "cpu_limit": 1,
+        "daily_spend": null,
+        "max_candidates": 2,
+        "max_concurrency": 1,
+        "max_duration_ms": 1,
+        "memory_limit_bytes": 1,
+        "per_experiment_spend": null
+      },
+      "optimization_objectives": [],
+      "rubric_revision": "fixture",
+      "schema_version": "1",
+      "task_id": "00000000-0000-4000-8000-000000000001"
+    },
+    "accepted": true
+  },
+  {
+    "id": "comparison-harness-assisted-accepted",
+    "contract": "ComparisonExperiment",
+    "payload": {
+      "assignment_policy": "fixture",
+      "assignment_probabilities": {},
+      "authorization_revision": "fixture",
+      "candidate_plans": [
+        {
+          "access_route": "fixture",
+          "execution_plan_id": "00000000-0000-4000-8000-000000000001",
+          "execution_target_id": "fixture",
+          "guidance_action": "none",
+          "harness_id": "fixture",
+          "model_id": "fixture",
+          "native_effort": {
+            "kind": "explicit",
+            "native_value": "fixture"
+          },
+          "optional_guidance": [],
+          "predecessor_plan_id": null,
+          "provider": "fixture",
+          "required_capabilities": [],
+          "required_guidance": [],
+          "resolved_model_revision": null
+        },
+        {
+          "access_route": "fixture",
+          "execution_plan_id": "00000000-0000-4000-8000-000000000002",
+          "execution_target_id": "fixture",
+          "guidance_action": "none",
+          "harness_id": "fixture",
+          "model_id": "fixture",
+          "native_effort": {
+            "kind": "explicit",
+            "native_value": "fixture"
+          },
+          "optional_guidance": [],
+          "predecessor_plan_id": null,
+          "provider": "fixture",
+          "required_capabilities": [],
+          "required_guidance": [],
+          "resolved_model_revision": null
+        }
+      ],
+      "comparison_experiment_id": "00000000-0000-4000-8000-000000000001",
+      "context_hash": "fixture",
+      "context_ref": "fixture",
+      "evaluator_ref": "fixture",
+      "execution_path": "harness_assisted",
+      "experiment_state": "accepted",
+      "host_accepted": false,
+      "isolation_ref": "fixture",
+      "limits": {
+        "cpu_limit": 1,
+        "daily_spend": null,
+        "max_candidates": 2,
+        "max_concurrency": 1,
+        "max_duration_ms": 1,
+        "memory_limit_bytes": 1,
+        "per_experiment_spend": null
+      },
+      "optimization_objectives": [],
+      "rubric_revision": "fixture",
+      "schema_version": "1",
+      "task_id": "00000000-0000-4000-8000-000000000001"
+    },
+    "accepted": false
   }
 ]
