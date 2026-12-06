@@ -86,7 +86,9 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > line for SL-22, SL-22's item and one sentence of an item under "Owner inputs"
 > were changed or added by the pull request that adds this clause, read by two
 > seats; the lane index's line for SL-24 and SL-24's item were added by the pull
-> request that adds this clause, read by three seats.
+> request that adds this clause, read by three seats; the lane index's line for
+> SL-23, SL-23's item and one sentence of an item under "Owner inputs" were
+> changed by the pull request that adds this clause, read by two seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -488,7 +490,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-20 — A replay stand-in for the two experiment commands, outside the installed package, and a test of it (on `main`, by the pull request that adds these words); Depends on: SL-18, SL-19; Blocks: SL-21; Parallel-safe: no
 - SL-21 — A page on the two experiment commands as a host is given them (on `main`, by the pull request that adds these words); Depends on: SL-17, SL-18, SL-19, SL-20; Blocks: (none); Parallel-safe: no
 - SL-22 — A page on `host_accepted` (on `main`, by the pull request that adds these words; its text approved by the owner before it was pushed); Depends on: the owner's approval; Blocks: SL-23; Parallel-safe: no
-- SL-23 — A page on what is any host's and what is JEV Drill's own (not cut; merged only on the owner's approval of its text); Depends on: SL-22, the owner's approval; Blocks: (none); Parallel-safe: no
+- SL-23 — A page on what is any host's and what is JEV Drill's own (on `main`, by the pull request that adds these words; its text approved by the owner before it was pushed); Depends on: SL-22, the owner's approval; Blocks: (none); Parallel-safe: no
 - SL-24 — The readiness check's `docker info` timed in the runtime job before the proof (on `main`, by the pull request that adds these words; not yet run); Depends on: SL-10; Blocks: (none); Parallel-safe: no
 
 ## Lanes
@@ -1455,16 +1457,41 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 
 ### SL-23 — A page on what is any host's and what is JEV Drill's own
 
-- **Not cut.** Its text is drafted off `main` and shown to the owner. It is
-  merged only on the owner's approval of that text, byte for byte, and after
-  SL-22.
-- **Owned files, when cut:** one new file, `docs/experiment-host-split.md`,
-  and this plan.
-- **To deliver:** which parts of the two commands and their records any host
-  integration would need, and which are JEV Drill's own, in the words the
-  owner approves.
-- **Will not show:** that a general host capability exists, is planned, or
-  would meet this phase's key files (`specs/phase-plans-v1.md:286`).
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** one new file, `docs/experiment-host-split.md`, and this
+  plan.
+- **Delivered:** a page in two parts on the two experiment commands and
+  their records. No contract, schema, validator, verifier, fixture, test or
+  product code changed, and no other page.
+- **The first part** says what `main` holds that bears on the line: no text
+  on `main` draws it; neither command has a way of being called of its own;
+  the scope has no value of its own for an experiment; no command builds a
+  proposal; a run's request names the experiment and none of its content;
+  what runs a comparison is not a command; what admission compares; what a
+  runner must declare; that a cost is counted in US dollars alone; what a
+  receipt is bound to; what a task's deletion and an opt-out change; and
+  that `src/` holds one runner. Each statement names the contract, the test
+  or the code that carries it. A statement that only the code carries is
+  marked "read in the code".
+- **The second part** draws the line between what is any host's and what is
+  JEV Drill's own. Its words are a decision of the owner and are not
+  repeated in this plan: the page is where they are read. The owner was
+  shown the page whole, with its sha256, and approved it on 2026-12-06,
+  before it was on any pushed branch. The file this pull request adds has
+  that sha256,
+  `bbcd63864cd4daa77bf3e403d8c54c4ce8486eca17af734f712461242c70ee20`.
+- **No test reads the page,** and no count of any workflow moved. At this
+  pull request a script found each link, test name, path, function name,
+  contract class, field name, quotation and heading of the page in the tree.
+  Nothing repeats that check.
+- **Later changes:** a change to the second part, even of one character,
+  needs the owner's approval of the new words. A change to the first part
+  needs a lane scope.
+- **Not shown:** that a general host capability exists, is planned, or would
+  meet this phase's key files (`specs/phase-plans-v1.md:286`). That a host
+  has read the page, sends either command or runs a comparison. No field is
+  added, renamed or moved. The page is bound to no clause, and no control
+  list names it.
 
 ### SL-24 — `docker info` timed before the proof
 
@@ -1690,8 +1717,7 @@ None is asked here; each blocks what it names.
   not covered.
 - **The words of SL-22's and SL-23's pages.** Each page is merged only on the
   owner's approval of its text. Without it that page is not on `main`. No
-  other lane waits for it. SL-22's page was approved and is on `main`; SL-23's
-  is not.
+  other lane waits for it. Both pages were approved and are on `main`.
 - **Whether experiment rows are given a retention period.** The store sets
   none for them today. Without an answer that stays so, and SL-21's page says
   so. No lane waits for it.
