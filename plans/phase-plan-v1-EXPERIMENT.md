@@ -82,7 +82,10 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > seats; the lane index's line for SL-20, SL-20's item and one sentence of
 > SL-18's item were changed by the pull request that adds this clause, read by
 > two seats; the lane index's line for SL-21 and SL-21's item were changed by
-> the pull request that adds this clause, read by three seats.
+> the pull request that adds this clause, read by three seats; the lane index's
+> line for SL-22, SL-22's item and one sentence of an item under "Owner inputs"
+> were changed or added by the pull request that adds this clause, read by two
+> seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -483,7 +486,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-19 — A list of the digests of the eight experiment schemas, and a test of it (on `main`, by the pull request that adds these words); Depends on: SL-18; Blocks: SL-20; Parallel-safe: no
 - SL-20 — A replay stand-in for the two experiment commands, outside the installed package, and a test of it (on `main`, by the pull request that adds these words); Depends on: SL-18, SL-19; Blocks: SL-21; Parallel-safe: no
 - SL-21 — A page on the two experiment commands as a host is given them (on `main`, by the pull request that adds these words); Depends on: SL-17, SL-18, SL-19, SL-20; Blocks: (none); Parallel-safe: no
-- SL-22 — A page on `host_accepted` (not cut; merged only on the owner's approval of its text); Depends on: the owner's approval; Blocks: SL-23; Parallel-safe: no
+- SL-22 — A page on `host_accepted` (on `main`, by the pull request that adds these words; its text approved by the owner before it was pushed); Depends on: the owner's approval; Blocks: SL-23; Parallel-safe: no
 - SL-23 — A page on what is any host's and what is JEV Drill's own (not cut; merged only on the owner's approval of its text); Depends on: SL-22, the owner's approval; Blocks: (none); Parallel-safe: no
 
 ## Lanes
@@ -1418,14 +1421,35 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 
 ### SL-22 — A page on `host_accepted`
 
-- **Not cut.** Its text is drafted off `main` and shown to the owner. It is
-  merged only on the owner's approval of that text, byte for byte.
-- **Owned files, when cut:** one new file,
-  `docs/experiment-host-acceptance.md`, and this plan.
-- **To deliver:** what the field is on `main` today, and what a host's
-  acceptance means in version 1, in the words the owner approves.
-- **Will not show:** any new field, check or way to set the field. Words that
-  need one are a contract change and are not this lane.
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** one new file, `docs/experiment-host-acceptance.md`, and
+  this plan.
+- **Delivered:** a page in two parts on the field `host_accepted`. No
+  contract, schema, validator, verifier, fixture, test or product code
+  changed, and no other page.
+- **The first part** says what the field is on `main`: a required boolean
+  of `ComparisonExperiment`; a proposal that has it true is refused;
+  nothing sets it true; one rule of the contract reads it, and three of
+  SL-18's rows carry that rule; no experiment in the store is in a state
+  that rule names; admission does not read the field; no record of a run
+  has it; and no text on `main` names a check a host makes. Each statement
+  names the test, the vector or the code that carries it. A statement that
+  only the code carries is marked "read in the code".
+- **The second part** says what a host's acceptance means in version 1. Its
+  words are a decision of the owner and are not repeated in this plan: the
+  page is where they are read. The owner was shown the page whole, with its
+  sha256, and approved it on 2026-12-06, before it was on any pushed branch.
+  The file this pull request adds has that sha256,
+  `1e37cde36ec962fba08b6d6644a77bc3881fe4ab3aca0e7c1a98a103254d08c1`.
+- **No test reads the page,** and no count of any workflow moved. At this
+  pull request a script found each link, test name, path, function name,
+  row and quotation of the page in the tree. Nothing repeats that check.
+- **Later changes:** a change to the second part, even of one character,
+  needs the owner's approval of the new words. A change to the first part
+  needs a lane scope.
+- **Not shown:** that a host has read the page, has accepted a comparison or
+  checks anything. No new field, check or way to set the field: `main` has
+  none. The page is bound to no clause, and no control list names it.
 
 ### SL-23 — A page on what is any host's and what is JEV Drill's own
 
@@ -1620,7 +1644,8 @@ None is asked here; each blocks what it names.
   not covered.
 - **The words of SL-22's and SL-23's pages.** Each page is merged only on the
   owner's approval of its text. Without it that page is not on `main`. No
-  other lane waits for it.
+  other lane waits for it. SL-22's page was approved and is on `main`; SL-23's
+  is not.
 - **Whether experiment rows are given a retention period.** The store sets
   none for them today. Without an answer that stays so, and SL-21's page says
   so. No lane waits for it.
