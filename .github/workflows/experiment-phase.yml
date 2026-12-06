@@ -4,8 +4,9 @@
 # other than main. Each native job collects one receipt with the companion at that commit: one
 # unmodified LEARN call, then EXPERIMENT's own part. The runtime job, on hosted Linux, pulls the
 # pinned image by its digest, gives the product's readiness probe a chance at the image's first
-# start, timed and not gating, starts the image twice and runs the runtime proof, which never has
-# the image's first start on that runner. The reduction accepts this run's receipts only, and its
+# start, timed and not gating, starts the image twice, times `docker info` twice, not gating, and
+# runs the runtime proof, which has neither the image's first start on that runner nor this job's
+# first `docker info`. The reduction accepts this run's receipts only, and its
 # verdict is this run's artifact. The native and reduce jobs are learn.yml's with only these
 # changed: the comments, the verifier, the artifact names and paths, the native job's timeout, the
 # first step of each job, and the reduce job's needs, second guard and download.
@@ -151,6 +152,15 @@ jobs:
             docker run --rm --pull=never --network=none --entrypoint=node docker.io/library/node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 -e ''
             echo "$start plain start of the pinned image after the probe: $(( ($(date +%s%N) - began) / 1000000 )) ms"
           done
+      # The readiness check's `docker info`, timed and not gating (Consiliency/jevdrill#279). The
+      # product allows that command 1 second, and nothing in this job runs it before this step.
+      # The script runs the same command with 30 seconds allowed, then once more to compare. It
+      # prints what each call took and never its output, and ends without error whatever the
+      # command returns or raises. So the proof does not have this job's first `docker info`. A
+      # failure of `uv run` itself stops the job.
+      - name: Time docker info before the proof
+        shell: bash
+        run: uv run python scripts/time_docker_info.py
       # The environment check prints names only, never a value, and stops before the proof. A
       # command of the check that fails stops the step too; `grep` finding no name does not.
       - name: Runtime proof

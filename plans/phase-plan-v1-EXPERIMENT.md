@@ -85,7 +85,8 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > the pull request that adds this clause, read by three seats; the lane index's
 > line for SL-22, SL-22's item and one sentence of an item under "Owner inputs"
 > were changed or added by the pull request that adds this clause, read by two
-> seats.
+> seats; the lane index's line for SL-24 and SL-24's item were added by the pull
+> request that adds this clause, read by three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -488,6 +489,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-21 — A page on the two experiment commands as a host is given them (on `main`, by the pull request that adds these words); Depends on: SL-17, SL-18, SL-19, SL-20; Blocks: (none); Parallel-safe: no
 - SL-22 — A page on `host_accepted` (on `main`, by the pull request that adds these words; its text approved by the owner before it was pushed); Depends on: the owner's approval; Blocks: SL-23; Parallel-safe: no
 - SL-23 — A page on what is any host's and what is JEV Drill's own (not cut; merged only on the owner's approval of its text); Depends on: SL-22, the owner's approval; Blocks: (none); Parallel-safe: no
+- SL-24 — The readiness check's `docker info` timed in the runtime job before the proof (on `main`, by the pull request that adds these words; not yet run); Depends on: SL-10; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -1463,6 +1465,50 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   owner approves.
 - **Will not show:** that a general host capability exists, is planned, or
   would meet this phase's key files (`specs/phase-plans-v1.md:286`).
+
+### SL-24 — `docker info` timed before the proof
+
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** `.github/workflows/experiment-phase.yml`,
+  `scripts/time_docker_info.py`,
+  `tests/verification/test_time_docker_info.py`,
+  `tests/verification/test_experiment_phase.py` and this plan.
+- **Why:** in run 47672286139 the runtime proof had 2 of its 12 runtime
+  tests refused, the first with `development_runtime_unavailable`
+  (Consiliency/jevdrill#279). The product's readiness check gives that
+  reason for several different errors. One of them is its `docker info`
+  passing the 1 second the check allows it. The run recorded no time for
+  that command, so which error it was is not shown.
+- **Delivered:** one step in the runtime job, between the step that starts
+  the image twice and the proof. It runs a script that runs the command the
+  readiness check runs, `docker info --format '{{json .}}'`, with 30 seconds
+  where the product allows 1. It runs it twice and prints, for each call,
+  the exit code or the class name of the error, whether the output read as
+  a JSON object, and the time the call took. It never prints the output.
+  The script ends without error whatever the command returns or raises, so
+  a slow or failed `docker info` does not fail the job at this step; a
+  failure of `uv run` itself still does. No product code changed: the 1
+  second and the reason code are as they were. Tests read the workflow's
+  file and hold the step's text and its place. Eleven cases are the
+  script's own: eight run it against stand-ins, two through a real child
+  process that is not docker, and one reads the product's call as text and
+  holds that the script's command is the same and that the product's limit
+  is 1 second. No test runs docker.
+- **What it changes about the proof:** until this item nothing in the job
+  ran `docker info` before the proof. From this item on the proof's first
+  `docker info` follows the step's two. A proof that passes then says
+  nothing of a host's first request to a Docker that has not been asked,
+  and it is not to be set beside the runs before this item as the same
+  case.
+- **Not shown:** anything of the command's time, until the workflow is
+  dispatched: this step has not run. The step times the command before the
+  proof and not inside it; in run 47672286139 the refusals were inside it.
+  The time is the command's with 30 seconds allowed, in the step's own
+  process. It is not the product's decision at 1 second: a time under 1,000
+  ms does not show that the product would have admitted, and a time over it
+  does not show that it would have refused. Why Docker answered slowly in
+  that run, if it did, is not known. No workflow checks the new script's
+  style. Consiliency/jevdrill#279 and Consiliency/jevdrill#250 are open.
 
 ## Verification
 

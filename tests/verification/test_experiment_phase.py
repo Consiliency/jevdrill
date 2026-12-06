@@ -1704,8 +1704,10 @@ def test_the_runtime_job_pulls_only_the_pinned_digest():
         "docker run --rm --pull=never --network=none --entrypoint=node "
         f"{runtime.PINNED_IMAGE} -e ''"
     )
-    assert docker[3] == inspect
-    assert len(docker) == 4
+    # The fourth is a script's name, which holds "docker"; it is not a docker command.
+    assert docker[3] == "uv run python scripts/time_docker_info.py"
+    assert docker[4] == inspect
+    assert len(docker) == 5
     assert set(re.findall(r"sha256:[0-9a-f]*", text)) == {runtime.PINNED_DIGEST}
 
 
@@ -1732,7 +1734,7 @@ def test_the_runtime_job_starts_the_pinned_image_twice_between_the_pull_and_the_
         "done",
     ]
     assert steps[index - 1]["name"] == "Time the probe on the image's first start"
-    assert "--runtime" in steps[index + 1].get("run", "")
+    assert steps[index + 1]["name"] == "Time docker info before the proof"
 
 
 def test_the_runtime_job_times_the_probe_between_the_pull_and_the_two_starts():
@@ -1750,6 +1752,20 @@ def test_the_runtime_job_times_the_probe_between_the_pull_and_the_two_starts():
     ]
     assert steps[index - 1]["name"] == "Pull the pinned image"
     assert steps[index + 1]["name"] == "Start the pinned image twice"
+
+
+def test_the_runtime_job_times_docker_info_between_the_two_starts_and_the_proof():
+    steps = _workflow("experiment-phase")["jobs"]["runtime"]["steps"]
+    names = [step.get("name") for step in steps]
+    assert names.count("Time docker info before the proof") == 1
+    index = names.index("Time docker info before the proof")
+    step = steps[index]
+    # Exactly its three keys: no `env`, no `if`, no `continue-on-error`, no time limit.
+    assert sorted(step) == ["name", "run", "shell"]
+    assert step["shell"] == "bash"
+    assert step["run"] == "uv run python scripts/time_docker_info.py"
+    assert steps[index - 1]["name"] == "Start the pinned image twice"
+    assert "--runtime" in steps[index + 1].get("run", "")
 
 
 def test_the_runtime_step_checks_its_own_environment_before_the_proof():
