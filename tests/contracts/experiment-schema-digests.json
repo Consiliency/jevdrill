@@ -1,0 +1,10 @@
+{
+  "ComparisonExperiment.json": "91a51824934f9e6c3c8db3e6f1c39abb72c535a8803c421793aa3971696919d9",
+  "ExperimentAuthorization.json": "f98bfcd52c8f14177dd27b5263f16540caa5d6a462aa205af233bd345a1ddedd",
+  "ExperimentExecutionRequest.json": "e9b3a2c565234a2dd8edc0e812ce7c9559a0c03e9a02047e54b2f913fd8ca57a",
+  "ExperimentExecutionResult.json": "e72c66d179e0d2dd78f4483dc2a8e75cd4e29185246a6b4a3f57e386a361c7ee",
+  "ExperimentHostReceipt.json": "941651d011eb27bef63cd069c651399b1253f64ca9ac3ff53e9a506023a4a057",
+  "ExperimentReadiness.json": "b880579a7fb65eb32be697081d2cf7fa78ec42e85ceb2120e7af7075e19ca77d",
+  "ExperimentRequest.json": "954e9c3e9116fdd8a7dd06532367eb8d655d87d0cc30e17a664c99435902fb7d",
+  "ExperimentResult.json": "05505852139a6cb84297021a7718e5b32713d01f9b874c49305cc0fade75817b"
+}
