@@ -1235,12 +1235,14 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   `6/101`; in the third its state is `canceled`. One refused row: the
   `listed` row with `execution_authorized` true.
 - **The `harness_assisted` rule:** three `ComparisonExperiment` rows made
-  from the proposal row's experiment, each with `host_accepted` false. On
-  the `harness_assisted` path and `proposed`, it is accepted. On the
-  `internal` path, `accepted` and with an authorization revision, it is
-  accepted. On the `harness_assisted` path, `accepted` and with that
-  revision, it is refused. The third differs from the second in the path
-  alone.
+  from the proposal row's experiment, each with `host_accepted` false. The
+  contract accepts the first, on the `harness_assisted` path in the state
+  `proposed`. It accepts the second, on the `internal` path in the state
+  `accepted` with an authorization revision. It refuses the third, on the
+  `harness_assisted` path in the state `accepted` with that revision. The
+  third differs from the second in the path alone. The first shows only
+  that the contract accepts such a payload in the state `proposed`. It
+  does not show that such an experiment is admitted or run.
 - **How the results were written:** as the answers to the file's proposal
   row, then the `inspect` row, then the `cancel` row, sent in that order to
   a store that holds the proposal's task and no proposal. A script kept
