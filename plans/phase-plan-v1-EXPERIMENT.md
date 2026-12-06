@@ -1351,11 +1351,11 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   never exits 3 or 4. The installed command reads both: by its source, it
   exits 2 for a budget that is not a whole number above zero, before it
   reads a request, and 4 for a store it cannot open. The stand-in gives
-  its answers whatever the two values are, and the test sends one request
-  with a budget of `0` and gets the result row. No case here gives the
-  installed command such a budget or such a store. Its printed line is the
-  same JSON object as the installed command's; the keys may be in another
-  order.
+  its answers whatever the two values are, and the test sends each of the
+  three requests with a budget of `0` and gets its result row. No case here
+  gives the installed command such a budget or such a store. Its printed
+  line is the same JSON object as the installed command's; the keys may be
+  in another order.
 - **The test:** seven tests, 22 cases, run by the unit workflow on the
   three platforms. 28 starts of the stand-in and 16 of the installed
   script, each under the look of SL-17's test: one interpreter ran and no
