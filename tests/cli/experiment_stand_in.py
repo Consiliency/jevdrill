@@ -5,17 +5,19 @@ know it. Run it with one request on standard input:
 
     python -P tests/cli/experiment_stand_in.py [--storage PATH] [--remaining-budget-ms N] COMMAND
 
-COMMAND is `experiment` or `experiment-execution`. The answers come from the rows of
-`tests/contracts/fixtures/experiment.json`. This file holds the names of six rows and no copy
-of a row.
+COMMAND is `experiment` or `experiment-execution`. The two options may come before it in either
+order and more than once. Each takes the argument after it as its value, and no value is read.
+The answers come from the rows of `tests/contracts/fixtures/experiment.json`. This file holds
+the names of six rows and no copy of a row.
 
 - A request equal to one of the three request rows named in PAIRS: the paired result row on
   standard output, as one line of JSON, and exit 0. All three are `experiment` requests. No
   pair is held for `experiment-execution`.
 - A request equal to a row that the command's request contract refuses, or input that
   Python's `json` does not read as one object with no key given twice, from at most 1,000,000
-  bytes of UTF-8: the `invalid_input` body and exit 2. The installed command prints that body
-  and exits 2 for these too.
+  bytes of UTF-8: the `invalid_input` body and exit 2. In the test the installed command,
+  with its default budget and a store it can open, prints that body and exits 2 for every
+  refused row and for five inputs of that kind.
 - Anything else, arguments other than the form above among them: nothing on standard output,
   one line on standard error, and exit 64. The installed command's entry function returns 0, 2,
   3 or 4, never 64. The stand-in has no validator, so 64 does not say whether the installed
@@ -32,6 +34,11 @@ Where it differs from the installed command:
   proposal.
 - It does not read the values of `--storage` and `--remaining-budget-ms`. It opens no store
   and keeps no time, and it never exits 3 or 4.
+- The installed command reads both values. Given a budget that is not a whole number above
+  zero, it prints the `invalid_input` body and exits 2 before it reads a request. Given a
+  store it cannot open, it exits 4 for a request it has read. The stand-in gives the answers
+  above whatever the two values are, so exit 0 from it does not show that the installed
+  command would take those values.
 - Its printed line is the same JSON object as the installed command's. The keys may be in
   another order.
 

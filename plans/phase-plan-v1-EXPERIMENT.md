@@ -1326,7 +1326,10 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   proposal's task; and for input that is not JSON, is empty, is a list,
   gives a key twice or is one byte too long.
 - **Exit 64, the stand-in's own:** for every other request, and for
-  arguments in any other form. Nothing on standard output and one line on
+  arguments in any other form. The form is the command's name last, with
+  nothing before it or with the options `--storage` and
+  `--remaining-budget-ms` before it, each followed by a value, in either
+  order and more than once. Nothing on standard output and one line on
   standard error. The installed command's entry function returns 0, 2, 3 or
   4. The stand-in has no validator, so 64 does not say whether the
   installed command would take the request. Five cases get it: the file's
@@ -1345,8 +1348,14 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   with `listed` and no row and that `cancel` with `not_found`, and exits 2
   for the proposal. The stand-in does not read the values of `--storage`
   and `--remaining-budget-ms`: it opens no store and keeps no time, and it
-  never exits 3 or 4. Its printed line is the same JSON object as the
-  installed command's; the keys may be in another order.
+  never exits 3 or 4. The installed command reads both: by its source, it
+  exits 2 for a budget that is not a whole number above zero, before it
+  reads a request, and 4 for a store it cannot open. The stand-in gives
+  its answers whatever the two values are, and the test sends one request
+  with a budget of `0` and gets the result row. No case here gives the
+  installed command such a budget or such a store. Its printed line is the
+  same JSON object as the installed command's; the keys may be in another
+  order.
 - **The test:** seven tests, 22 cases, run by the unit workflow on the
   three platforms. 28 starts of the stand-in and 16 of the installed
   script, each under the look of SL-17's test: one interpreter ran and no
