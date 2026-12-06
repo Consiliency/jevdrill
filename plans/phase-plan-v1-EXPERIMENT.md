@@ -75,7 +75,9 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > of the first item under "Owner inputs" and four items under "This plan may
 > not claim" were added by the pull request that adds this clause, read by
 > three seats; the lane index's line for SL-17 and SL-17's item were changed by
-> the pull request that adds this clause, read by two seats.
+> the pull request that adds this clause, read by two seats; the lane index's
+> line for SL-18 and SL-18's item were changed by the pull request that adds
+> this clause, read by two seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -472,7 +474,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-15 — A test of the container runner when its container is not removed (on `main`, by the pull request that adds these words); Depends on: SL-14; Blocks: (none); Parallel-safe: no
 - SL-16 — The cleanup reason and the second container check on the public page, and a test of each (on `main`, by the pull request that adds these words); Depends on: SL-15; Blocks: (none); Parallel-safe: no
 - SL-17 — Tests of the two experiment commands through the installed command line (on `main`, by the pull request that adds these words); Depends on: (none); Blocks: SL-18; Parallel-safe: no
-- SL-18 — Contract vectors for an experiment result, for `inspect` and `cancel` requests and for a `harness_assisted` experiment (not cut); Depends on: SL-17; Blocks: SL-19, SL-20; Parallel-safe: no
+- SL-18 — Contract vectors for an experiment result, for `inspect` and `cancel` requests and for a `harness_assisted` experiment (on `main`, by the pull request that adds these words); Depends on: SL-17; Blocks: SL-19, SL-20; Parallel-safe: no
 - SL-19 — A list of the digests of the eight experiment schemas, and a test of it (not cut); Depends on: SL-18; Blocks: SL-20; Parallel-safe: no
 - SL-20 — A replay stand-in for the two experiment commands, outside the installed package, and a test of it (not cut); Depends on: SL-18, SL-19; Blocks: SL-21; Parallel-safe: no
 - SL-21 — A page on the two experiment commands as a host is given them (not cut); Depends on: SL-17, SL-18, SL-19, SL-20; Blocks: (none); Parallel-safe: no
@@ -1217,18 +1219,42 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 
 ### SL-18 — Contract vectors for an experiment result, for `inspect` and `cancel` requests and for a `harness_assisted` experiment
 
-- **Not cut.** It is cut on its own scope.
-- **Owned files, when cut:** `tests/contracts/fixtures/experiment.json` and
-  this plan; `tests/contracts/test_experiment_contracts.py` only if a vector
-  needs it.
-- **To deliver:** rows the file does not have, each accepted or refused the
-  same way by the Python and the Node reader: an `ExperimentResult`, accepted
-  and refused; an `ExperimentRequest` for `inspect` and for `cancel`; and an
-  accepted and a refused row for the contract's rule on a `harness_assisted`
-  experiment whose `host_accepted` is false. Each is a vector for a rule that
-  is on `main`. No contract, schema or validator changes.
-- **Will not show:** any check a host makes on `host_accepted`. No way to set
-  that field exists on `main`.
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** `tests/contracts/fixtures/experiment.json` and this plan.
+  No test file changed: the two tests of
+  `tests/contracts/test_experiment_contracts.py` read every row of the file.
+- **Delivered:** nine rows after the 42 the file had, each accepted or
+  refused the same way by the Python and the Node reader. No contract,
+  schema, validator or product code changed. In a row, `accepted` is what
+  the contract does with the payload. It is not what a command does.
+- **Requests:** an `ExperimentRequest` for `inspect` and one for `cancel`,
+  both accepted. They carry the scope of the file's proposal row, and the
+  `cancel` names that row's experiment.
+- **Results:** three accepted `ExperimentResult` rows, `recorded`, `listed`
+  and `canceled`. Each lists that one proposal, counted once, with the score
+  `6/101`; in the third its state is `canceled`. One refused row: the
+  `listed` row with `execution_authorized` true.
+- **The `harness_assisted` rule:** three `ComparisonExperiment` rows made
+  from the proposal row's experiment, each with `host_accepted` false. On
+  the `harness_assisted` path and `proposed`, it is accepted. On the
+  `internal` path, `accepted` and with an authorization revision, it is
+  accepted. On the `harness_assisted` path, `accepted` and with that
+  revision, it is refused. The third differs from the second in the path
+  alone.
+- **How the results were written:** as the answers to the file's proposal
+  row, then the `inspect` row, then the `cancel` row, sent in that order to
+  a store that holds the proposal's task and no proposal. A script kept
+  outside this repository found the three equal to what the code of the
+  `experiment` command answers, called in the script's own process on
+  Linux. No test ties a result row to a request row.
+- **Not shown:** any check a host makes on `host_accepted`. No way to set
+  that field exists on `main`, and no row here has it true. The command's
+  rule that a `cancel` names an experiment and an `inspect` names none: the
+  contract accepts a request that breaks it, the command's code refuses it,
+  and a row can say only what the contract does. A `not_found` or a
+  `duplicate` result. That the installed command prints these results: the
+  script did not start it. No row here is bound to a clause, and no control
+  list names a test of these rows.
 
 ### SL-19 — A list of the digests of the eight experiment schemas
 
