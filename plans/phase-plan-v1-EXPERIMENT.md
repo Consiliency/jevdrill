@@ -1279,9 +1279,11 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - **What a digest covers:** the whole schema file, with every definition it
   holds. The eight files hold 20 named definitions. 13 of them are also in
   one or more of the 14 schemas the HOST verifier lists, each in one form
-  there and here, so a change to one of the 13 changes a digest in this
-  list. A script kept outside this repository counted them at this pull
-  request. No test checks the count.
+  there and here. Every schema file is generated from the definitions under
+  `baml_src/`, and the contract workflow fails when a schema file is not
+  what generation gives. So a change to one of the 13 changes a digest in
+  this list. A script kept outside this repository counted them at this
+  pull request. No test checks the count.
 - **Not shown:** that any host holds, reads or checks these digests. The
   HOST verifier's list of schemas is not changed, and no control list names
   this test. The list does not keep a schema from changing: a pull request

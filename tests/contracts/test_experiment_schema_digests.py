@@ -13,7 +13,7 @@ NAMES = sorted(path.name for path in (ROOT / "schemas").iterdir() if "Experiment
 
 
 def lf_bytes(path):
-    """A file's bytes with CRLF line endings read as LF, so line endings change no digest."""
+    """A file's bytes with CRLF line endings read as LF, so CRLF and LF give one digest."""
     return path.read_bytes().replace(b"\r\n", b"\n")
 
 
