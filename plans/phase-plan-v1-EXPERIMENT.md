@@ -79,7 +79,9 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > line for SL-18 and SL-18's item were changed by the pull request that adds
 > this clause, read by two seats; the lane index's line for SL-19 and SL-19's
 > item were changed by the pull request that adds this clause, read by two
-> seats.
+> seats; the lane index's line for SL-20, SL-20's item and one sentence of
+> SL-18's item were changed by the pull request that adds this clause, read by
+> two seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -478,7 +480,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-17 — Tests of the two experiment commands through the installed command line (on `main`, by the pull request that adds these words); Depends on: (none); Blocks: SL-18; Parallel-safe: no
 - SL-18 — Contract vectors for an experiment result, for `inspect` and `cancel` requests and for a `harness_assisted` experiment (on `main`, by the pull request that adds these words); Depends on: SL-17; Blocks: SL-19, SL-20; Parallel-safe: no
 - SL-19 — A list of the digests of the eight experiment schemas, and a test of it (on `main`, by the pull request that adds these words); Depends on: SL-18; Blocks: SL-20; Parallel-safe: no
-- SL-20 — A replay stand-in for the two experiment commands, outside the installed package, and a test of it (not cut); Depends on: SL-18, SL-19; Blocks: SL-21; Parallel-safe: no
+- SL-20 — A replay stand-in for the two experiment commands, outside the installed package, and a test of it (on `main`, by the pull request that adds these words); Depends on: SL-18, SL-19; Blocks: SL-21; Parallel-safe: no
 - SL-21 — A page on the two experiment commands as a host is given them (not cut); Depends on: SL-17, SL-18, SL-19, SL-20; Blocks: (none); Parallel-safe: no
 - SL-22 — A page on `host_accepted` (not cut; merged only on the owner's approval of its text); Depends on: the owner's approval; Blocks: SL-23; Parallel-safe: no
 - SL-23 — A page on what is any host's and what is JEV Drill's own (not cut; merged only on the owner's approval of its text); Depends on: SL-22, the owner's approval; Blocks: (none); Parallel-safe: no
@@ -1250,7 +1252,8 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   a store that holds the proposal's task and no proposal. A script kept
   outside this repository found the three equal to what the code of the
   `experiment` command answers, called in the script's own process on
-  Linux. No test ties a result row to a request row.
+  Linux. No test at that pull request tied a result row to a request row.
+  SL-20's test does, through the installed command.
 - **Not shown:** any check a host makes on `host_accepted`. No way to set
   that field exists on `main`, and no row here has it true. The command's
   rule that a `cancel` names an experiment and an `inspect` names none: the
@@ -1293,17 +1296,82 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 
 ### SL-20 — A replay stand-in for the two experiment commands
 
-- **Not cut.** It is cut on its own scope.
-- **Owned files, when cut:** one new file outside `src/`, one new test file
-  under `tests/cli/` and this plan. The scope names the paths.
-- **To deliver:** a program that, given a request equal to one of SL-18's
-  accepted requests, prints the response paired with it and exits as the
-  installed command would, and exits 2 for an invalid one. It reads SL-18's
-  rows and holds no copy. It is not in the installed package, and the
-  installed command gains no command.
-- **Will not show:** that a comparison can be run by command. `main` has no
-  command that runs one, and the stand-in's header says so. It reaches no
-  store, runner or provider.
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** `tests/cli/experiment_stand_in.py`,
+  `tests/cli/test_experiment_stand_in.py` and this plan.
+- **Delivered:** a program that uses the standard library alone, started
+  with a Python interpreter, with one request on standard input and the
+  command's name as its argument. It takes the names of both commands. It
+  answers from the rows of `tests/contracts/fixtures/experiment.json`, and
+  holds the names of six rows and no copy of a row. It is not in the
+  installed package, and the installed command gains no command. No
+  contract, schema, validator, verifier, fixture or product code changed.
+- **What it replays:** three pairs, all of `experiment`. A request equal to
+  the file's proposal row, its `inspect` row or its `cancel` row gets the
+  `recorded`, the `listed` or the `canceled` result row, as one line of
+  JSON, and exit 0. Equal means the same JSON value, with an object's keys
+  in any order; `1`, `1.0` and `true` are three values.
+- **`experiment-execution`:** no pair. The file's accepted request row for
+  that command is an `admit`, and its accepted result row is a recorded run.
+  SL-17's cases have the installed command answer an `admit` with
+  `not_found`, with `denied`, or with a run another process admitted. So
+  the two rows are not a request and its answer, and that request gets
+  exit 64.
+- **Exit 2:** for a request equal to a row that the command's request
+  contract refuses, five rows at this pull request, and for input that
+  Python's `json` does not read as one object with no key given twice, from
+  at most 1,000,000 bytes of UTF-8. It prints the `invalid_input` body. The
+  test gives the installed command the same input and requires the same
+  exit and the same body: for the five rows, on a store that holds the
+  proposal's task; and for input that is not JSON, is empty, is a list,
+  gives a key twice or is one byte too long.
+- **Exit 64, the stand-in's own:** for every other request, and for
+  arguments in any other form. The form is the command's name last, with
+  nothing before it or with the options `--storage` and
+  `--remaining-budget-ms` before it, each followed by a value, in either
+  order and more than once. Nothing on standard output and one line on
+  standard error. The installed command's entry function returns 0, 2, 3 or
+  4. The stand-in has no validator, so 64 does not say whether the
+  installed command would take the request. Five cases get it: the file's
+  `admit` row; the proposal row sent to the other command; the `cancel` row
+  under another key; an `inspect` that names an experiment; and the
+  proposal row with one whole number written as `2.0`.
+- **Checked against the installed command:** the three pairs. Sent in
+  their order to a store that holds the proposal's task and no proposal,
+  the answer of the installed `jevdrill` script, the result row and the
+  stand-in's answer are one JSON object, three times. This test ties each
+  result row to its request row.
+- **Where it differs from the installed command:** it has no store, and
+  gives the same answer whatever was sent before. The test sends the three
+  requests backwards, each twice, and gets the three result rows. On a
+  store that holds nothing, the installed command answers that `inspect`
+  with `listed` and no row and that `cancel` with `not_found`, and exits 2
+  for the proposal. The stand-in does not read the values of `--storage`
+  and `--remaining-budget-ms`: it opens no store and keeps no time, and it
+  never exits 3 or 4. The installed command reads both: by its source, it
+  exits 2 for a budget that is not a whole number above zero, before it
+  reads a request, and 4 for a store it cannot open. The stand-in gives
+  its answers whatever the two values are, and the test sends each of the
+  three requests with a budget of `0` and gets its result row. No case here
+  gives the installed command such a budget or such a store. Its printed
+  line is the same JSON object as the installed command's; the keys may be
+  in another order.
+- **The test:** seven tests, 22 cases, run by the unit workflow on the
+  three platforms. 28 starts of the stand-in and 16 of the installed
+  script, each under the look of SL-17's test: one interpreter ran and no
+  watched event was written. What that look cannot see is in SL-17's item.
+  One case reads the stand-in's source and requires that it imports `json`,
+  `sys` and `pathlib` and no other module.
+- **Not shown:** that a comparison can be run by command. `main` has no
+  command that runs one, and the stand-in's header says so. Any answer of
+  `experiment-execution`. A `duplicate`, a `not_found` or a conflict from
+  the stand-in. What the installed command does with a request the
+  stand-in answers with 64. That any host uses the stand-in, or that it can
+  be given to a host's tests in place of the installed command: it is a
+  Python source file, it answers none of the seven commands of
+  `docs/host-interfaces.md`, and nothing in this repository starts it by a
+  variable. No case here is bound to a clause, and none of the three
+  workflows that run only when dispatched collects the file.
 
 ### SL-21 — A page on the two experiment commands as a host is given them
 
