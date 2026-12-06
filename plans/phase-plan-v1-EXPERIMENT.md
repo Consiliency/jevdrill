@@ -81,7 +81,8 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > item were changed by the pull request that adds this clause, read by two
 > seats; the lane index's line for SL-20, SL-20's item and one sentence of
 > SL-18's item were changed by the pull request that adds this clause, read by
-> two seats.
+> two seats; the lane index's line for SL-21 and SL-21's item were changed by
+> the pull request that adds this clause, read by three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -481,7 +482,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-18 — Contract vectors for an experiment result, for `inspect` and `cancel` requests and for a `harness_assisted` experiment (on `main`, by the pull request that adds these words); Depends on: SL-17; Blocks: SL-19, SL-20; Parallel-safe: no
 - SL-19 — A list of the digests of the eight experiment schemas, and a test of it (on `main`, by the pull request that adds these words); Depends on: SL-18; Blocks: SL-20; Parallel-safe: no
 - SL-20 — A replay stand-in for the two experiment commands, outside the installed package, and a test of it (on `main`, by the pull request that adds these words); Depends on: SL-18, SL-19; Blocks: SL-21; Parallel-safe: no
-- SL-21 — A page on the two experiment commands as a host is given them (not cut); Depends on: SL-17, SL-18, SL-19, SL-20; Blocks: (none); Parallel-safe: no
+- SL-21 — A page on the two experiment commands as a host is given them (on `main`, by the pull request that adds these words); Depends on: SL-17, SL-18, SL-19, SL-20; Blocks: (none); Parallel-safe: no
 - SL-22 — A page on `host_accepted` (not cut; merged only on the owner's approval of its text); Depends on: the owner's approval; Blocks: SL-23; Parallel-safe: no
 - SL-23 — A page on what is any host's and what is JEV Drill's own (not cut; merged only on the owner's approval of its text); Depends on: SL-22, the owner's approval; Blocks: (none); Parallel-safe: no
 
@@ -1375,21 +1376,45 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 
 ### SL-21 — A page on the two experiment commands as a host is given them
 
-- **Not cut.** It is cut on its own scope, after SL-17 to SL-20, so that each
-  sentence can cite a test, a vector or a line that is on `main`.
-- **Owned files, when cut:** one new file,
-  `docs/experiment-host-interfaces.md`, and this plan.
-- **To deliver:** what `main` does, and nothing new: the two commands with
-  their request and response schemas, exit codes and the one time budget;
-  what a repeated request gets, action by action; what `cancel`, a task's
-  deletion and an opt-out do to an experiment; that the store sets no
-  retention period for experiment rows; that no provider is reached through
-  the installed command line, and where a provider is called when a Python
-  program attaches a runner; and what `isolation_ref` is on `main`.
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** one new file, `docs/experiment-host-interfaces.md`, and
+  this plan.
+- **Delivered:** a page that says what the two commands do on `main`, and
+  adds nothing. No contract, schema, validator, verifier, fixture, test or
+  product code changed, and no other page. Each statement of the page names
+  the test, the vector or the code that carries it. A statement that only
+  the code carries is marked "read in the code".
+- **What it states:** the two commands with their request and response
+  schemas and their actions; how a request is sent, and what the command
+  does with `--storage` and `--remaining-budget-ms`; the one time budget, at
+  most 5000 ms, counted from the command's own start; the exit codes 0, 2, 3
+  and 4 and the body printed with each, and that the exit 3 body is not an
+  `ExperimentResult`; what a repeated request gets, action by action; what
+  `cancel`, a task's deletion and an opt-out do; that the store sets no
+  retention period for experiment rows; that the installed command attaches
+  no authority and no runner, and where a provider is called when a Python
+  program attaches `DevelopmentRunner`; what `isolation_ref` is; and five
+  things to read with SL-20's stand-in.
+- **The `advance`:** the page states, as SL-17's cases have it, that an
+  `advance` or a `cancel` sent through the installed command to a run that
+  is `accepted` or `running` writes the record as `cancel_pending`.
+  Consiliency/jevdrill#273 states the same and is open. The page does not
+  say whether this is kept.
 - **Named, and not built:** a key on `experiment-execution` requests; a
   retention period for experiment rows; a command that runs a comparison; a
-  signature on any record. The page says that `main` has none of them.
-- **Will not show:** that a host has read the page or can meet it.
+  signature on any record; a way to set `host_accepted`. The page says that
+  `main` has none of them. Of `host_accepted` it says that no command sets
+  it and that a proposal with it true is refused, and no more.
+- **No test reads the page,** and no count of any workflow moved. At this
+  pull request a script found each link, each test name, each path and each
+  function name of the page in the tree, and the four printed bodies equal
+  to the command line's. Nothing repeats that check: a later change to a
+  name the page uses fails no test.
+- **Not shown:** that a host has read the page or can meet it. That a
+  statement marked "read in the code" is tested. That any behaviour the page
+  states is kept. What a host's own runner does. That a test passing with
+  the stand-in passes with the installed command. The page is bound to no
+  clause, and no control list names it.
 
 ### SL-22 — A page on `host_accepted`
 
