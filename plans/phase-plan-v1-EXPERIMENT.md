@@ -77,7 +77,9 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > three seats; the lane index's line for SL-17 and SL-17's item were changed by
 > the pull request that adds this clause, read by two seats; the lane index's
 > line for SL-18 and SL-18's item were changed by the pull request that adds
-> this clause, read by two seats.
+> this clause, read by two seats; the lane index's line for SL-19 and SL-19's
+> item were changed by the pull request that adds this clause, read by two
+> seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -475,7 +477,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-16 — The cleanup reason and the second container check on the public page, and a test of each (on `main`, by the pull request that adds these words); Depends on: SL-15; Blocks: (none); Parallel-safe: no
 - SL-17 — Tests of the two experiment commands through the installed command line (on `main`, by the pull request that adds these words); Depends on: (none); Blocks: SL-18; Parallel-safe: no
 - SL-18 — Contract vectors for an experiment result, for `inspect` and `cancel` requests and for a `harness_assisted` experiment (on `main`, by the pull request that adds these words); Depends on: SL-17; Blocks: SL-19, SL-20; Parallel-safe: no
-- SL-19 — A list of the digests of the eight experiment schemas, and a test of it (not cut); Depends on: SL-18; Blocks: SL-20; Parallel-safe: no
+- SL-19 — A list of the digests of the eight experiment schemas, and a test of it (on `main`, by the pull request that adds these words); Depends on: SL-18; Blocks: SL-20; Parallel-safe: no
 - SL-20 — A replay stand-in for the two experiment commands, outside the installed package, and a test of it (not cut); Depends on: SL-18, SL-19; Blocks: SL-21; Parallel-safe: no
 - SL-21 — A page on the two experiment commands as a host is given them (not cut); Depends on: SL-17, SL-18, SL-19, SL-20; Blocks: (none); Parallel-safe: no
 - SL-22 — A page on `host_accepted` (not cut; merged only on the owner's approval of its text); Depends on: the owner's approval; Blocks: SL-23; Parallel-safe: no
@@ -1260,15 +1262,32 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 
 ### SL-19 — A list of the digests of the eight experiment schemas
 
-- **Not cut.** It is cut on its own scope.
-- **Owned files, when cut:** one new data file, one new test file and this
-  plan. The scope names the paths. The data file is not under `schemas/` and
-  not under `tests/contracts/fixtures/`.
-- **To deliver:** the digest of each schema under `schemas/` whose name holds
-  `Experiment`, eight today, in one file in this repository, and a test that
-  fails when a schema changes and the file does not.
-- **Will not show:** that any host holds or checks these digests. The HOST
-  verifier's list of schemas is not changed.
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** `tests/contracts/experiment-schema-digests.json`,
+  `tests/contracts/test_experiment_schema_digests.py` and this plan.
+- **Delivered:** one JSON object. Each key is the name of a file under
+  `schemas/` whose name holds `Experiment`, eight at this pull request.
+  Each value is the sha256 of that file's bytes, with CRLF line endings
+  read as LF, in lower-case hex. The keys are sorted and the file has one
+  written form. No contract, schema, validator, verifier or product code
+  changed.
+- **The test:** ten cases, run by the contract workflow on the three
+  platforms. One fails when the list's keys are not exactly the names of
+  those files, so a schema added or removed without the list fails it. One
+  fails when the list is not in its written form. One for each schema fails
+  when the listed digest is not that file's.
+- **What a digest covers:** the whole schema file, with every definition it
+  holds. The eight files hold 20 named definitions. 13 of them are also in
+  one or more of the 14 schemas the HOST verifier lists, each in one form
+  there and here, so a change to one of the 13 changes a digest in this
+  list. A script kept outside this repository counted them at this pull
+  request. No test checks the count.
+- **Not shown:** that any host holds, reads or checks these digests. The
+  HOST verifier's list of schemas is not changed, and no control list names
+  this test. The list does not keep a schema from changing: a pull request
+  that changes a schema can change the list with it, and the test then
+  passes. The test makes such a change appear in the list. The list is in
+  no verifier's input digest. No case here is bound to a clause.
 
 ### SL-20 — A replay stand-in for the two experiment commands
 
