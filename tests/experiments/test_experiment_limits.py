@@ -44,14 +44,15 @@ RESERVED = 600_000  # What the fixture host reserves for one run, in microdollar
 DOCKER_INFO = ["docker", "info", "--format", "{{json .}}"]
 ENGINE = {"OSType": "linux", "NCPU": 2, "MemTotal": 2 * GIB}
 # Each fault and the reason `DevelopmentRunner.prepare` gives for it. The reasons `_runtime` states
-# itself pass through (three are here and the fourth is in `PROBE_REASONS`), and so does an error
-# the container probe raises itself; a missing `docker`, a `docker info` that times out and output
-# that is not JSON read `development_runtime_unavailable`.
+# itself pass through (four are here, one of them for a `docker info` that times out, and the fifth
+# is in `PROBE_REASONS`), and so does an error the container probe raises itself; a missing
+# `docker` and output that is not JSON read `development_runtime_unavailable`, and so does a
+# timeout that the container probe raises (a test of its own, below).
 RUNTIME_FAULTS = {
     "not_linux": "development_linux_worker_required",
     "docker_missing": "development_runtime_unavailable",
     "docker_fails": "development_resources_unavailable",
-    "docker_times_out": "development_runtime_unavailable",
+    "docker_times_out": "development_runtime_check_timed_out",
     "docker_prints_no_json": "development_runtime_unavailable",
     "engine_not_linux": "development_resources_unavailable",
     "probe_fails": "development_container_unavailable",
@@ -543,6 +544,49 @@ def test_prepare_refused_without_a_container_runtime(development, monkeypatch, f
     assert observed["requests"] == [] and others == []
 
 
+def test_a_timeout_the_container_probe_raises_keeps_the_runtime_unavailable_reason(
+    development, monkeypatch
+):
+    """Consiliency/jevdrill#279: only a `docker info` that runs out of time has a reason of its
+    own. A timeout that the container probe raises, as a removal of the check's container that
+    passes its 10 seconds does, keeps `development_runtime_unavailable`."""
+    service, runner, request, proposal, _, now, observed = development
+    assert type(runner.container) is Container and runner.base_url.startswith("http://127.0.0.1:")
+    del runner._runtime  # The fixture's replacement; the product's own check runs below.
+    experiment = proposal["proposal"]["experiment"]
+    deadline = now[0] + experiment["limits"]["max_duration_ms"]
+    faults, calls, probes, others = {"probe_times_out"}, [], [], []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if command != DOCKER_INFO:
+            pytest.fail("a process other than `docker info` was started")
+        return SimpleNamespace(returncode=0, stdout=json.dumps(ENGINE).encode())
+
+    def popen(*args, **kwargs):
+        others.append(args)
+        pytest.fail("a process other than `docker info` was started")
+
+    def probe(source, inputs, *args, **kwargs):
+        probes.append(inputs)
+        if "probe_times_out" in faults:
+            raise subprocess.TimeoutExpired(["docker", "rm", "--force", "stand-in"], 10)
+        return {"status": "completed", "answers": [1]}
+
+    monkeypatch.setattr(development_module, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(development_module, "subprocess", processes(run, popen))
+    runner.container.evaluate = probe
+    with pytest.raises(ContractError, match="^development_runtime_unavailable$"):
+        runner.prepare(experiment, deadline)
+    assert_denied(service, request, "development_runtime_unavailable")
+    assert calls == [DOCKER_INFO] * 2 and probes == [[[1]]] * 2
+    assert observed["requests"] == [] and others == []
+    # With the probe's timeout gone the same runner is ready: nothing else refused it.
+    faults.clear()
+    assert runner.prepare(experiment, deadline)["context_available"] is True
+    assert observed["requests"] == [] and others == []
+
+
 @pytest.mark.parametrize("refusal", PROBE_REFUSALS)
 def test_the_same_admission_is_recorded_once_the_container_check_passes(
     development, monkeypatch, refusal
@@ -594,6 +638,56 @@ def test_the_same_admission_is_recorded_once_the_container_check_passes(
     # Sent once more: the record is returned, and the check is not made again.
     assert service.execute(request) == admitted
     assert calls == [DOCKER_INFO] * 3 and probes == [[[1]]] * 3
+    assert observed["requests"] == [] and others == []
+
+
+def test_the_same_admission_is_recorded_once_docker_info_answers_in_time(development, monkeypatch):
+    """Consiliency/jevdrill#279: the same admission sent again after a `docker info` that ran out
+    of time. Refused with the reason of its own while it times out, with nothing stored; recorded
+    once Docker answers."""
+    service, runner, request, _, _, _, observed = development
+    reason = "development_runtime_check_timed_out"
+    assert request["action"] == "admit"
+    assert type(runner.container) is Container and runner.base_url.startswith("http://127.0.0.1:")
+    del runner._runtime  # The fixture's replacement; the product's own check runs below.
+    faults, calls, probes, others = {"docker_times_out"}, [], [], []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if command != DOCKER_INFO:
+            pytest.fail("a process other than `docker info` was started")
+        if "docker_times_out" in faults:
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        return SimpleNamespace(returncode=0, stdout=json.dumps(ENGINE).encode())
+
+    def popen(*args, **kwargs):
+        others.append(args)
+        pytest.fail("a process other than `docker info` was started")
+
+    def probe(source, inputs, deadline, *, run_id=None, custody_fd=None):
+        probes.append(inputs)
+        return {"status": "completed", "answers": [1]}
+
+    monkeypatch.setattr(development_module, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(development_module, "subprocess", processes(run, popen))
+    runner.container.evaluate = probe
+    # Every step goes through `service.execute`, with the same request and the same clock.
+    assert_denied(service, request, reason)
+    assert calls == [DOCKER_INFO] and probes == []
+    # Sent again while `docker info` still times out: the same answer, and still nothing stored.
+    assert_denied(service, request, reason)
+    assert calls == [DOCKER_INFO] * 2 and probes == []
+    # Sent again once Docker answers: recorded, after a check of its own.
+    faults.clear()
+    admitted = service.execute(request)
+    assert admitted["status"] == "recorded" and admitted["reasons"] == []
+    assert admitted["record"]["execution_status"] == "accepted"
+    assert admitted["record"]["comparison_experiment_id"] == request["comparison_experiment_id"]
+    assert execution(service, request)["record"] == admitted["record"]
+    assert calls == [DOCKER_INFO] * 3 and probes == [[[1]]]
+    # Sent once more: the record is returned, and the check is not made again.
+    assert service.execute(request) == admitted
+    assert calls == [DOCKER_INFO] * 3 and probes == [[[1]]]
     assert observed["requests"] == [] and others == []
 
 

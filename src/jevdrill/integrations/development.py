@@ -804,12 +804,15 @@ class DevelopmentRunner:
     def _runtime(self) -> None:
         if sys.platform != "linux":
             raise ContractError("development_linux_worker_required")
-        result = subprocess.run(
-            ["docker", "info", "--format", "{{json .}}"],
-            capture_output=True,
-            check=False,
-            timeout=1,
-        )
+        try:
+            result = subprocess.run(
+                ["docker", "info", "--format", "{{json .}}"],
+                capture_output=True,
+                check=False,
+                timeout=1,
+            )
+        except subprocess.TimeoutExpired:
+            raise ContractError("development_runtime_check_timed_out") from None
         info = json.loads(result.stdout) if result.returncode == 0 else {}
         if (
             info.get("OSType") != "linux"
