@@ -88,7 +88,10 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > seats; the lane index's line for SL-24 and SL-24's item were added by the pull
 > request that adds this clause, read by three seats; the lane index's line for
 > SL-23, SL-23's item and one sentence of an item under "Owner inputs" were
-> changed by the pull request that adds this clause, read by two seats.
+> changed by the pull request that adds this clause, read by two seats; the
+> lane index's line for SL-25, SL-25's item and three sentences of SL-24's
+> item were added or changed by the pull request that adds this clause, read
+> by three seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -492,6 +495,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-22 — A page on `host_accepted` (on `main`, by the pull request that adds these words; its text approved by the owner before it was pushed); Depends on: the owner's approval; Blocks: SL-23; Parallel-safe: no
 - SL-23 — A page on what is any host's and what is JEV Drill's own (on `main`, by the pull request that adds these words; its text approved by the owner before it was pushed); Depends on: SL-22, the owner's approval; Blocks: (none); Parallel-safe: no
 - SL-24 — The readiness check's `docker info` timed in the runtime job before the proof (on `main`, by the pull request that adds these words; not yet run); Depends on: SL-10; Blocks: (none); Parallel-safe: no
+- SL-25 — A reason of its own for a readiness check whose `docker info` ran out of time (on `main`, by the pull request that adds these words; its identifier and its paragraph approved by the owner before either was on a branch); Depends on: SL-11, SL-24, the owner's approval; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -1502,10 +1506,11 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   `tests/verification/test_experiment_phase.py` and this plan.
 - **Why:** in run 47672286139 the runtime proof had 2 of its 12 runtime
   tests refused, the first with `development_runtime_unavailable`
-  (Consiliency/jevdrill#279). The product's readiness check gives that
-  reason for several different errors. One of them is its `docker info`
-  passing the 1 second the check allows it. The run recorded no time for
-  that command, so which error it was is not shown.
+  (Consiliency/jevdrill#279). When this item was written, the product's
+  readiness check gave that reason for several different errors. One of them
+  was its `docker info` passing the 1 second the check allows it; since SL-25
+  that one has a reason of its own. The run recorded no time for that
+  command, so which error it was is not shown.
 - **Delivered:** one step in the runtime job, between the step that starts
   the image twice and the proof. It runs a script that runs the command the
   readiness check runs, `docker info --format '{{json .}}'`, with 30 seconds
@@ -1536,6 +1541,47 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   does not show that it would have refused. Why Docker answered slowly in
   that run, if it did, is not known. No workflow checks the new script's
   style. Consiliency/jevdrill#279 and Consiliency/jevdrill#250 are open.
+
+### SL-25 — A reason of its own for a `docker info` that ran out of time
+
+- **On `main`:** by the pull request that adds this item.
+- **Owned files:** `src/jevdrill/integrations/development.py`,
+  `tests/experiments/test_experiment_limits.py`,
+  `docs/experiment-interfaces.md` and this plan.
+- **Why:** until this item the readiness check gave
+  `development_runtime_unavailable` both for a Docker that is not installed
+  and for a `docker info` that passed the 1 second the check allows it. A
+  host could not tell the two apart (Consiliency/jevdrill#279).
+- **Delivered:** one change in the runtime check of `DevelopmentRunner`. When
+  its `docker info` passes the 1 second, the check now states
+  `development_runtime_check_timed_out`. The 1 second, the command and
+  `prepare` did not change, and no other cause moved. Of the seven cases of
+  the test of a refused runtime, the one where `docker info` times out now
+  expects the new reason; the other six expect what they did. One new test
+  holds `development_runtime_unavailable` for a timeout that the container
+  probe raises, as a removal of the check's container that passes its 10
+  seconds does. One more new test sends the same admission again. It is
+  refused with the new reason while `docker info` times out, and nothing is
+  stored; sent again then, it gets the same answer; sent again once Docker
+  answers, it is recorded after a check of its own; and a further admission
+  returns that record without another check. The two new tests are bound to
+  no clause and counted in no table of this plan.
+  `docs/experiment-interfaces.md` gained one paragraph, placed before the
+  paragraph on the container check's own timeout. The owner was shown the
+  identifier and the paragraph and approved both as written on 2026-12-09
+  (owner decision 58), before either was on any branch.
+- **Later changes:** a change to the identifier or to that paragraph, even of
+  one character, needs the owner's approval of the new words.
+- **Not shown:** anything of Docker. Every case uses a stand-in for
+  `docker info` and for the probe, so no test shows how long the command
+  takes on a host. The new reason says that time ran out and nothing of why.
+  Whether this was the cause in run 47672286139 is not shown. The same check
+  is made again before an admitted run is started; no test holds the new
+  reason there, and the new paragraph says nothing of it. A request sent
+  again is checked afresh; nothing shows that it is then admitted on a host.
+  Nothing is said of whether 1 second is the right time. A `docker info`
+  answer that is JSON but not of the shape the check reads is a matter of
+  its own, Consiliency/jevdrill#200; this item does not change it.
 
 ## Verification
 
