@@ -8,6 +8,17 @@ import zipfile
 from pathlib import Path
 
 import jsonschema
+import pytest
+
+
+@pytest.fixture(scope="module")
+def built_distribution(tmp_path_factory):
+    root = Path(__file__).resolve().parents[2]
+    dist = tmp_path_factory.mktemp("dist")
+    subprocess.run(
+        ["uv", "build", "--out-dir", str(dist)], cwd=root, check=True, capture_output=True
+    )
+    return next(dist.glob("*.whl")), next(dist.glob("*.tar.gz"))
 
 
 def test_package_import_outside_checkout(tmp_path):
@@ -27,9 +38,9 @@ def test_bridge_matches_contract_pin():
     )
 
 
-def test_distribution_contains_only_application_files(tmp_path):
-    subprocess.run(["uv", "build", "--out-dir", str(tmp_path)], check=True)
-    with zipfile.ZipFile(next(tmp_path.glob("*.whl"))) as archive:
+def test_distribution_contains_only_application_files(built_distribution):
+    wheel, sdist = built_distribution
+    with zipfile.ZipFile(wheel) as archive:
         paths = archive.namelist()
         assert "baml_sdk/_boundary_schemas.json" in paths
         assert "baml_sdk/vendor/typesafeai/__init__.py" in paths
@@ -38,7 +49,7 @@ def test_distribution_contains_only_application_files(tmp_path):
             for path in paths
         )
         assert not any("__pycache__" in path or ".baml-generator" in path for path in paths)
-    with tarfile.open(next(tmp_path.glob("*.tar.gz"))) as archive:
+    with tarfile.open(sdist) as archive:
         paths = [path.split("/", 1)[1] for path in archive.getnames() if "/" in path]
         assert all(
             path.startswith("src/")
@@ -47,12 +58,9 @@ def test_distribution_contains_only_application_files(tmp_path):
         )
 
 
-def test_installed_wheel_cli_outside_checkout(tmp_path):
+def test_installed_wheel_cli_outside_checkout(tmp_path, built_distribution):
     root = Path(__file__).resolve().parents[2]
-    dist = tmp_path / "dist"
-    subprocess.run(
-        ["uv", "build", "--out-dir", str(dist)], cwd=root, check=True, capture_output=True
-    )
+    wheel, _ = built_distribution
     environment = tmp_path / "environment"
     subprocess.run(
         ["uv", "venv", "--python", sys.executable, str(environment)],
@@ -68,7 +76,7 @@ def test_installed_wheel_cli_outside_checkout(tmp_path):
             "--python",
             str(python),
             "--no-deps",
-            str(next(dist.glob("*.whl"))),
+            str(wheel),
         ],
         check=True,
         capture_output=True,
