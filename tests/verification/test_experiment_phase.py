@@ -256,12 +256,29 @@ def runtime_directory(directory):
     write_runtime(directory, value)
 
 
+def _reference():
+    return {
+        "input_digest": "fixture",
+        "jevdrill": {"repository": RUN["repository"], "commit": JEVDRILL_COMMIT, "clean": True},
+        "run": dict(RUN),
+        "ref": MAIN,
+        "learn": {
+            "companion": {
+                "repository": HANDOFF["repository"],
+                "commit": HANDOFF["commit"],
+                "clean": True,
+                "digest": "companion",
+            }
+        },
+    }
+
+
 @pytest.fixture
-def evidence(tmp_path, monkeypatch):
-    """Three valid native receipts and the runtime job's directory, of one run on `main`; the
-    reducer's own state for that run; and a root holding the records these constants make, the
-    roadmap and the modules. LEARN's own reducer is replaced by a recorder: what it is given is
-    checked by its own test below. LEARN's lists are held present, so that no test reads them."""
+def native_evidence(tmp_path, monkeypatch):
+    """Three valid native receipts of one run on `main`; the reducer's own state for that run;
+    and a root holding the records these constants make, the roadmap and the modules. LEARN's own
+    reducer is replaced by a recorder: what it is given is checked by its own test below. LEARN's
+    lists are held present, so that no test reads them."""
     calls = []
 
     def learn_reduction(manifests, reference, root, *, required_platforms):
@@ -284,23 +301,24 @@ def evidence(tmp_path, monkeypatch):
         target = root / "src/jevdrill" / (name.replace(".", "/") + ".py")
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / "src/jevdrill" / (name.replace(".", "/") + ".py"), target)
-    reference = {
-        "input_digest": "fixture",
-        "jevdrill": {"repository": RUN["repository"], "commit": JEVDRILL_COMMIT, "clean": True},
-        "run": dict(RUN),
-        "ref": MAIN,
-        "learn": {
-            "companion": {
-                "repository": HANDOFF["repository"],
-                "commit": HANDOFF["commit"],
-                "clean": True,
-                "digest": "companion",
-            }
-        },
-    }
+    receipts = [receipt(name) for name, _ in PLATFORMS]
+    return receipts, _reference(), root, calls
+
+
+@pytest.fixture
+def runtime_evidence(tmp_path):
+    """The runtime job's directory of one run on `main` and the reducer's reference state."""
     directory = tmp_path / "runtime"
     runtime_directory(directory)
-    receipts = [receipt(name) for name, _ in PLATFORMS]
+    return _reference(), directory
+
+
+@pytest.fixture
+def evidence(native_evidence, tmp_path):
+    """Three valid native receipts and the runtime job's directory, of one run on `main`."""
+    receipts, reference, root, calls = native_evidence
+    directory = tmp_path / "runtime"
+    runtime_directory(directory)
     return receipts, reference, root, directory, calls
 
 
@@ -609,8 +627,10 @@ NATIVE_FAULTS = [
 @pytest.mark.parametrize(
     ("fault", "change", "expected"), NATIVE_FAULTS, ids=[f[0] for f in NATIVE_FAULTS]
 )
-def test_reducer_rejects_each_native_fault_with_its_own_error(evidence, fault, change, expected):
-    receipts, reference, root, _, _ = evidence
+def test_reducer_rejects_each_native_fault_with_its_own_error(
+    native_evidence, fault, change, expected
+):
+    receipts, reference, root, _ = native_evidence
     assert errors_of(receipts, reference, root) == []
     manifest = linux(receipts)
     change(manifest)
@@ -628,9 +648,9 @@ def test_reducer_accepts_complete_synthetic_input(evidence):
 
 
 @pytest.mark.parametrize("control", LEARN_CALL_CONTROLS)
-def test_reducer_rejects_a_control_missing_from_the_learn_call(evidence, control):
+def test_reducer_rejects_a_control_missing_from_the_learn_call(native_evidence, control):
     """Each control counted from the LEARN call, missing from it, is rejected by name."""
-    receipts, reference, root, _, _ = evidence
+    receipts, reference, root, _ = native_evidence
     inherited = linux(receipts)["inherited_learn"]
     for rows in (
         inherited["inherited_host"]["route_regressions"]["assertions"],
@@ -773,8 +793,10 @@ RUNTIME_FAULTS = [
 @pytest.mark.parametrize(
     ("fault", "change", "error"), RUNTIME_FAULTS, ids=[f[0] for f in RUNTIME_FAULTS]
 )
-def test_reducer_rejects_each_runtime_fault_with_its_own_error(evidence, fault, change, error):
-    _, reference, _, directory, _ = evidence
+def test_reducer_rejects_each_runtime_fault_with_its_own_error(
+    runtime_evidence, fault, change, error
+):
+    reference, directory = runtime_evidence
     assert verifier.runtime_errors(directory, reference) == []
     value = read_runtime(directory)
     change(value, directory)
