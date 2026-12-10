@@ -934,8 +934,10 @@ LABELS = [
 ]
 
 
-CREDENTIAL_MATRIX = (
-    [
+@pytest.fixture(scope="session")
+def credential_matrix():
+    """The matrix as plain data: its texts, and the formats and labels that build most of them."""
+    texts = [
         "Authorization: Bearer SYNTHETIC_SENTINEL",
         'Authorization: "Bearer SYNTHETIC_SENTINEL"',
         '"Authorization": "Bearer SYNTHETIC_SENTINEL"',
@@ -978,25 +980,9 @@ CREDENTIAL_MATRIX = (
         '{"name":"Authorization","Name":"Content-Type","value":"SYNTHETIC_SENTINEL"}',
         '{"name":"Authorization","na_me":"Content-Type","value":"SYNTHETIC_SENTINEL"}',
         '{"name":"Authorization ","value":"SYNTHETIC_SENTINEL"}',
+        *SCHEME_FOLDS.values(),
+        *(formatter(label) for formatter in FORMATS.values() for label in LABELS),
     ]
-    + [pytest.param(text, id=f"scheme-fold-{name}") for name, text in SCHEME_FOLDS.items()]
-    + [
-        pytest.param(formatter(label), id=f"{label.strip()}-{name}")
-        for name, formatter in FORMATS.items()
-        for label in LABELS
-    ]
-)
-
-
-@pytest.fixture(params=CREDENTIAL_MATRIX)
-def credential_text(request):
-    return request.param
-
-
-@pytest.fixture(scope="session")
-def credential_matrix():
-    """The matrix as plain data: its texts, and the formats and labels that build most of them."""
-    texts = [entry if isinstance(entry, str) else entry.values[0] for entry in CREDENTIAL_MATRIX]
     return SimpleNamespace(texts=texts, formats=FORMATS, labels=LABELS)
 
 
