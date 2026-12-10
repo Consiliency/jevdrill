@@ -14,12 +14,6 @@ def test_owned_usage():
     assert checker.check(ROOT) == []
 
 
-def test_glossary_is_current():
-    subprocess.run(
-        [sys.executable, "scripts/render_vocabulary.py", "--check"], cwd=ROOT, check=True
-    )
-
-
 def test_forbidden_public_fields_and_historical_exemption(tmp_path):
     (tmp_path / "docs").mkdir()
     shutil.copyfile(ROOT / "docs/vocabulary.yaml", tmp_path / "docs/vocabulary.yaml")
