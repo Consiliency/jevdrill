@@ -31,29 +31,6 @@ def failure_class(stderr):
     return line.group(1)
 
 
-def test_route_cli_emits_one_json_response(tmp_path):
-    rows = json.loads((ROOT / "tests/contracts/fixtures/route-application.json").read_text())
-    payload = copy.deepcopy(rows[0]["payload"])
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "jevdrill.cli",
-            "--storage",
-            str(tmp_path / "route.sqlite3"),
-            "route",
-        ],
-        input=json.dumps(payload),
-        text=True,
-        capture_output=True,
-        check=False,
-        cwd=tmp_path,
-    )
-    assert result.returncode == 0
-    assert json.loads(result.stdout)["status"] == "ready"
-    assert result.stderr == ""
-
-
 def invoke(tmp_path, command, payload, *arguments):
     return subprocess.run(
         [
@@ -95,6 +72,8 @@ def test_five_route_outcomes_and_cold_deadline(tmp_path, outcome):
     assert time.monotonic() - started < 5
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["status"] == outcome
+    if outcome == "ready":
+        assert result.stderr == ""
 
 
 def test_report_acknowledgments_inspect_and_delete(tmp_path):

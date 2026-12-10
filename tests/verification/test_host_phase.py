@@ -665,7 +665,15 @@ def test_reducer_rejects_invalid_receipts(evidence, tmp_path, fault, error):
     assert runner.receipt_errors(manifests, reference) == []
     mutate(manifests, fault, tmp_path)
     errors = runner.receipt_errors(manifests, reference)
-    assert any(error in item for item in errors), errors
+    mapped = SL8_FAULTS.get(fault)
+    if isinstance(mapped, str):
+        os_name, _, break_error = SL8_BREAKS[mapped]
+        assert any(
+            item.startswith(os_name + ": ") and error in item and break_error in item
+            for item in errors
+        ), errors
+    else:
+        assert any(error in item for item in errors), errors
 
 
 def test_reducer_accepts_valid_receipts(evidence):
@@ -3180,7 +3188,10 @@ def broken_by(name, manifests):
     refresh(target)
 
 
-@pytest.mark.parametrize("name", SL8_BREAKS)
+_COVERED_SL8_BREAKS = {name for name in SL8_FAULTS.values() if isinstance(name, str)}
+
+
+@pytest.mark.parametrize("name", [name for name in SL8_BREAKS if name not in _COVERED_SL8_BREAKS])
 def test_sl8_each_break_fails_with_its_own_error(evidence, name):
     """No error before; after, its own error on its own receipt (a list: the only errors)."""
     manifests, reference = evidence

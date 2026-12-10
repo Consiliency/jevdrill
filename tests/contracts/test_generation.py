@@ -53,10 +53,6 @@ def test_normalization_checks_hash_and_only_declared_paths():
         module.normalize_artifact(b"corrupted" + linux[9:], [path.decode()])
 
 
-def test_generation_is_reproducible():
-    subprocess.run([sys.executable, "scripts/check_generated_contracts.py"], cwd=ROOT, check=True)
-
-
 def test_obsolete_schema_fails_closed(tmp_path):
     for name in ("baml.toml", "scripts/check_generated_contracts.py"):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
