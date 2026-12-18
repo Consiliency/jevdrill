@@ -288,16 +288,30 @@ class JevTests(unittest.TestCase):
         m.run_jev(self.root, self.policy, boundary=self.boundary, **kwargs)
         return json.loads(self.private.read_text())
 
+    def approve_fixture(self, shadow):
+        layouts = m.decision_layouts(shadow)
+        rules = []
+        for key in shadow['choices']:
+            rules.append({'kind': 'choices', 'requests': [layouts[key]],
+                          'limits': {'min_probability': .55, 'min_margin': .1}})
+        for key in shadow['nouls']:
+            if not key.startswith('constraint:'):
+                rules.append({'kind': 'nouls', 'requests': [layouts[key]],
+                              'limits': {'negative_max': .2, 'positive_min': .8}})
+        for keys in {tuple(path['keys']) for path in shadow['paths']}:
+            rules.append({'kind': 'paths', 'requests': [layouts[k] for k in keys],
+                          'limits': {'min_joint_probability': .3}})
+        profile = {k: shadow[k] for k in m.CALIBRATION_PINS}
+        profile.update(approved=True, curation_confidence=.82, rules=rules,
+                       domain_ids=['unknown', 'a', 'a.x', 'b'])
+        self.policy['calibration'] = {'version': 2, 'profiles': [profile]}
+        self.profile = profile
+
     def calibrate(self):
         self.prepare()
         shadow = self.execute()
         self.assertEqual(shadow['status'], 'shadow')
-        fields = ('stage', 'group', 'model_revision', 'taxonomy_sha256', 'schema_sha256',
-                  'rubric_sha', 'beam_width', 'layouts')
-        self.policy['calibration'] = dict(
-            {key: shadow[key] for key in fields}, approved=True, curation_confidence=.82,
-            choices={k: dict(min_probability=.55, min_margin=.1) for k in shadow['choices']},
-            nouls={k: dict(negative_max=.2, positive_min=.8) for k in shadow['nouls']})
+        self.approve_fixture(shadow)
         self.boundary.sent.clear()
         self.prepare()
 
@@ -320,6 +334,160 @@ class JevTests(unittest.TestCase):
         self.assertEqual(self.execute(), record)
         self.assertEqual(len(self.boundary.sent), 4)
         self.preflight.assert_not_called()
+
+    def test_constraints_are_descriptive_even_when_ambiguous(self):
+        self.calibrate()
+
+        def ambiguous_constraint(answer):
+            if 'constraint:offline' in answer.nouls:
+                answer.nouls['constraint:offline'] = .5
+
+        self.boundary.modify = ambiguous_constraint
+        record = self.execute()
+        self.assertEqual(record['nouls']['constraint:offline'], .5)
+        self.assertEqual(record['final']['tasks'], ['compare'])
+        self.assertFalse(record['escalation_requested'])
+        self.preflight.assert_not_called()
+
+    def test_weak_exploratory_specialty_needs_no_choice_rule_or_escalation(self):
+        self.calibrate()
+        self.boundary.weights.update(root={'b': .98, 'a': .02},
+                                     **{'specialty:a': {'a': .5, 'a.x': .5}})
+        self.profile['rules'] = [rule for rule in self.profile['rules']
+                                 if not (rule['kind'] == 'choices'
+                                         and rule['requests'][0]['key'] == 'specialty:a')]
+        self.prepare()
+        record = self.execute()
+        self.assertEqual(record['paths'][1]['probability'], .01)
+        self.assertEqual(record['final']['domain_ids'], ['b'])
+        self.assertFalse(record['escalation_requested'])
+        self.root = self.base / 'strong'
+        self.boundary.weights.update(root={'a': .65, 'b': .35},
+                                     **{'specialty:a': {'a.x': .8, 'a': .2}})
+        self.prepare()
+        self.assertEqual(self.execute()['status'], 'shadow')
+
+    def test_joint_membership_root_only_and_required_ties(self):
+        self.calibrate()
+        for i, (roots, leaves, expected) in enumerate([
+            ({'a': .6, 'b': .4}, {'a.x': .6, 'a': .4}, ['b', 'a.x']),
+            ({'a': 1}, {'a.x': .6, 'a': .4}, ['a.x']),
+            ({'a': 1}, {'a.x': .4, 'a': .6}, ['a']),
+            ({'a': 1}, {'a.x': .5, 'a': .5}, None),
+            ({'a': .5, 'b': .5}, {'a.x': 1}, None),
+        ]):
+            self.root = self.base / f'case-{i}'
+            self.boundary.weights.update(root=roots, **{'specialty:a': leaves})
+            self.prepare()
+            record = self.execute()
+            if expected is None:
+                self.assertTrue(record['escalation_requested'])
+                self.assertIsNone(record['final'])
+            else:
+                self.assertEqual(record['final']['domain_ids'], expected)
+
+    def test_root_only_does_not_displace_second_specialty_and_boundary_ties_abstain(self):
+        self.tax['domains'][0]['subdomains'].extend([
+            {'id': 'a.y', 'name': 'Y'}, {'id': 'a.z', 'name': 'Z'}])
+        self.boundary.weights.update(root={'a': 1},
+                                     **{'specialty:a': {'a.x': .6, 'a': .25, 'a.y': .15}})
+        self.calibrate()
+        self.profile['domain_ids'].extend(['a.y', 'a.z'])
+        for rule in self.profile['rules']:
+            if rule['kind'] == 'paths':
+                rule['limits']['min_joint_probability'] = .15
+        self.prepare()
+        self.assertEqual(self.execute()['final']['domain_ids'], ['a.x', 'a.y'])
+        self.root = self.base / 'tie'
+        self.boundary.weights['specialty:a'] = {'a.x': .7, 'a.y': .15, 'a.z': .15}
+        self.prepare()
+        record = self.execute()
+        self.assertTrue(record['escalation_requested'])
+        self.assertIsNone(record['final'])
+
+    def test_nonmatching_context_mode_or_one_question_layout_cannot_borrow_a_cutoff(self):
+        self.calibrate()
+        for i, drift in enumerate([{'long_context': True}, {'layout_digest': 'e' * 64},
+                                   {'key': 'specialty:b'}]):
+            self.root = self.base / f'layout-{i}'
+            rule = next(r for r in self.profile['rules'] if r['kind'] == 'paths'
+                        and len(r['requests']) == 2)
+            with patch.dict(rule['requests'][-1], drift):
+                self.prepare()
+                self.assertEqual(self.execute()['status'], 'shadow')
+
+    def test_no_joint_path_above_cutoff_escalates(self):
+        self.calibrate()
+        for rule in self.profile['rules']:
+            if rule['kind'] == 'paths':
+                rule['limits']['min_joint_probability'] = .8
+        self.prepare()
+        record = self.execute()
+        self.assertEqual(record['raw']['domain_ids'], [])
+        self.assertTrue(record['escalation_requested'])
+        self.assertIsNone(record['final'])
+
+    def test_unsupported_profiles_and_rules_remain_shadow(self):
+        self.calibrate()
+        original = self.profile
+        policies = [
+            dict(original, layouts=[]),
+            {'version': 2, 'profiles': [original, original]},
+            {'version': 2, 'profiles': [dict(original, rules=original['rules'] * 2)]},
+            {'version': 2, 'profiles': [dict(original, domain_ids=['a'])]},
+            {'version': 2, 'profiles': [dict(original, rules=[
+                r for r in original['rules'] if r['kind'] != 'paths'])]},
+            {'version': 2, 'profiles': [dict(original, rules=[
+                r for r in original['rules'] if r['kind'] != 'nouls'])]},
+        ]
+        policies.extend({'version': 2, 'profiles': [dict(original, **{key: 'stale'})]}
+                        for key in m.CALIBRATION_PINS)
+        for i, policy in enumerate(policies):
+            self.root = self.base / f'drift-{i}'
+            self.policy['calibration'] = policy
+            self.prepare()
+            record = self.execute()
+            self.assertEqual(record['status'], 'shadow', i)
+            self.assertFalse(record['escalation_requested'])
+        self.preflight.assert_not_called()
+
+    def test_evidence_needs_a_match_in_the_bounded_span(self):
+        self.calibrate()
+        for i, (admission, text, match) in enumerate([
+            ('reject', '# Template\nAn arbitrary introduction.', None),
+            ('reject', 'Title only', None),
+            ('reject', 'Title\n' + 'unrelated ' * 30 + 'PLACEHOLDER for a method', 'PLACEHOLDER'),
+            ('deeper_review', '# Compare\n' + 'unrelated ' * 30, None),
+            ('needs_evaluation', 'Unrelated text, including incomparable.', None),
+            ('needs_evaluation', 'noise ' * 50 + 'Compare, then verify.', 'Compare'),
+        ]):
+            self.root = self.base / f'quote-{i}'
+            self.boundary.weights['admission'] = {admission: 1}
+            (self.base / 'source').write_text(text)
+            self.policy['allowed_sources']['one'] = self.source['sha256'] = m.digest(text)
+            self.prepare()
+            record = self.execute()
+            if match is None:
+                self.assertEqual((record['status'], record['reason']), ('unresolved', 'missing_evidence'))
+                self.assertFalse(self.result.exists())
+            else:
+                evidence, = record['final']['evidence']
+                self.assertIn(match, evidence['quote'])
+                self.assertIn(evidence['quote'], text)
+                self.assertLessEqual(len(evidence['quote']), 119)
+                self.assertEqual(evidence['match_mode'], 'exact')
+            self.assertFalse(record['escalation_requested'])
+
+    def test_independent_reject_marker_must_relate_to_failed_rule_in_same_span(self):
+        self.prepare()
+        record = {
+            'stage': 'j2',
+            'raw': {'kind': 'advisor', 'tasks': ['compare'], 'domain_ids': ['b'], 'admission': 'reject'},
+            'checks': {'accuracy': {'status': 'fail', 'rule': 'Statements match the supplied evidence.'}},
+        }
+        with self.assertRaises(m._Stop) as caught:
+            m._assemble(record, self.row, self.text, self.tax, 'Failed accuracy', .8)
+        self.assertEqual(caught.exception.reason, 'missing_evidence')
 
     def test_missing_probabilities_do_not_create_runners_up(self):
         self.boundary.status = 'scores_unavailable'
@@ -520,7 +688,7 @@ class JevTests(unittest.TestCase):
         self.assertEqual(record['status'], 'unresolved')
         self.assertTrue(record['escalation_requested'])
         self.assertFalse(record['escalation_completed'])
-        self.policy['calibration']['layouts'][0]['layout_digest'] = 'stale'
+        self.profile['rules'][0]['requests'][0]['layout_digest'] = 'stale'
         self.prepare()
         self.assertEqual(self.execute()['status'], 'shadow')
         self.preflight.assert_not_called()
@@ -572,9 +740,7 @@ class JevTests(unittest.TestCase):
                                 boundary=self.boundary, decide=decide, **kwargs)
         shadow = run()
         self.assertIsNone(shadow['raw']['admission'])
-        self.policy['calibration'] = dict(shadow, approved=True, curation_confidence=.82,
-            choices={k: dict(min_probability=.55, min_margin=.1) for k in shadow['choices']},
-            nouls={k: dict(negative_max=.2, positive_min=.8) for k in shadow['nouls']})
+        self.approve_fixture(shadow)
         result = run()['final']
         self.assertEqual(result['admission'], 'needs_evaluation')
         self.assertEqual(result['rationale'], '')

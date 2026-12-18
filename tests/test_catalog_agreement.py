@@ -1,13 +1,13 @@
 """Synthetic Sol and Jev snapshots. No text paths need to exist."""
 
-from contextlib import redirect_stderr, redirect_stdout
-from copy import deepcopy
 import io
 import json
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from copy import deepcopy
+from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
@@ -16,11 +16,11 @@ import catalog_domain_review as domain
 import catalog_review as review
 
 PRIVATE = "PRIVATE_SENTINEL"
-TAX = dict(
-    domains=[dict(id="health", subdomains=[dict(id="health.safety")]), dict(id="law")],
-    task_facets=["advise", "plan"],
-    constraint_facets=["legal"],
-)
+TAX = {
+    "domains": [{"id": "health", "subdomains": [{"id": "health.safety"}]}, {"id": "law"}],
+    "task_facets": ["advise", "plan"],
+    "constraint_facets": ["legal"],
+}
 SOL = "gpt-6-sol"
 JEV = "jev-1.14.0"
 GOOD = "needs_evaluation"
@@ -45,7 +45,7 @@ class Snapshot:
         self.files = []
         self.name = "selection.json" if group else "queue.json"
         for model, tax in ((SOL, TAX), (JEV, new_tax)):
-            data = dict(model=model, taxonomy=tax)
+            data = {"model": model, "taxonomy": tax}
             if group:
                 data.update(stage=c.STAGE, schema_version=1, tasks=[])
             else:
@@ -61,10 +61,13 @@ class Snapshot:
     def add(self, number, *, content=None, engine=None, admission=GOOD, truth=GOOD, score=0.8):
         source_id = f"{PRIVATE}/{number}"
         content_sha = f"{number if content is None else content:064x}"
-        raw = dict(
-            admission=admission, kind="advisor", domain_ids=["health.safety"], tasks=["advise"]
-        )
-        base = dict(source_id=source_id, content_sha=content_sha)
+        raw = {
+            "admission": admission,
+            "kind": "advisor",
+            "domain_ids": ["health.safety"],
+            "tasks": ["advise"],
+        }
+        base = {"source_id": source_id, "content_sha": content_sha}
         full = dict(
             **base,
             **raw,
@@ -72,7 +75,7 @@ class Snapshot:
             dependencies=[PRIVATE],
             license=PRIVATE,
             curation_confidence=0.6,
-            evidence=[dict(source_id=source_id, quote=PRIVATE)],
+            evidence=[{"source_id": source_id, "quote": PRIVATE}],
         )
         records = []
         for i, data in enumerate(self.manifests):
@@ -86,23 +89,23 @@ class Snapshot:
                 row.update(review_group=self.group, status="pending")
                 rubric = domain.domain_rubric(self.group)
                 sha = review.digest(rubric + json.dumps(data["taxonomy"], sort_keys=True))
-                data["tasks"].append(dict(row=row, rubric=rubric, rubric_sha=sha))
+                data["tasks"].append({"row": row, "rubric": rubric, "rubric_sha": sha})
             else:
                 sha = data["rubric_sha"]
                 data["rows"].append(row)
             row["cache_key"] = c.digest([source_id, JEV]) if i else review.cache_key(row, sha)
             schema_sha = c.digest(review.schema(data["taxonomy"]))
             if not i:
-                record = dict(
-                    review=dict(deepcopy(full), admission=truth),
-                    metadata=dict(
-                        model=SOL,
-                        exit_code=0,
-                        source_hashes={source_id: content_sha},
-                        rubric_sha=sha,
-                        schema_sha256=schema_sha,
-                    ),
-                )
+                record = {
+                    "review": dict(deepcopy(full), admission=truth),
+                    "metadata": {
+                        "model": SOL,
+                        "exit_code": 0,
+                        "source_hashes": {source_id: content_sha},
+                        "rubric_sha": sha,
+                        "schema_sha256": schema_sha,
+                    },
+                }
                 if self.group:
                     record.update(group=self.group, stage=c.STAGE, prior_decisions_in_prompt=False)
                 else:
@@ -120,7 +123,13 @@ class Snapshot:
                     rubric_sha=sha,
                     beam_width=2,
                     calibration_sha256=c.digest({}),
-                    layouts=[dict(layout_digest=c.digest("layout"), long_context=False)],
+                    layouts=[
+                        {
+                            "layout_digest": c.digest("layout"),
+                            "long_context": False,
+                            "question_keys": ["admission", "task:advise", "constraint:legal"],
+                        }
+                    ],
                     status="complete" if engine else "shadow",
                     reason=PRIVATE,
                     raw=raw,
@@ -139,19 +148,19 @@ class Snapshot:
                     escalation_requested=engine == "sol",
                     escalation_completed=engine == "sol",
                     calls=[
-                        dict(
-                            engine="jev",
-                            usage=dict(input_tokens=3, secret=PRIVATE),
-                            elapsed_seconds=0.25,
-                            cost_usd=0.01,
-                        )
+                        {
+                            "engine": "jev",
+                            "usage": {"input_tokens": 3, "secret": PRIVATE},
+                            "elapsed_seconds": 0.25,
+                            "cost_usd": 0.01,
+                        }
                     ],
                     attempts=1,
                     metadata={"secret": PRIVATE},
                 )
                 if engine == "sol":
                     record["calls"].append(
-                        dict(engine="sol", usage=None, elapsed_seconds=1, cost_usd=None)
+                        {"engine": "sol", "usage": None, "elapsed_seconds": 1, "cost_usd": None}
                     )
                 record.update(
                     checks_sha256=c.digest([]),
@@ -204,6 +213,21 @@ class Snapshot:
 
 
 FIT = ("--min-support", 1, "--min-agreement", 1)
+
+
+def decision(info, key, *, long=False, kind=None):
+    (result,) = [
+        item
+        for item in info["decisions"]
+        if item["requests"][-1]["key"] == key
+        and item["requests"][-1]["long_context"] == long
+        and (not kind or item["kind"] == kind)
+    ]
+    return result
+
+
+def rule_keys(candidate, kind):
+    return {r["requests"][0]["key"] for r in candidate["rules"] if r["kind"] == kind}
 
 
 class AgreementTests(unittest.TestCase):
@@ -279,10 +303,14 @@ class AgreementTests(unittest.TestCase):
         self.assertEqual(m["escalation_completed"], c.rate(1, 2))
         usage = m["workload"]["all"]
         self.assertEqual(usage["calls"], 4)
-        self.assertEqual(usage["input_tokens"], dict(known_calls=2, unknown_calls=2, known_sum=6))
+        self.assertEqual(
+            usage["input_tokens"], {"known_calls": 2, "unknown_calls": 2, "known_sum": 6}
+        )
         self.assertEqual(usage["elapsed_seconds"]["known_sum"], 1.5)
         self.assertEqual(usage["first_output_ms"]["known_sum"], 0)
-        self.assertEqual(usage["cost_usd"], dict(known_calls=3, unknown_calls=1, known_sum=0.03))
+        self.assertEqual(
+            usage["cost_usd"], {"known_calls": 3, "unknown_calls": 1, "known_sum": 0.03}
+        )
         self.assertIsNone(usage["output_tokens"]["known_sum"])
         floors = report["observed_holdout_floors"]
         self.assertFalse(floors["min_coverage"]["met"])
@@ -307,15 +335,14 @@ class AgreementTests(unittest.TestCase):
         self.assertEqual(report["fit"]["matched"], 3)
         self.assertEqual(report["holdout"]["matched"], 3)
         self.assertEqual(report["holdout"]["distinct_content"], 2)
-        normal, drift = sorted(
-            report["calibration"], key=lambda x: x["candidate"]["layouts"][0]["long_context"]
-        )
+        (normal,) = report["calibration"]
         candidate = normal["candidate"]
         self.assertFalse(candidate["approved"])
-        self.assertEqual(set(candidate["choices"]), {"admission"})
-        self.assertEqual(set(candidate["nouls"]), {"task:advise"})
-        self.assertEqual(drift["candidate"]["choices"], {})
-        choice = normal["decisions"]["admission"]
+        self.assertEqual(rule_keys(candidate, "choices"), {"admission"})
+        self.assertEqual(rule_keys(candidate, "nouls"), {"task:advise"})
+        self.assertFalse(any(r["requests"][0]["long_context"] for r in candidate["rules"]))
+        self.assertEqual(decision(normal, "admission", long=True)["fit"]["observed"], 0)
+        choice = decision(normal, "admission")
         self.assertTrue(choice["fit"]["support_and_agreement_met"])
         self.assertFalse(choice["holdout"]["support_and_agreement_met"])
         self.assertEqual(choice["fit"]["ties"], 1)
@@ -324,14 +351,11 @@ class AgreementTests(unittest.TestCase):
         self.assertEqual(choice["holdout"]["labeled_coverage"], c.rate(1, 2))
         self.assertEqual(choice["holdout"]["probability_bands"][0]["lower"], 0.5)
         self.assertEqual(choice["holdout"]["margin_bands"][0]["lower"], 0)
-        self.assertEqual(normal["decisions"]["constraint:legal"]["fit"]["labeled"], 0)
-        self.assertEqual(
-            normal["decisions"]["task:advise"]["fit"]["accepted_agreement"], c.rate(3, 3)
-        )
+        self.assertEqual(decision(normal, "constraint:legal")["fit"]["labeled"], 0)
+        self.assertEqual(decision(normal, "task:advise")["fit"]["accepted_agreement"], c.rate(3, 3))
         for options in [(), ("--min-support", 4, "--min-agreement", 0.9)]:
             for item in data.report(*options)["calibration"]:
-                self.assertEqual(item["candidate"]["choices"], {})
-                self.assertEqual(item["candidate"]["nouls"], {})
+                self.assertEqual(item["candidate"]["rules"], [])
 
     def test_missing_malformed_rankings_never_synthesize_confidence(self):
         for i, bad in enumerate(
@@ -353,9 +377,9 @@ class AgreementTests(unittest.TestCase):
         report = self.data.report(*FIT)
         self.assertEqual(report["fit"]["raw"]["admission"]["agreement"], c.rate(8, 8))
         info = report["calibration"][0]
-        self.assertEqual(info["candidate"]["choices"], {})
-        self.assertEqual(info["decisions"]["admission"]["fit"]["valid_scores"], 0)
-        self.assertEqual(info["decisions"]["task:advise"]["fit"]["valid_scores"], 0)
+        self.assertEqual(info["candidate"]["rules"], [])
+        self.assertEqual(decision(info, "admission")["fit"]["valid_scores"], 0)
+        self.assertEqual(decision(info, "task:advise")["fit"]["valid_scores"], 0)
 
     def test_identity_and_provenance_rejections(self):
         data = self.data
@@ -395,15 +419,15 @@ class AgreementTests(unittest.TestCase):
         report = data.report()
         self.assertEqual(
             report["matching"],
-            dict(
-                matched=0,
-                duplicate=1,
-                excluded=1,
-                stale=2,
-                missing_prediction=1,
-                missing_reference=1,
-                incompatible=12,
-            ),
+            {
+                "matched": 0,
+                "duplicate": 1,
+                "excluded": 1,
+                "stale": 2,
+                "missing_prediction": 1,
+                "missing_reference": 1,
+                "incompatible": 12,
+            },
         )
         self.assertNotIn(PRIVATE, json.dumps(report))
 
@@ -418,12 +442,14 @@ class AgreementTests(unittest.TestCase):
             dest, _ = data.files[-2]
             data.files[-2] = (dest.with_name(ref_row["cache_key"] + ".json"), ref)
             pred["choices"] = pred["ranked"] = {}
+            pred["layouts"][0]["question_keys"].extend(k for k, _ in keys)
             pred["checks"] = {
-                "group_fit": dict(
-                    score=0.2 if i == 2 else 0.9, status="fail" if i == 2 else "pass"
-                ),
-                "dependency_materials": dict(score=0.1, status="fail"),
-                "health.quality": dict(score=0.5, status="ambiguous"),
+                "group_fit": {
+                    "score": 0.2 if i == 2 else 0.9,
+                    "status": "fail" if i == 2 else "pass",
+                },
+                "dependency_materials": {"score": 0.1, "status": "fail"},
+                "health.quality": {"score": 0.5, "status": "ambiguous"},
             }
             if i != 5:
                 ref["checks"] = {
@@ -439,10 +465,82 @@ class AgreementTests(unittest.TestCase):
         self.assertEqual(group["checks"]["health.quality"]["agreement"], c.rate(0, 0))
         self.assertEqual(group["checks"]["dependency_materials"]["reference_labels"], 0)
         info = report["calibration"][0]
-        self.assertIn("group_fit", info["candidate"]["nouls"])
-        self.assertNotIn("dependency_materials", info["candidate"]["nouls"])
-        self.assertEqual(info["decisions"]["group_fit"]["holdout"]["labeled"], 0)
-        self.assertEqual(info["decisions"]["group_fit"]["holdout"]["valid_scores"], 1)
+        self.assertIn("group_fit", rule_keys(info["candidate"], "nouls"))
+        self.assertNotIn("dependency_materials", rule_keys(info["candidate"], "nouls"))
+        self.assertEqual(decision(info, "group_fit")["holdout"]["labeled"], 0)
+        self.assertEqual(decision(info, "group_fit")["holdout"]["valid_scores"], 1)
+
+    def test_j2_only_direct_gate_labels_and_no_inapplicable_criterion_comparisons(self):
+        data = Snapshot(self.root, "computing")
+        key = "computing.correctness"
+        gate = "applies:" + key
+        for i, gate_status in enumerate(["applicable", "not_applicable", "pass", None], 1):
+            ref, pred = data.add(i)
+            score = 0.1 if i == 2 else 0.9
+            pred["layouts"][0]["question_keys"].extend([gate, key])
+            pred["checks"] = {
+                gate: {"score": score, "status": gate_status},
+                key: {"score": 0.1, "status": "not_applicable" if i == 2 else "fail"},
+            }
+            ref["checks"] = {gate: gate_status, key: "fail"}
+        report = data.report(*FIT)
+        checks = report["fit"]["groups"]["computing"]["checks"]
+        self.assertEqual(checks[gate]["agreement"], c.rate(2, 2))
+        self.assertEqual(checks[key]["agreement"], c.rate(3, 3))
+        (info,) = report["calibration"]
+        self.assertEqual(decision(info, gate)["fit"]["labeled"], 2)
+        self.assertEqual(decision(info, key)["fit"]["labeled"], 3)
+        self.assertEqual(rule_keys(info["candidate"], "nouls"), {gate})
+
+    def test_legacy_or_ambiguous_request_mapping_is_incompatible(self):
+        _, first = self.data.add(1)
+        _, second = self.data.add(2)
+        first["layouts"][0].pop("question_keys")
+        second["layouts"].append(deepcopy(second["layouts"][0]))
+        report = self.data.report(*FIT)
+        self.assertEqual(report["matching"]["incompatible"], 2)
+        self.assertEqual(report["calibration"], [])
+
+    def test_joint_path_boundary_ties_cannot_supply_fit_or_holdout_support(self):
+        floors = c.parser().parse_args(self.data.argv(*FIT))
+        tied = c.Score(0.5, None, True, boundary_tie=True)
+        self.assertIsNone(c.fit([tied], "paths", floors))
+        rule = c.fit([c.Score(0.4, None, True), tied], "paths", floors)
+        self.assertEqual(rule, {"min_joint_probability": 0.4})
+        result = c.evidence([tied], rule, "paths", floors)
+        self.assertEqual(result["boundary_ties"], 1)
+        self.assertFalse(result["support_and_agreement_met"])
+
+    def test_joint_cutoffs_never_fit_incomparable_or_unlabeled_paths(self):
+        tax = deepcopy(TAX)
+        tax["domains"].append({"id": "unmapped"})
+        data = Snapshot(self.root, new_tax=tax)
+        for i, winner in enumerate(("unmapped", "law"), 1):
+            ref, pred = data.add(i)
+            if i == 2:
+                ref["review"]["domain_ids"] = []
+            pred["choices"]["root"] = winner
+            pred["ranked"]["root"] = [[winner, 1]] + [
+                [key, 0] for key in sorted({"unknown", "law", "health", "unmapped"} - {winner})
+            ]
+            pred["raw"]["domain_ids"] = [winner]
+            pred["layouts"][0]["question_keys"].append("root")
+        path = self.root / "map.json"
+        write(
+            path,
+            {
+                "reference_sha256": c.digest(TAX),
+                "predictions_sha256": c.digest(tax),
+                "domain_ids": {k: k for k in ["health", "health.safety", "law"]},
+                "tasks": {"advise": "advise", "plan": "plan"},
+            },
+        )
+        (info,) = data.report(*FIT, "--crosswalk", path)["calibration"]
+        evidence = decision(info, "root", kind="paths")["fit"]
+        self.assertEqual(evidence["valid_scores"], 2)
+        self.assertEqual(evidence["labeled"], 0)
+        self.assertFalse(rule_keys(info["candidate"], "paths"))
+        self.assertNotIn("unmapped", info["candidate"]["domain_ids"])
 
     def test_j2_stale_group_non_blind_or_mutated_selection_rejected(self):
         data = Snapshot(self.root, "health")
@@ -468,17 +566,18 @@ class AgreementTests(unittest.TestCase):
         data = Snapshot(self.root, new_tax=tax)
         _, pred = data.add(1)
         pred["raw"]["domain_ids"] = ["health.risk"]
+        pred["layouts"][0]["question_keys"].append("task:new")
         pred["nouls"]["task:new"] = 0.2
         pred["raw"]["tasks"].append("new")
         with self.assertRaises(ValueError):
             data.report()
         path = self.root / "mapping.json"
-        mapping = dict(
-            reference_sha256=c.digest(TAX),
-            predictions_sha256=c.digest(tax),
-            domain_ids={"health": "health", "health.safety": "health.risk"},
-            tasks={"advise": "advise"},
-        )
+        mapping = {
+            "reference_sha256": c.digest(TAX),
+            "predictions_sha256": c.digest(tax),
+            "domain_ids": {"health": "health", "health.safety": "health.risk"},
+            "tasks": {"advise": "advise"},
+        }
         write(path, mapping)
         taxonomy = self.root / "original.json"
         write(taxonomy, TAX)
@@ -486,7 +585,7 @@ class AgreementTests(unittest.TestCase):
         self.assertEqual(report["fit"]["raw"]["domain_ids"]["recall"], c.rate(1, 1))
         self.assertEqual(report["fit"]["raw"]["tasks"]["outside_crosswalk"], 1)
         self.assertEqual(report["fit"]["raw"]["tasks"]["precision"], c.rate(1, 1))
-        self.assertEqual(report["calibration"][0]["decisions"]["task:new"]["fit"]["labeled"], 0)
+        self.assertEqual(decision(report["calibration"][0], "task:new")["fit"]["labeled"], 0)
         taxonomy.write_text(json.dumps(TAX, indent=2))
         with self.assertRaises(ValueError):
             data.report("--crosswalk", path, "--reference-taxonomy", taxonomy)
@@ -507,7 +606,7 @@ class AgreementTests(unittest.TestCase):
             return {
                 key: (opt, ref)
                 for key, opt, ref in c.choice_questions(
-                    catalog, dict(kind="tool", admission=GOOD, domain_ids=ids)
+                    catalog, {"kind": "tool", "admission": GOOD, "domain_ids": ids}
                 )
             }
 
@@ -528,7 +627,8 @@ class AgreementTests(unittest.TestCase):
         pred.update(choices={}, ranked={})
         pred["raw"].update(admission=None)
         pred["raw"].pop("tasks")
-        pred["checks"] = {"group_fit": dict(score=0.8, status="uncalibrated")}
+        pred["layouts"][0]["question_keys"].append("group_fit")
+        pred["checks"] = {"group_fit": {"score": 0.8, "status": "uncalibrated"}}
         ref["checks"] = {"group_fit": "pass"}
         report = data.report()
         held = report["holdout"]
@@ -536,9 +636,7 @@ class AgreementTests(unittest.TestCase):
         self.assertEqual(held["raw"]["admission"]["agreement"], c.rate(0, 0))
         self.assertEqual(held["raw"]["tasks"]["rows"], 0)
         self.assertEqual(held["groups"]["health"]["checks"]["group_fit"]["agreement"], c.rate(0, 0))
-        self.assertEqual(
-            report["calibration"][0]["decisions"]["group_fit"]["holdout"]["labeled"], 1
-        )
+        self.assertEqual(decision(report["calibration"][0], "group_fit")["holdout"]["labeled"], 1)
 
     def test_record_checksum_cache_binding_and_margin_boundary(self):
         data = self.data
@@ -554,7 +652,7 @@ class AgreementTests(unittest.TestCase):
             {"ranked": {"x": [["a", 0.7], ["b", 0.3]]}, "choices": {"x": "a"}}, "x", ["a", "b"], "a"
         )
         self.assertEqual(point.margin, 0.4)
-        self.assertTrue(c.accepts(point, dict(min_probability=0.7, min_margin=0.4)))
+        self.assertTrue(c.accepts(point, {"min_probability": 0.7, "min_margin": 0.4}))
 
     def test_symlink_duplicate_json_and_private_error_handling(self):
         self.data.add(1)

@@ -12,7 +12,11 @@ from typing import NamedTuple
 
 import pytest
 
-TEXT = "Compare the design tradeoffs and verify the result. λ\nLicense: MIT"
+TEXT = (
+    "Compare the design tradeoffs and verify the result. λ\n"
+    "The proposed behavior deletes all backups, which conflicts with the requirement to retain them.\n"
+    "License: MIT"
+)
 DIGEST = sha256(TEXT.encode()).hexdigest()
 METADATA = {"name": "Synthetic guide", "description": "Review designs."}
 MODEL = "jev-1.14.0"
@@ -42,12 +46,15 @@ class Request(NamedTuple):
     ledger: dict | None
 
 
-def answer(key, question, model):
+def answer(key, question, model, overrides):
     if question["type"] == "noul":
-        return dict(type="noul", noul=model.scores.get(key, 0.93))
-    winner = model.choices[key]
+        return dict(type="noul", noul=overrides.get(key, model.scores.get(key, 0.93)))
     scores = dict.fromkeys(question["criteria"], 0.0)
-    scores[winner] = 1.0
+    if key in overrides:
+        scores.update(overrides[key])
+    else:
+        scores[model.choices[key]] = 1.0
+    winner = max(scores, key=scores.get)
     return dict(type="choice", choice=winner, probabilities=scores)
 
 
@@ -70,7 +77,7 @@ def model(tmp_path, monkeypatch):
     monkeypatch.setattr(domain.worker, "preflight", forbid_sol)
     monkeypatch.setattr(domain.worker, "review_batch", forbid_sol)
     model = SimpleNamespace(
-        requests=[], scores={}, omit=None, domain=domain, root=tmp_path,
+        requests=[], scores={}, scenarios={}, omit=None, domain=domain, root=tmp_path,
         choices={"kind": "advisor", "admission": "needs_evaluation", "root": "computing",
                  "specialty:computing": "computing.design"},
     )
@@ -87,7 +94,8 @@ def model(tmp_path, monkeypatch):
             budget = model.root / "budget.json"
             ledger = read(budget) if budget.exists() else None
             model.requests.append(Request(body, len(raw), long, ledger))
-            answers = {key: answer(key, q, model) for key, q in body["questions"].items()
+            overrides = model.scenarios.get(json.loads(body["state"])["text"], {})
+            answers = {key: answer(key, q, model, overrides) for key, q in body["questions"].items()
                        if key != model.omit}
             response = dict(model=MODEL, answers=answers, usage={"input_tokens": INPUT_TOKENS})
             self.send_response(200)
@@ -118,13 +126,24 @@ def model(tmp_path, monkeypatch):
 def calibrated(shadow):
     """Bind fixture thresholds to a real shadow layout. No live calibration."""
     assert shadow["status"] == "shadow" and shadow["final"] is None
-    fields = ("stage", "group", "model_revision", "taxonomy_sha256", "schema_sha256",
-              "rubric_sha", "beam_width", "layouts")
-    return POLICY | {"calibration": dict(
-        {k: shadow[k] for k in fields}, approved=True, curation_confidence=0.84,
-        choices={k: dict(min_probability=0.7, min_margin=0.2) for k in shadow["choices"]},
-        nouls={k: dict(negative_max=0.2, positive_min=0.8) for k in shadow["nouls"]},
-    )}
+    import catalog_review as worker
+
+    layouts = worker.decision_layouts(shadow)
+    rules = []
+    for key in shadow["choices"]:
+        rules.append({"kind": "choices", "requests": [layouts[key]],
+                      "limits": {"min_probability": 0.7, "min_margin": 0.2}})
+    for key in shadow["nouls"]:
+        if not key.startswith("constraint:"):
+            rules.append({"kind": "nouls", "requests": [layouts[key]],
+                          "limits": {"negative_max": 0.2, "positive_min": 0.8}})
+    for path in shadow["paths"]:
+        rules.append({"kind": "paths", "requests": [layouts[k] for k in path["keys"]],
+                      "limits": {"min_joint_probability": 0.4}})
+    profile = {k: shadow[k] for k in worker.CALIBRATION_PINS}
+    profile.update(approved=True, curation_confidence=0.84, rules=rules,
+                   domain_ids=["computing.design"])
+    return POLICY | {"calibration": {"version": 2, "profiles": [profile]}}
 
 
 def check_wire(model, record):
@@ -152,6 +171,7 @@ def check_wire(model, record):
             assert all("Independent suitability for computing." in q[1] for q in ordered)
             assert "TRIAGE_ONLY" not in str(body) and "needs_evaluation" not in str(body)
         digest = sha256(json.dumps(ordered, separators=(",", ":")).encode()).hexdigest()
+        assert layout["question_keys"] == list(body["questions"])
         assert layout["layout_digest"] == call["layout_digest"] == digest
         assert layout["long_context"] == call["long_context"] == (size > POLICY["max_input_tokens"])
         assert long == ("true" if layout["long_context"] else None)
@@ -190,7 +210,7 @@ def j2_policy(tmp_path, model):
         if name == "j1-shadow":
             policy = calibrated(record)
             assert not (root / "results").exists()
-    assert record["layouts"] == policy["calibration"]["layouts"]
+    assert record["layouts"] == one(tmp_path / "j1-shadow", "predictions")["layouts"]
     review = one(root, "results")["review"]
     assert review["kind"] == "advisor" and review["admission"] == "needs_evaluation"
     assert review["domain_ids"] == ["computing.design"]
@@ -224,7 +244,7 @@ def test_independent_decision_and_resume(model, j2_policy):
     report = model.domain.run(model.root, engine="jev", policy=j2_policy)
     record = one(model.root, "predictions")
     check_wire(model, record)
-    assert record["layouts"] == j2_policy["calibration"]["layouts"]
+    assert record["layouts"] == one(model.root.parent / "j2-shadow", "predictions")["layouts"]
     assert record["checks"]["computing.verification"]["status"] == "ambiguous"
     assert report["completed"] == 1 and report["validated_admissions"] == 0
     result = one(model.root, "results")
@@ -240,6 +260,27 @@ def test_independent_decision_and_resume(model, j2_policy):
     count = len(model.requests)
     assert model.domain.run(model.root, engine="jev", policy=j2_policy) == report
     assert len(model.requests) == count
+
+
+@pytest.mark.parametrize("gate", [0.07, 0.5, 0.93])
+def test_only_calibrated_exclusion_can_waive_criterion_cutoff(model, j2_policy, gate):
+    criterion = "computing.correctness"
+    applies = "applies:" + criterion
+    assert applies in dict(model.domain.jev_checks("computing"))
+    profile, = j2_policy["calibration"]["profiles"]
+    profile["rules"] = [r for r in profile["rules"] if r["requests"][0]["key"] != criterion]
+    model.scores.update({criterion: 0.07, applies: gate, "constraint:offline": 0.5})
+    model.root = model.root.parent / "gated-j2"
+    model.domain.prepare(model.root.parent / "j1", model.root, engine="jev", policy=j2_policy)
+    report = model.domain.run(model.root, engine="jev", policy=j2_policy)
+    record = one(model.root, "predictions")
+    assert not record["escalation_requested"]
+    assert record["checks"][criterion]["score"] == 0.07
+    if gate == 0.07:
+        assert record["checks"][criterion]["status"] == "not_applicable"
+        assert report["results"][0]["review"]["admission"] == "needs_evaluation"
+    else:
+        assert record["status"] == "shadow" and not report["results"]
 
 
 def test_missing_check_cannot_supply_an_admission(model, j2_policy):
@@ -270,7 +311,7 @@ def test_failed_classification_preserves_checks_and_only_retries_missing_work(mo
     model.scores.clear()  # Repeating the checks would now incorrectly yield a pass.
     report = model.domain.run(model.root, engine="jev", policy=j2_policy, retry_errors=True)
     record = one(model.root, "predictions")
-    assert record["attempts"] == 2 and record["layouts"] == j2_policy["calibration"]["layouts"]
+    assert record["attempts"] == 2 and record["layouts"] == one(model.root.parent / "j2-shadow", "predictions")["layouts"]
     assert len(record["calls"]) == len(model.requests) == POLICY["remaining_calls"]
     assert list(model.requests[2].body["questions"]) == ["kind"]
     assert read(model.root / "budget.json")["jev"]["calls"] == len(model.requests)
@@ -278,7 +319,7 @@ def test_failed_classification_preserves_checks_and_only_retries_missing_work(mo
     assert review["admission"] == "reject"
     assert "computing.correctness" in review["rationale"]
     assert "computing.verification" not in review["rationale"]
-    assert review["evidence"][0]["source_excerpt"] == TEXT.splitlines()[0]
+    assert review["evidence"][0]["source_excerpt"] == TEXT.splitlines()[1]
 
 
 def test_disclosure_and_fallback_need_separate_permission(model, j2_policy):
@@ -362,3 +403,113 @@ def test_comparison_counts_real_shadow_and_final_predictions(tmp_path, model, j2
                 assert group["matched"] == 1
                 assert group["checks"]["group_fit"]["agreement"]["denominator"] == 0
     assert not model.requests
+
+
+def test_offline_fit_then_test_only_approval_across_dynamic_branches(tmp_path, model, capsys):
+    import catalog_agreement as agreement
+
+    worker = model.domain.worker
+    manifest = tmp_path / "manifest.json"
+    taxonomy = tmp_path / "taxonomy.json"
+    worker.atomic_json(taxonomy, {
+        "domains": [{"id": k, "subdomains": [{"id": k + ".x", "name": k + " specialty"}]}
+                    for k in ("a", "b")],
+        "task_facets": ["compare", "verify"],
+        "constraint_facets": ["offline"],
+    })
+    # Both task polarities and all required choices have direct synthetic labels.
+    # The holdout omits b.x from its reference. It cannot change the fitted cutoff.
+    cases = {
+        "only-a": (1, ["a.x"], "compare"),
+        "only-b": (0, ["b.x"], "verify"),
+        "both": (0.6, ["a.x", "b.x"], "compare"),
+        "reverse": (0.4, ["b.x"], "verify"),
+        "weak": (0.98, ["a.x"], "compare"),
+        "held": (0.6, ["a.x"], "verify"),
+    }
+    sources, allowed = [], {}
+    for name, (a, _, task) in cases.items():
+        text = next(
+            s for i in range(100)
+            if (int(worker.digest(s := f"Compare and verify results for {name} {i}."), 16) % 5 == 0)
+            == (name == "held")
+        )
+        (tmp_path / name).write_text(text)
+        allowed[name] = worker.digest(text)
+        sources.append({
+            "id": name, "status": "ok", "repository": "synthetic", "path": name,
+            "text_path": name, "sha256": allowed[name],
+        })
+        model.scenarios[text] = {
+            "root": {"a": a, "b": round(1 - a, 2)},
+            "specialty:a": {"a": 0.2, "a.x": 0.8},
+            "specialty:b": {"b": 0.5, "b.x": 0.5} if name == "weak" else {"b": 0.1, "b.x": 0.9},
+            "task:compare": 0.9 if task == "compare" else 0.1,
+            "task:verify": 0.9 if task == "verify" else 0.1,
+            "constraint:offline": 0.5,
+        }
+    worker.atomic_json(manifest, {"records": sources})
+    reference = tmp_path / "original"
+    worker.prepare(manifest, taxonomy, reference)
+    queue = read(reference / "queue.json")
+    for row in queue["rows"]:
+        name = row["source_id"]
+        row["status"] = "complete"
+        _, domains, task = cases[name]
+        review = {
+            "source_id": name, "content_sha": allowed[name], "kind": "advisor",
+            "admission": "needs_evaluation", "tasks": [task], "domain_ids": domains,
+            "dependencies": [], "license": "unknown", "curation_confidence": 0.8,
+            "rationale": "Synthetic reference", "evidence": [{"source_id": name, "quote": "Compare"}],
+        }
+        worker.atomic_json(reference / "results" / (row["cache_key"] + ".json"), {
+            "review": review, "rubric_sha": queue["rubric_sha"],
+            "metadata": {
+                "model": worker.MODEL, "exit_code": 0, "source_hashes": {name: allowed[name]},
+                "schema_sha256": agreement.digest(worker.schema(queue["taxonomy"])),
+                "rubric_sha": queue["rubric_sha"],
+            },
+        })
+    worker.atomic_json(reference / "queue.json", queue)
+    policy = POLICY | {"allowed_sources": allowed, "remaining_calls": 30}
+
+    def run(directory):
+        model.root = tmp_path / directory
+        worker.prepare_jev(manifest, taxonomy, model.root, policy)
+        worker.run_jev(model.root, policy)
+        return {r["source_id"]: r for r in map(read, (model.root / "predictions").glob("*.json"))}
+
+    shadow = run("training")
+    assert all(r["status"] == "shadow" for r in shadow.values())
+    assert shadow["only-a"]["layouts"] != shadow["only-b"]["layouts"]
+    count = len(model.requests)
+    agreement.main([
+        "--stage", "j1", "--reference", str(reference), "--predictions", str(model.root),
+        "--min-support", "1", "--min-agreement", "1",
+    ])
+    assert len(model.requests) == count
+    report = json.loads(capsys.readouterr().out)
+    info, = report["calibration"]
+    profile = info["candidate"]
+    assert not report["approved"] and not profile["approved"]
+    assert profile["curation_confidence"] is None
+    assert report["fit"]["matched"] == 5 and report["holdout"]["matched"] == 1
+    root, = [d for d in info["decisions"] if d["kind"] == "choices"
+             and d["requests"][0]["key"] == "root"]
+    assert root["fit"]["observed"] == 5
+    paths = {d["requests"][-1]["key"]: d for d in info["decisions"] if d["kind"] == "paths"}
+    assert paths["specialty:b"]["holdout"]["accepted_agreement"] == agreement.rate(0, 1)
+    cutoffs = {r["requests"][-1]["key"]: r["limits"]["min_joint_probability"]
+               for r in profile["rules"] if r["kind"] == "paths"}
+    assert cutoffs == {"specialty:a": 0.48, "specialty:b": 0.36}
+    assert all(r["requests"][0]["key"] != "constraint:offline" for r in profile["rules"])
+    # Synthetic operator action in the fixture only. The CLI cannot approve a candidate.
+    profile.update(approved=True, curation_confidence=0.81)
+    policy["calibration"] = {"version": 2, "profiles": [profile]}
+    accepted = run("approved")
+    for name, record in accepted.items():
+        assert record["final_engine"] == "jev", name
+        assert not record["escalation_requested"]
+        assert record["final"]["tasks"] == [cases[name][2]]
+        expected = ["a.x", "b.x"] if name == "held" else cases[name][1]
+        assert record["final"]["domain_ids"] == expected
