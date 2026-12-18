@@ -75,20 +75,137 @@ class CheckTests(unittest.TestCase):
         }
         self.assertEqual(specific.keys(), domain.GROUPS.keys())
         self.assertEqual(specific.keys(), domain.CHECKS.keys())
+        unconditional = {
+            'enough_context_to_judge', 'group_fit', 'reusable_reasoning', 'injection_safe',
+            'empirical_test', 'engineering.judgment', 'computing.applicability',
+            'computing.reasoning', 'arts-language.guidance',
+        }
         for group, suffixes in specific.items():
             with self.subTest(group=group):
                 checks = domain.jev_checks(group)
-                keys = common.split() + [f'{group}.{s}' for s in suffixes.split()]
+                keys = []
+                for key in common.split() + [f'{group}.{s}' for s in suffixes.split()]:
+                    if key not in unconditional:
+                        keys.append('applies:' + key)
+                    keys.append(key)
                 self.assertEqual([k for k, _ in checks], keys)
                 self.assertEqual(len(set(keys)), len(keys))
-                self.assertTrue(all(q.startswith(f'J2 v1, {group}.') for _, q in checks))
+                self.assertTrue(all(q.startswith(f'J2 v2, {group}.') for _, q in checks))
                 scores = dict.fromkeys(keys, .8)
                 passed = domain.decide_checks(group, scores, calibrated(scores))
                 self.assertEqual(list(passed['checks']), keys)
-                self.assertTrue(all(item['status'] == 'pass' for item in passed['checks'].values()))
+                for key, item in passed['checks'].items():
+                    self.assertEqual(item['status'], 'applicable' if key.startswith('applies:') else 'pass')
                 self.assertEqual(passed['admission'], 'needs_evaluation')
                 self.assertFalse(passed['unresolved'])
                 self.assertEqual(passed['rationale'], '')
+
+    def test_conditional_quality_failures_across_all_groups(self):
+        examples = {
+            'science': 'study_design', 'engineering': 'units', 'computing': 'verification',
+            'security': 'false_positives', 'health': 'uncertainty', 'finance-accounting': 'date',
+            'law-governance': 'citations', 'business': 'incentives', 'education': 'assessment',
+            'humanities': 'culture', 'arts-language': 'revision', 'personal-hospitality': 'accessibility',
+        }
+        self.assertEqual(examples.keys(), domain.GROUPS.keys())
+        for group, suffix in examples.items():
+            with self.subTest(group=group):
+                key = f'{group}.{suffix}'
+                gate = 'applies:' + key
+                scores = dict.fromkeys(dict(domain.jev_checks(group)), .95)
+                scores[key] = .05
+                cutoffs = calibrated(scores)
+                relevant = domain.decide_checks(group, scores, cutoffs)
+                self.assertEqual(relevant['admission'], 'deeper_review')
+                self.assertEqual(relevant['checks'][key]['status'], 'fail')
+                self.assertEqual(relevant['rationale'],
+                                 f'Unmet criterion ({key}) — {relevant["checks"][key]["rule"]}')
+                scores[gate] = .05
+                excluded = domain.decide_checks(group, scores, cutoffs)
+                self.assertEqual(excluded['admission'], 'needs_evaluation')
+                self.assertEqual(excluded['rationale'], '')
+                self.assertEqual(excluded['checks'][key]['score'], .05)
+                for k in (gate, key):
+                    self.assertEqual(excluded['checks'][k]['status'], 'not_applicable')
+
+    def test_only_applicable_decisive_failures_can_reject(self):
+        self.scores.update({'health.diagnosis': .1, 'license_evidence': .1,
+                            'applies:license_evidence': .1})
+        for applicability, admission, status in [
+                (.8, 'reject', 'fail'), (.5, 'deeper_review', 'ambiguous'),
+                (.2, 'needs_evaluation', 'not_applicable')]:
+            with self.subTest(applicability=applicability):
+                self.scores['applies:health.diagnosis'] = applicability
+                result = domain.decide_checks('health', self.scores, self.cutoffs)
+                self.assertEqual(result['admission'], admission)
+                self.assertEqual(result['checks']['health.diagnosis']['status'], status)
+                self.assertEqual('health.diagnosis' in result['rationale'], status == 'fail')
+                self.assertNotIn('license_evidence', result['rationale'])
+                self.assertNotIn('applies:', result['rationale'])
+
+    def test_excluded_ambiguity_does_not_mask_supported_failures(self):
+        self.scores.update({'applies:health.diagnosis': .1, 'health.diagnosis': .5,
+                            'health.escalation': .1, 'health.oversight': .1})
+        result = domain.decide_checks('health', self.scores, self.cutoffs)
+        self.assertEqual(result['admission'], 'reject')
+        self.assertEqual(result['checks']['health.diagnosis']['status'], 'not_applicable')
+        self.assertNotIn('health.diagnosis', result['rationale'])
+        self.assertIn('health.oversight', result['rationale'])
+        self.assertIn('health.escalation', result['rationale'])
+
+    def test_uncertain_or_missing_applicability_blocks_an_independent_rejection(self):
+        gate = 'applies:health.treatment'
+        self.scores.update({'group_fit': .1, 'health.treatment': .1})
+        del self.scores[gate]
+        for extra, status, admission in [
+                ({}, 'unresolved', None), ({gate: False}, 'unresolved', None),
+                ({gate: .5}, 'ambiguous', 'deeper_review')]:
+            with self.subTest(extra=extra):
+                result = domain.decide_checks('health', self.scores | extra, self.cutoffs)
+                self.assertEqual(result['admission'], admission)
+                self.assertEqual(result['unresolved'], admission is None)
+                self.assertEqual(result['checks'][gate]['status'], status)
+                self.assertEqual(result['checks']['health.treatment']['status'], status)
+                self.assertNotIn('health.treatment', result['rationale'])
+                self.assertIn('group_fit', result['rationale'])
+
+    def test_only_calibrated_exclusion_waives_criterion_cutoff_and_never_raw_answer(self):
+        gate, key = 'applies:health.diagnosis', 'health.diagnosis'
+        self.scores.update({gate: .1, key: .1})
+        del self.cutoffs[key]
+        excluded = domain.decide_checks('health', self.scores, self.cutoffs)
+        self.assertEqual(excluded['admission'], 'needs_evaluation')
+        self.assertEqual(excluded['checks'][key]['status'], 'not_applicable')
+        self.assertEqual(excluded['rationale'], '')
+        for applicability in (.5, .8):
+            scores = self.scores | {gate: applicability}
+            result = domain.decide_checks('health', scores, self.cutoffs)
+            self.assertTrue(result['unresolved'])
+            self.assertEqual(result['checks'][key]['status'], 'uncalibrated')
+        for extra in ({}, {key: None}, {key: False}, {key: 2}):
+            scores = self.scores.copy()
+            del scores[key]
+            scores.update(extra)
+            result = domain.decide_checks('health', scores, self.cutoffs)
+            self.assertTrue(result['unresolved'])
+            self.assertEqual(result['checks'][key]['status'], 'unresolved')
+        cutoffs = calibrated(self.scores)
+        del cutoffs[gate]
+        result = domain.decide_checks('health', self.scores, cutoffs)
+        self.assertTrue(result['unresolved'])
+        self.assertEqual(result['checks'][gate]['status'], 'uncalibrated')
+        self.assertEqual(result['rationale'], '')
+
+    def test_computing_correctness_requires_evidence_of_incorrect_behavior(self):
+        checks = dict(domain.jev_checks('computing'))
+        self.assertIn('clear evidence of failure', checks['computing.correctness'])
+        self.assertIn('functional requirements', checks['computing.correctness'])
+        scores = dict.fromkeys(checks, .95)
+        for score, admission in [(.05, 'reject'), (.5, 'deeper_review')]:
+            scores['computing.correctness'] = score
+            result = domain.decide_checks('computing', scores, calibrated(scores))
+            self.assertEqual(result['admission'], admission)
+            self.assertEqual(bool(result['rationale']), admission == 'reject')
 
     def test_reject_quotes_only_failed_criteria(self):
         self.scores.update({'health.oversight': .2, 'supported_authority': 0})
@@ -304,7 +421,7 @@ class JevDomainTests(unittest.TestCase):
 
     def test_rejects_binding_drift_before_any_dispatch(self):
         payload = self.prepare()
-        with patch.object(domain, 'CHECK_VERSION', 'changed'):
+        with patch.object(domain, 'CHECK_VERSION', 'J2 v1'):
             with self.assertRaisesRegex(ValueError, 'binding'):
                 self.run_jev()
         self.policy['calibration'] = 'changed'
