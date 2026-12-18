@@ -26,21 +26,22 @@ wheels = [
 
 [[package]]
 name = "baml-bridge"
-version = "0.20.1"
+version = "0.28.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "protobuf" },
+    { name = "pydantic" },
     { name = "typing-extensions" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/43/01/39904fc7b61b50b47a7604f2ee3f9f492df2237c9c12297cc7fe58afa731/baml_bridge-0.20.1-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:9bbadb15e891e0656a918e10ef8130764b6a27e05a3495d2931f489bbd6e2ee3", size = 10418851, upload-time = "2026-09-20T21:55:20.486Z" },
-    { url = "https://files.pythonhosted.org/packages/9f/ed/d482c1f1063f20315a1d79b8634316c4a786b71ced8f936e00109b11f3d2/baml_bridge-0.20.1-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:17974a3e475adeef7fcd1d99382ca2d100e709e21b0f5b1bf64a58d42b8833a7", size = 10054008, upload-time = "2026-09-20T21:55:23.653Z" },
-    { url = "https://files.pythonhosted.org/packages/6d/e3/2c6b576fd64a7307149ac3250a861735e1a1d70c9fc480a402994163d239/baml_bridge-0.20.1-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:c0ba0507758d44c0d0714ac33942da53113c224f34385f9c5618c410f3fc3306", size = 10596160, upload-time = "2026-09-20T21:55:27.122Z" },
-    { url = "https://files.pythonhosted.org/packages/ed/c4/eab78195d38babbd5ec9d313a8fa03a8d9c018deaa006b3260903ecc8edf/baml_bridge-0.20.1-cp310-abi3-manylinux_2_24_aarch64.whl", hash = "sha256:b59d78ba86d73041b26d6000640aa8f6e3e875d0d4132573340695da90f71f8c", size = 10023324, upload-time = "2026-09-20T21:55:30.128Z" },
-    { url = "https://files.pythonhosted.org/packages/f1/bc/5eff83ff6222bfad4e04a22c8c8dd94b4e39566cff150ab4670757d982a7/baml_bridge-0.20.1-cp310-abi3-musllinux_1_1_aarch64.whl", hash = "sha256:f1246cb4b2bd28b5cd43b34727dc1bf6c7532c255dcfa6ab59ee84cdd70389fe", size = 10236514, upload-time = "2026-09-20T21:55:33.46Z" },
-    { url = "https://files.pythonhosted.org/packages/04/96/857b49eba70742a2e459f6142dff54bb239970e2c30ea485a2cdd3e06fc0/baml_bridge-0.20.1-cp310-abi3-musllinux_1_1_x86_64.whl", hash = "sha256:ac9019cfa95cc5d0882825dd8b1fef0ebf1d5047cee14ab4a7767f4692d37098", size = 10751488, upload-time = "2026-09-20T21:55:36.048Z" },
-    { url = "https://files.pythonhosted.org/packages/f6/35/3b4d8f65031ad6511f289fe0bc4f68098de98689bbfbb415c863b1746f7f/baml_bridge-0.20.1-cp310-abi3-win_amd64.whl", hash = "sha256:b12d710384c92c1f8ceb93f28bb415ff03e9bf6e2c6a34881991cfa36033321f", size = 10748288, upload-time = "2026-09-20T21:55:38.739Z" },
-    { url = "https://files.pythonhosted.org/packages/79/be/ab887945694ba23cacd4995b932bb61f8fc31f24119a189abf496c25401a/baml_bridge-0.20.1-cp310-abi3-win_arm64.whl", hash = "sha256:3f8151ada3464409163b2ca3ddc8e7d9972659d4b7bbc31f0a02447e3a1bba5e", size = 10354325, upload-time = "2026-09-20T21:55:41.53Z" },
+    { url = "https://files.pythonhosted.org/packages/37/5f/ceb823ca55f9afbb3805ac85c9207a22d570cb48743835f77f878cbbee88/baml_bridge-0.28.0-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:2b7246b6c7244dcac5180f15e10417c03dff0bcc8c99375fec539cc63ab3e8c3", size = 17503273, upload-time = "2026-12-08T15:21:36.646Z" },
+    { url = "https://files.pythonhosted.org/packages/63/ef/9144c3c836dee7f39c8f76ad6b5e8e0d29c4f878606ecc0e6b665f1bbf7a/baml_bridge-0.28.0-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:43d003461b49200bfb959f83d48d479edc86291f075ec2c3e27bd7e32e49311c", size = 16415550, upload-time = "2026-12-08T15:21:39.551Z" },
+    { url = "https://files.pythonhosted.org/packages/16/80/d64753ca45341f61f34ff50f9a03ddaf60fab5a7ca7be0fa6be95520a18e/baml_bridge-0.28.0-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:3f57c4c29225a074405990c9143e3a383224b41710a4f242881ea92c6e358b07", size = 17980469, upload-time = "2026-12-08T15:21:42.318Z" },
+    { url = "https://files.pythonhosted.org/packages/b7/c6/cb1f7d7dd4580c158b6a46919677ae0a3c8af008466bc99a9bda90120983/baml_bridge-0.28.0-cp310-abi3-manylinux_2_24_aarch64.whl", hash = "sha256:7673897ab60340111f11dd5871ae63db09c1df208604aefdb42666cfe4d8466c", size = 16764200, upload-time = "2026-12-08T15:21:45.191Z" },
+    { url = "https://files.pythonhosted.org/packages/73/4a/a2cc6e0784f4f1523197b48a1aa39acde91a1728895421f04267498097e8/baml_bridge-0.28.0-cp310-abi3-musllinux_1_1_aarch64.whl", hash = "sha256:c5290535530677a19a27194ed837a308889c513b5c0fae98d67e3414dc7f65da", size = 16964852, upload-time = "2026-12-08T15:21:48.31Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/7f/cd70f694467fd9598c9e23c8673f273f55d40ef53fdf7624a5f38e5530a2/baml_bridge-0.28.0-cp310-abi3-musllinux_1_1_x86_64.whl", hash = "sha256:2e1069a9cd25cb9f7ae2961f06e03a67ad3fc266f22dfeb9de4f35308dfffa3a", size = 18155147, upload-time = "2026-12-08T15:21:51.106Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/5d/2b2397ee4fb9e049ec20c3db3cf0ea2627ffc30e14911761cb05f45a63eb/baml_bridge-0.28.0-cp310-abi3-win_amd64.whl", hash = "sha256:8d80c51a12df46ac7f37bf0f01b664bbc14015586f82a3bd3a63b091259bfab0", size = 19172587, upload-time = "2026-12-08T15:21:53.728Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/a7/b4d88c1ca39f72f1c877b5fdb49f163918e753037a6ad5b04bafd7d158bc/baml_bridge-0.28.0-cp310-abi3-win_arm64.whl", hash = "sha256:4636e6e4141e582cdadfdac2b19b88fa074d726d2fc8806d4ed2062b6ab2a0ec", size = 17909722, upload-time = "2026-12-08T15:21:56.369Z" },
 ]
 
 [[package]]
@@ -240,6 +241,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "lz4" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "ruff" },
@@ -249,7 +251,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "baml-bridge", specifier = "==0.20.1" },
+    { name = "baml-bridge", specifier = "==0.28.0" },
     { name = "cryptography", specifier = ">=46,<51" },
     { name = "jsonschema", specifier = ">=4.23,<5" },
     { name = "keyring", specifier = ">=25,<26" },
@@ -259,6 +261,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "lz4", specifier = ">=4.4.5" },
     { name = "mypy", specifier = ">=1.15,<2" },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "ruff", specifier = ">=0.11,<1" },
@@ -378,6 +381,22 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/6c/f0/89eb11dffbe9279ff37144dec786927314502ae0b114f1449dc78c458aab/librt-0.15.0-cp315-cp315t-win32.whl", hash = "sha256:c16d15ee371643ab48dc8248a3e680ebbeca573a13af2c3dd0c985b142d77162", size = 104313, upload-time = "2026-08-07T10:49:12.305Z" },
     { url = "https://files.pythonhosted.org/packages/6d/4a/1f1978c200f563beda63c36adff2d65bbecb81e365e8e69e572f5f70fbc6/librt-0.15.0-cp315-cp315t-win_amd64.whl", hash = "sha256:dbd605739f228912dc49027cb764456b9757750bdc2b6b7773164db7096c6fd1", size = 126889, upload-time = "2026-08-07T10:49:13.881Z" },
     { url = "https://files.pythonhosted.org/packages/38/a6/800800bfed7b1fb10fc3f3d557785c3854e80d3f7a9800d784b176a1fc2d/librt-0.15.0-cp315-cp315t-win_arm64.whl", hash = "sha256:84d244b00604d17df3fc7736c327892d6bba66181254aa4087be807b6c342bdc", size = 110700, upload-time = "2026-08-07T10:49:15.499Z" },
+]
+
+[[package]]
+name = "lz4"
+version = "4.4.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/57/51/f1b86d93029f418033dddf9b9f79c8d2641e7454080478ee2aab5123173e/lz4-4.4.5.tar.gz", hash = "sha256:5f0b9e53c1e82e88c10d7c180069363980136b9d7a8306c4dca4f760d60c39f0", size = 172886, upload-time = "2025-11-03T13:02:36.061Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/63/9c/70bdbdb9f54053a308b200b4678afd13efd0eafb6ddcbb7f00077213c2e5/lz4-4.4.5-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:c216b6d5275fc060c6280936bb3bb0e0be6126afb08abccde27eed23dead135f", size = 207586, upload-time = "2025-11-03T13:02:18.263Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/cb/bfead8f437741ce51e14b3c7d404e3a1f6b409c440bad9b8f3945d4c40a7/lz4-4.4.5-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:c8e71b14938082ebaf78144f3b3917ac715f72d14c076f384a4c062df96f9df6", size = 207161, upload-time = "2025-11-03T13:02:19.286Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/18/b192b2ce465dfbeabc4fc957ece7a1d34aded0d95a588862f1c8a86ac448/lz4-4.4.5-cp314-cp314-manylinux1_i686.manylinux_2_28_i686.manylinux_2_5_i686.whl", hash = "sha256:9b5e6abca8df9f9bdc5c3085f33ff32cdc86ed04c65e0355506d46a5ac19b6e9", size = 1292415, upload-time = "2025-11-03T13:02:20.829Z" },
+    { url = "https://files.pythonhosted.org/packages/67/79/a4e91872ab60f5e89bfad3e996ea7dc74a30f27253faf95865771225ccba/lz4-4.4.5-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:3b84a42da86e8ad8537aabef062e7f661f4a877d1c74d65606c49d835d36d668", size = 1279920, upload-time = "2025-11-03T13:02:22.013Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/01/d52c7b11eaa286d49dae619c0eec4aabc0bf3cda7a7467eb77c62c4471f3/lz4-4.4.5-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:0bba042ec5a61fa77c7e380351a61cb768277801240249841defd2ff0a10742f", size = 1368661, upload-time = "2025-11-03T13:02:23.208Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/da/137ddeea14c2cb86864838277b2607d09f8253f152156a07f84e11768a28/lz4-4.4.5-cp314-cp314-win32.whl", hash = "sha256:bd85d118316b53ed73956435bee1997bd06cc66dd2fa74073e3b1322bd520a67", size = 90139, upload-time = "2025-11-03T13:02:24.301Z" },
+    { url = "https://files.pythonhosted.org/packages/18/2c/8332080fd293f8337779a440b3a143f85e374311705d243439a3349b81ad/lz4-4.4.5-cp314-cp314-win_amd64.whl", hash = "sha256:92159782a4502858a21e0079d77cdcaade23e8a5d252ddf46b0652604300d7be", size = 101497, upload-time = "2025-11-03T13:02:25.187Z" },
+    { url = "https://files.pythonhosted.org/packages/ca/28/2635a8141c9a4f4bc23f5135a92bbcf48d928d8ca094088c962df1879d64/lz4-4.4.5-cp314-cp314-win_arm64.whl", hash = "sha256:d994b87abaa7a88ceb7a37c90f547b8284ff9da694e6afcfaa8568d739faf3f7", size = 93812, upload-time = "2025-11-03T13:02:26.133Z" },
 ]
 
 [[package]]

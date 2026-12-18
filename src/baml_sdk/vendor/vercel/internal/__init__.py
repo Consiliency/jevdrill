@@ -64,7 +64,7 @@ class GwImagesFile(pydantic.BaseModel):
     `{type:"file", mediaType, data}` (base64 bytes) and `{type:"url", url}`.
     Modeled as one class whose null fields are dropped before serialization, so
     each element reaches the wire as exactly one of those two shapes.
-    
+
     (`mask`, the other editing input, has no first-class field: it is one image
     and rides through `request_body` as `{"mask": {...}}`.)
     """
@@ -142,55 +142,51 @@ class GwImagesResponse(pydantic.BaseModel):
     usage: typing.Optional[GwImagesUsage] = None
 
 
-_gw_images_client_id       = _define_function("vercel.internal._gw_images_client_id", "sync",  ["c"], binding_name="_gw_images_client_id", binding_qualname="_gw_images_client_id", binding_module=__name__)
-_gw_images_client_id_async = _define_function("vercel.internal._gw_images_client_id", "async", ["c"], binding_name="_gw_images_client_id_async", binding_qualname="_gw_images_client_id_async", binding_module=__name__)
+_gw_images_drop_nulls      = _define_function("vercel.internal._gw_images_drop_nulls", "async", ["value"], binding_name="_gw_images_drop_nulls", binding_qualname="_gw_images_drop_nulls", binding_module=__name__)
+_gw_images_drop_nulls_sync = _define_function("vercel.internal._gw_images_drop_nulls", "sync",  ["value"], binding_name="_gw_images_drop_nulls_sync", binding_qualname="_gw_images_drop_nulls_sync", binding_module=__name__)
 
 
-_gw_images_drop_nulls       = _define_function("vercel.internal._gw_images_drop_nulls", "sync",  ["value"], binding_name="_gw_images_drop_nulls", binding_qualname="_gw_images_drop_nulls", binding_module=__name__)
-_gw_images_drop_nulls_async = _define_function("vercel.internal._gw_images_drop_nulls", "async", ["value"], binding_name="_gw_images_drop_nulls_async", binding_qualname="_gw_images_drop_nulls_async", binding_module=__name__)
+_gw_images_media_rejected      = _define_function("vercel.internal._gw_images_media_rejected", "async", ["kind"], binding_name="_gw_images_media_rejected", binding_qualname="_gw_images_media_rejected", binding_module=__name__)
+_gw_images_media_rejected_sync = _define_function("vercel.internal._gw_images_media_rejected", "sync",  ["kind"], binding_name="_gw_images_media_rejected_sync", binding_qualname="_gw_images_media_rejected_sync", binding_module=__name__)
 
 
-_gw_images_media_rejected       = _define_function("vercel.internal._gw_images_media_rejected", "sync",  ["kind"], binding_name="_gw_images_media_rejected", binding_qualname="_gw_images_media_rejected", binding_module=__name__)
-_gw_images_media_rejected_async = _define_function("vercel.internal._gw_images_media_rejected", "async", ["kind"], binding_name="_gw_images_media_rejected_async", binding_qualname="_gw_images_media_rejected_async", binding_module=__name__)
-
-
-_gw_images_file       = _define_function("vercel.internal._gw_images_file", "sync",  ["media"], ["preview"], binding_name="_gw_images_file", binding_qualname="_gw_images_file", binding_module=__name__)
+_gw_images_file      = _define_function("vercel.internal._gw_images_file", "async", ["media"], ["preview"], binding_name="_gw_images_file", binding_qualname="_gw_images_file", binding_module=__name__)
 _gw_images_file.__doc__ = """(internal) One image prompt part as a `files[]` element. Media is NOT fetched here: the
 protocol takes a `{type:"url"}` reference directly, so a remote image is
 handed to the gateway as a link and only local/base64/`data:` sources are
 inlined.
 
 Raises:
-    InvalidArgument, Io, Timeout, InvalidRequest, NetworkFailure, PreviewUnsupported"""
-_gw_images_file_async = _define_function("vercel.internal._gw_images_file", "async", ["media"], ["preview"], binding_name="_gw_images_file_async", binding_qualname="_gw_images_file_async", binding_module=__name__)
-_gw_images_file_async.__doc__ = """(internal) One image prompt part as a `files[]` element. Media is NOT fetched here: the
+    InvalidArgument, Timeout, InvalidRequest, NetworkFailure, PreviewUnsupported"""
+_gw_images_file_sync = _define_function("vercel.internal._gw_images_file", "sync",  ["media"], ["preview"], binding_name="_gw_images_file_sync", binding_qualname="_gw_images_file_sync", binding_module=__name__)
+_gw_images_file_sync.__doc__ = """(internal) One image prompt part as a `files[]` element. Media is NOT fetched here: the
 protocol takes a `{type:"url"}` reference directly, so a remote image is
 handed to the gateway as a link and only local/base64/`data:` sources are
 inlined.
 
 Raises:
-    InvalidArgument, Io, Timeout, InvalidRequest, NetworkFailure, PreviewUnsupported"""
+    InvalidArgument, Timeout, InvalidRequest, NetworkFailure, PreviewUnsupported"""
 
 
-_gw_images_collect       = _define_function("vercel.internal._gw_images_collect", "sync",  ["blocks", "parts", "files"], ["preview"], binding_name="_gw_images_collect", binding_qualname="_gw_images_collect", binding_module=__name__)
+_gw_images_collect      = _define_function("vercel.internal._gw_images_collect", "async", ["blocks", "parts", "files"], ["preview"], binding_name="_gw_images_collect", binding_qualname="_gw_images_collect", binding_module=__name__)
 _gw_images_collect.__doc__ = """(internal) Collect a turn into the endpoint's two inputs: text blocks trimmed into
 `parts` (blanks dropped), image blocks into `files` — how this endpoint
 does image editing / variations (image-model protocol v4) — at every
 position. The other media kinds have no representation and are rejected.
 
 Raises:
-    InvalidArgument, Io, Timeout, InvalidRequest, NetworkFailure, PreviewUnsupported"""
-_gw_images_collect_async = _define_function("vercel.internal._gw_images_collect", "async", ["blocks", "parts", "files"], ["preview"], binding_name="_gw_images_collect_async", binding_qualname="_gw_images_collect_async", binding_module=__name__)
-_gw_images_collect_async.__doc__ = """(internal) Collect a turn into the endpoint's two inputs: text blocks trimmed into
+    InvalidArgument, Timeout, InvalidRequest, NetworkFailure, PreviewUnsupported"""
+_gw_images_collect_sync = _define_function("vercel.internal._gw_images_collect", "sync",  ["blocks", "parts", "files"], ["preview"], binding_name="_gw_images_collect_sync", binding_qualname="_gw_images_collect_sync", binding_module=__name__)
+_gw_images_collect_sync.__doc__ = """(internal) Collect a turn into the endpoint's two inputs: text blocks trimmed into
 `parts` (blanks dropped), image blocks into `files` — how this endpoint
 does image editing / variations (image-model protocol v4) — at every
 position. The other media kinds have no representation and are rejected.
 
 Raises:
-    InvalidArgument, Io, Timeout, InvalidRequest, NetworkFailure, PreviewUnsupported"""
+    InvalidArgument, Timeout, InvalidRequest, NetworkFailure, PreviewUnsupported"""
 
 
-_gw_images_input       = _define_function("vercel.internal._gw_images_input", "sync",  ["prompt", "journal"], ["preview"], binding_name="_gw_images_input", binding_qualname="_gw_images_input", binding_module=__name__)
+_gw_images_input      = _define_function("vercel.internal._gw_images_input", "async", ["prompt", "journal"], ["preview"], binding_name="_gw_images_input", binding_qualname="_gw_images_input", binding_module=__name__)
 _gw_images_input.__doc__ = """(internal) The rendered prompt lowered to the endpoint's two inputs.
 
 Text: every text part, trimmed, blanks dropped, joined with a blank line —
@@ -198,39 +194,39 @@ sys_llm's `prompt_to_text`, roles discarded. Journal user turns follow so
 a re-ask still reaches the model.
 
 Raises:
-    InvalidArgument, Io, Timeout, InvalidRequest, NetworkFailure, PreviewUnsupported"""
-_gw_images_input_async = _define_function("vercel.internal._gw_images_input", "async", ["prompt", "journal"], ["preview"], binding_name="_gw_images_input_async", binding_qualname="_gw_images_input_async", binding_module=__name__)
-_gw_images_input_async.__doc__ = """(internal) The rendered prompt lowered to the endpoint's two inputs.
+    InvalidArgument, Timeout, InvalidRequest, NetworkFailure, PreviewUnsupported"""
+_gw_images_input_sync = _define_function("vercel.internal._gw_images_input", "sync",  ["prompt", "journal"], ["preview"], binding_name="_gw_images_input_sync", binding_qualname="_gw_images_input_sync", binding_module=__name__)
+_gw_images_input_sync.__doc__ = """(internal) The rendered prompt lowered to the endpoint's two inputs.
 
 Text: every text part, trimmed, blanks dropped, joined with a blank line —
 sys_llm's `prompt_to_text`, roles discarded. Journal user turns follow so
 a re-ask still reaches the model.
 
 Raises:
-    InvalidArgument, Io, Timeout, InvalidRequest, NetworkFailure, PreviewUnsupported"""
+    InvalidArgument, Timeout, InvalidRequest, NetworkFailure, PreviewUnsupported"""
 
 
-_gw_images_trim_slash       = _define_function("vercel.internal._gw_images_trim_slash", "sync",  ["url"], binding_name="_gw_images_trim_slash", binding_qualname="_gw_images_trim_slash", binding_module=__name__)
-_gw_images_trim_slash_async = _define_function("vercel.internal._gw_images_trim_slash", "async", ["url"], binding_name="_gw_images_trim_slash_async", binding_qualname="_gw_images_trim_slash_async", binding_module=__name__)
+_gw_images_trim_slash      = _define_function("vercel.internal._gw_images_trim_slash", "async", ["url"], binding_name="_gw_images_trim_slash", binding_qualname="_gw_images_trim_slash", binding_module=__name__)
+_gw_images_trim_slash_sync = _define_function("vercel.internal._gw_images_trim_slash", "sync",  ["url"], binding_name="_gw_images_trim_slash_sync", binding_qualname="_gw_images_trim_slash_sync", binding_module=__name__)
 
 
-_gw_images_escape_query       = _define_function("vercel.internal._gw_images_escape_query", "sync",  ["raw"], binding_name="_gw_images_escape_query", binding_qualname="_gw_images_escape_query", binding_module=__name__)
-_gw_images_escape_query_async = _define_function("vercel.internal._gw_images_escape_query", "async", ["raw"], binding_name="_gw_images_escape_query_async", binding_qualname="_gw_images_escape_query_async", binding_module=__name__)
+_gw_images_escape_query      = _define_function("vercel.internal._gw_images_escape_query", "async", ["raw"], binding_name="_gw_images_escape_query", binding_qualname="_gw_images_escape_query", binding_module=__name__)
+_gw_images_escape_query_sync = _define_function("vercel.internal._gw_images_escape_query", "sync",  ["raw"], binding_name="_gw_images_escape_query_sync", binding_qualname="_gw_images_escape_query_sync", binding_module=__name__)
 
 
-_gw_images_with_query       = _define_function("vercel.internal._gw_images_with_query", "sync",  ["url", "params"], binding_name="_gw_images_with_query", binding_qualname="_gw_images_with_query", binding_module=__name__)
-_gw_images_with_query_async = _define_function("vercel.internal._gw_images_with_query", "async", ["url", "params"], binding_name="_gw_images_with_query_async", binding_qualname="_gw_images_with_query_async", binding_module=__name__)
+_gw_images_with_query      = _define_function("vercel.internal._gw_images_with_query", "async", ["url", "params"], binding_name="_gw_images_with_query", binding_qualname="_gw_images_with_query", binding_module=__name__)
+_gw_images_with_query_sync = _define_function("vercel.internal._gw_images_with_query", "sync",  ["url", "params"], binding_name="_gw_images_with_query_sync", binding_qualname="_gw_images_with_query_sync", binding_module=__name__)
 
 
-_gw_images_headers       = _define_function("vercel.internal._gw_images_headers", "sync",  ["c"], ["preview"], binding_name="_gw_images_headers", binding_qualname="_gw_images_headers", binding_module=__name__)
+_gw_images_headers      = _define_function("vercel.internal._gw_images_headers", "async", ["c"], ["preview"], binding_name="_gw_images_headers", binding_qualname="_gw_images_headers", binding_module=__name__)
 _gw_images_headers.__doc__ = """(internal) Gateway protocol headers, then the user's `headers` (lowercased), then auth —
 `authorization` + `ai-gateway-auth-method` are applied last so a passthrough
 header cannot silently unset the credential.
 
 Raises:
     Io, ParseError, InvalidRequest"""
-_gw_images_headers_async = _define_function("vercel.internal._gw_images_headers", "async", ["c"], ["preview"], binding_name="_gw_images_headers_async", binding_qualname="_gw_images_headers_async", binding_module=__name__)
-_gw_images_headers_async.__doc__ = """(internal) Gateway protocol headers, then the user's `headers` (lowercased), then auth —
+_gw_images_headers_sync = _define_function("vercel.internal._gw_images_headers", "sync",  ["c"], ["preview"], binding_name="_gw_images_headers_sync", binding_qualname="_gw_images_headers_sync", binding_module=__name__)
+_gw_images_headers_sync.__doc__ = """(internal) Gateway protocol headers, then the user's `headers` (lowercased), then auth —
 `authorization` + `ai-gateway-auth-method` are applied last so a passthrough
 header cannot silently unset the credential.
 
@@ -238,27 +234,27 @@ Raises:
     Io, ParseError, InvalidRequest"""
 
 
-gateway_images_render       = _define_function("vercel.internal.gateway_images_render", "sync",  ["c", "input"], ["preview"], binding_name="gateway_images_render", binding_qualname="gateway_images_render", binding_module=__name__)
+gateway_images_render      = _define_function("vercel.internal.gateway_images_render", "async", ["c", "input"], ["preview"], binding_name="gateway_images_render", binding_qualname="gateway_images_render", binding_module=__name__)
 gateway_images_render.__doc__ = """ai.ModelTurnInput -> one gateway image-model request.
 
 Raises:
     InvalidArgument, Io, ParseError, Timeout, SerializationError, InvalidRequest, NetworkFailure, PreviewUnsupported, PromptRenderError"""
-gateway_images_render_async = _define_function("vercel.internal.gateway_images_render", "async", ["c", "input"], ["preview"], binding_name="gateway_images_render_async", binding_qualname="gateway_images_render_async", binding_module=__name__)
-gateway_images_render_async.__doc__ = """ai.ModelTurnInput -> one gateway image-model request.
+gateway_images_render_sync = _define_function("vercel.internal.gateway_images_render", "sync",  ["c", "input"], ["preview"], binding_name="gateway_images_render_sync", binding_qualname="gateway_images_render_sync", binding_module=__name__)
+gateway_images_render_sync.__doc__ = """ai.ModelTurnInput -> one gateway image-model request.
 
 Raises:
     InvalidArgument, Io, ParseError, Timeout, SerializationError, InvalidRequest, NetworkFailure, PreviewUnsupported, PromptRenderError"""
 
 
-_gw_images_find_output_format       = _define_function("vercel.internal._gw_images_find_output_format", "sync",  ["value"], binding_name="_gw_images_find_output_format", binding_qualname="_gw_images_find_output_format", binding_module=__name__)
-_gw_images_find_output_format_async = _define_function("vercel.internal._gw_images_find_output_format", "async", ["value"], binding_name="_gw_images_find_output_format_async", binding_qualname="_gw_images_find_output_format_async", binding_module=__name__)
+_gw_images_find_output_format      = _define_function("vercel.internal._gw_images_find_output_format", "async", ["value"], binding_name="_gw_images_find_output_format", binding_qualname="_gw_images_find_output_format", binding_module=__name__)
+_gw_images_find_output_format_sync = _define_function("vercel.internal._gw_images_find_output_format", "sync",  ["value"], binding_name="_gw_images_find_output_format_sync", binding_qualname="_gw_images_find_output_format_sync", binding_module=__name__)
 
 
-_gw_images_mime       = _define_function("vercel.internal._gw_images_mime", "sync",  ["format"], binding_name="_gw_images_mime", binding_qualname="_gw_images_mime", binding_module=__name__)
-_gw_images_mime_async = _define_function("vercel.internal._gw_images_mime", "async", ["format"], binding_name="_gw_images_mime_async", binding_qualname="_gw_images_mime_async", binding_module=__name__)
+_gw_images_mime      = _define_function("vercel.internal._gw_images_mime", "async", ["format"], binding_name="_gw_images_mime", binding_qualname="_gw_images_mime", binding_module=__name__)
+_gw_images_mime_sync = _define_function("vercel.internal._gw_images_mime", "sync",  ["format"], binding_name="_gw_images_mime_sync", binding_qualname="_gw_images_mime_sync", binding_module=__name__)
 
 
-_gw_images_value       = _define_function("vercel.internal._gw_images_value", "sync",  ["encoded", "fallback_mime"], binding_name="_gw_images_value", binding_qualname="_gw_images_value", binding_module=__name__)
+_gw_images_value      = _define_function("vercel.internal._gw_images_value", "async", ["encoded", "fallback_mime"], binding_name="_gw_images_value", binding_qualname="_gw_images_value", binding_module=__name__)
 _gw_images_value.__doc__ = """(internal) One `images[]` element as an image value. Raw base64 is the documented shape;
 a `data:<mime>;base64,` payload carries its own MIME type and wins. A `data:`
 URL in any OTHER encoding (percent-escaped bytes) is a parse failure, not
@@ -266,23 +262,23 @@ base64 — storing the URL text as the image's payload would hand user code
 bytes that are not the image.
 
 Raises:
-    ParseFailed"""
-_gw_images_value_async = _define_function("vercel.internal._gw_images_value", "async", ["encoded", "fallback_mime"], binding_name="_gw_images_value_async", binding_qualname="_gw_images_value_async", binding_module=__name__)
-_gw_images_value_async.__doc__ = """(internal) One `images[]` element as an image value. Raw base64 is the documented shape;
+    InvalidResponse"""
+_gw_images_value_sync = _define_function("vercel.internal._gw_images_value", "sync",  ["encoded", "fallback_mime"], binding_name="_gw_images_value_sync", binding_qualname="_gw_images_value_sync", binding_module=__name__)
+_gw_images_value_sync.__doc__ = """(internal) One `images[]` element as an image value. Raw base64 is the documented shape;
 a `data:<mime>;base64,` payload carries its own MIME type and wins. A `data:`
 URL in any OTHER encoding (percent-escaped bytes) is a parse failure, not
 base64 — storing the URL text as the image's payload would hand user code
 bytes that are not the image.
 
 Raises:
-    ParseFailed"""
+    InvalidResponse"""
 
 
-gateway_images_warning_text       = _define_function("vercel.internal.gateway_images_warning_text", "sync",  ["warning"], binding_name="gateway_images_warning_text", binding_qualname="gateway_images_warning_text", binding_module=__name__)
-gateway_images_warning_text_async = _define_function("vercel.internal.gateway_images_warning_text", "async", ["warning"], binding_name="gateway_images_warning_text_async", binding_qualname="gateway_images_warning_text_async", binding_module=__name__)
+gateway_images_warning_text      = _define_function("vercel.internal.gateway_images_warning_text", "async", ["warning"], binding_name="gateway_images_warning_text", binding_qualname="gateway_images_warning_text", binding_module=__name__)
+gateway_images_warning_text_sync = _define_function("vercel.internal.gateway_images_warning_text", "sync",  ["warning"], binding_name="gateway_images_warning_text_sync", binding_qualname="gateway_images_warning_text_sync", binding_module=__name__)
 
 
-gateway_images_parse       = _define_function("vercel.internal.gateway_images_parse", "sync",  ["c", "resp"], binding_name="gateway_images_parse", binding_qualname="gateway_images_parse", binding_module=__name__)
+gateway_images_parse      = _define_function("vercel.internal.gateway_images_parse", "async", ["c", "resp"], binding_name="gateway_images_parse", binding_qualname="gateway_images_parse", binding_module=__name__)
 gateway_images_parse.__doc__ = """One decoded response -> one model turn of media blocks. The endpoint reports
 no finish reason, so the stop reason is always Complete (sys_llm's
 `FinishReason::Stop`); `usage` is carried through when the provider sent it
@@ -290,26 +286,30 @@ no finish reason, so the stop reason is always Complete (sys_llm's
 ignored — are logged, since nothing else in the turn records them.
 
 Raises:
-    ParseFailed"""
-gateway_images_parse_async = _define_function("vercel.internal.gateway_images_parse", "async", ["c", "resp"], binding_name="gateway_images_parse_async", binding_qualname="gateway_images_parse_async", binding_module=__name__)
-gateway_images_parse_async.__doc__ = """One decoded response -> one model turn of media blocks. The endpoint reports
+    SerializationError, InvalidResponse"""
+gateway_images_parse_sync = _define_function("vercel.internal.gateway_images_parse", "sync",  ["c", "resp"], binding_name="gateway_images_parse_sync", binding_qualname="gateway_images_parse_sync", binding_module=__name__)
+gateway_images_parse_sync.__doc__ = """One decoded response -> one model turn of media blocks. The endpoint reports
 no finish reason, so the stop reason is always Complete (sys_llm's
 `FinishReason::Stop`); `usage` is carried through when the provider sent it
 (sys_llm dropped it). Any `warnings[]` — options the underlying provider
 ignored — are logged, since nothing else in the turn records them.
 
 Raises:
-    ParseFailed"""
+    SerializationError, InvalidResponse"""
 
 
-gateway_images_invoke       = _define_function("vercel.internal.gateway_images_invoke", "sync",  ["c", "input"], binding_name="gateway_images_invoke", binding_qualname="gateway_images_invoke", binding_module=__name__)
+gateway_images_usage      = _define_function("vercel.internal.gateway_images_usage", "async", ["resp"], binding_name="gateway_images_usage", binding_qualname="gateway_images_usage", binding_module=__name__)
+gateway_images_usage_sync = _define_function("vercel.internal.gateway_images_usage", "sync",  ["resp"], binding_name="gateway_images_usage_sync", binding_qualname="gateway_images_usage_sync", binding_module=__name__)
+
+
+gateway_images_invoke      = _define_function("vercel.internal.gateway_images_invoke", "async", ["c", "input"], binding_name="gateway_images_invoke", binding_qualname="gateway_images_invoke", binding_module=__name__)
 gateway_images_invoke.__doc__ = """The one internal entry point: render, send, normalize — one model turn. The
 endpoint does not stream, so there is no streaming counterpart.
 
 Raises:
     InvalidArgument, Io, ParseError, Timeout, SerializationError"""
-gateway_images_invoke_async = _define_function("vercel.internal.gateway_images_invoke", "async", ["c", "input"], binding_name="gateway_images_invoke_async", binding_qualname="gateway_images_invoke_async", binding_module=__name__)
-gateway_images_invoke_async.__doc__ = """The one internal entry point: render, send, normalize — one model turn. The
+gateway_images_invoke_sync = _define_function("vercel.internal.gateway_images_invoke", "sync",  ["c", "input"], binding_name="gateway_images_invoke_sync", binding_qualname="gateway_images_invoke_sync", binding_module=__name__)
+gateway_images_invoke_sync.__doc__ = """The one internal entry point: render, send, normalize — one model turn. The
 endpoint does not stream, so there is no streaming counterpart.
 
 Raises:
@@ -324,11 +324,13 @@ __all__ = [
     "GwImagesWarning",
     "GwImagesResponse",
     "gateway_images_render",
-    "gateway_images_render_async",
+    "gateway_images_render_sync",
     "gateway_images_warning_text",
-    "gateway_images_warning_text_async",
+    "gateway_images_warning_text_sync",
     "gateway_images_parse",
-    "gateway_images_parse_async",
+    "gateway_images_parse_sync",
+    "gateway_images_usage",
+    "gateway_images_usage_sync",
     "gateway_images_invoke",
-    "gateway_images_invoke_async",
+    "gateway_images_invoke_sync",
 ]

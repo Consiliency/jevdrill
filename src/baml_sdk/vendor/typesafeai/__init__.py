@@ -36,6 +36,7 @@ import typing_extensions
 import pydantic
 
 from ... import ai
+from ... import baml
 
 from baml_bridge import define_function as _define_function
 
@@ -56,10 +57,12 @@ class Client(pydantic.BaseModel):
     model: str
     api_key: typing.Optional[ai.Credential] = None
     base_url: typing.Optional[ai.Credential] = None
-    request_timeout_ms: typing.Optional[int] = None
+    timeout: typing.Union[baml.time.Duration, ai.LlmTimeoutOptions, None] = None
     capture_wire: bool
-    new       = staticmethod(_define_function("typesafeai.Client.new", "sync",  [], ["model", "api_key", "base_url", "request_timeout_ms", "capture_wire"], binding_name="new", binding_qualname="Client.new", binding_module=__name__))
-    new_async = staticmethod(_define_function("typesafeai.Client.new", "async", [], ["model", "api_key", "base_url", "request_timeout_ms", "capture_wire"], binding_name="new_async", binding_qualname="Client.new_async", binding_module=__name__))
+    long_context: bool
+    headers: typing.Optional[typing.Dict[str, str]] = None
+    new      = staticmethod(_define_function("typesafeai.Client.new", "async", [], ["model", "api_key", "base_url", "timeout", "capture_wire", "long_context", "headers"], binding_name="new", binding_qualname="Client.new", binding_module=__name__))
+    new_sync = staticmethod(_define_function("typesafeai.Client.new", "sync",  [], ["model", "api_key", "base_url", "timeout", "capture_wire", "long_context", "headers"], binding_name="new_sync", binding_qualname="Client.new_sync", binding_module=__name__))
 
 
 __all__ = [

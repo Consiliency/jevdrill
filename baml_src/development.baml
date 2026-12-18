@@ -1,12 +1,12 @@
-client DevelopmentDefault = openai.ChatClient.new(capture_wire = false);
+const DevelopmentDefault = openai.ChatClient.new(capture_wire = false);
 
-class DevelopmentJevResponse { model: string, answers: map<string, typesafe_patch.internal.Answer>, usage: typesafe_patch.internal.Usage? }
+class DevelopmentJevResponse { model: string, answers: map<string, typesafeai.internal.Answer>, usage: root.typesafe_patch.internal.Usage? }
 function development_judgment_decode(body: string, model: string) -> bool {
-    let response = baml.json.from_string<DevelopmentJevResponse>(body);
-    if (response.model != model) { throw typesafe_patch.internal.failed("Development JEV response model mismatch") }
-    let answer: typesafe_patch.internal.Answer = response.answers.get("result") else { throw typesafe_patch.internal.failed("Missing development JEV answer") };
-    let probability: float = answer.noul else { throw typesafe_patch.internal.failed("Missing development JEV probability") };
-    if (answer.type != "noul" || probability < 0.0 || probability > 1.0) { throw typesafe_patch.internal.failed("Invalid development JEV probability") }
+    let response = baml.json.decode<DevelopmentJevResponse>(body);
+    if (response.model != model) { throw typesafeai.internal.failed("Development JEV response model mismatch") }
+    let answer: typesafeai.internal.Answer = response.answers.get("result") else { throw typesafeai.internal.failed("Missing development JEV answer") };
+    let probability: float = answer.noul else { throw typesafeai.internal.failed("Missing development JEV probability") };
+    if (answer.type != "noul" || probability < 0.0 || probability > 1.0) { throw typesafeai.internal.failed("Invalid development JEV probability") }
     probability >= 0.5
 }
 function development_task_request_shape(task: string, offered: string, model: string) -> string {
@@ -17,20 +17,20 @@ function development_discovery_request_shape(task: string, offered: string, mode
     DiscoveryOptionSuitable@spec(task, offered).build_request(client = typesafeai.Client.new(model = model, api_key = "preview", capture_wire = false)).body
 }
 function development_discovery_judgment(task: string, offered: string, model: string, api_key: string, base_url: string, timeout_ms: int, on_event: ((JevUsageObservation) -> void)?) -> bool {
-    let cl = typesafe_patch.Client.new(model = model, api_key = api_key, base_url = base_url, request_timeout_ms = timeout_ms, capture_wire = false);
+    let cl = typesafeai.Client.new(model = model, api_key = api_key, base_url = base_url, timeout = baml.time.Duration.from_milliseconds(timeout_ms), capture_wire = false);
     let spec = DiscoveryOptionSuitable@spec(task, offered);
-    let turn = typesafe_patch.internal.observe(cl, ai.ModelTurnInput {
+    let turn = root.typesafe_patch.internal.observe(cl, ai.ModelTurnInput {
         prompt: spec.prompt_template, journal: ai.Journal.new(spec), toolbox: spec.tools(), output_type: spec.output_type()
     }, on_event);
-    match (turn.content[0]) { let text: ai.content.Text => spec.parse(text.text), _ => throw typesafe_patch.internal.failed("Invalid JEV content") }
+    match (turn.content[0]) { let text: ai.content.Text => spec.parse(text.text), _ => throw typesafeai.internal.failed("Invalid JEV content") }
 }
 function development_task_judgment(task: string, offered: string, model: string, api_key: string, base_url: string, timeout_ms: int, on_event: ((JevUsageObservation) -> void)?) -> bool {
-    let cl = typesafe_patch.Client.new(model = model, api_key = api_key, base_url = base_url, request_timeout_ms = timeout_ms, capture_wire = false);
+    let cl = typesafeai.Client.new(model = model, api_key = api_key, base_url = base_url, timeout = baml.time.Duration.from_milliseconds(timeout_ms), capture_wire = false);
     let spec = IsSuitable@spec(task, offered);
-    let turn = typesafe_patch.internal.observe(cl, ai.ModelTurnInput {
+    let turn = root.typesafe_patch.internal.observe(cl, ai.ModelTurnInput {
         prompt: spec.prompt_template, journal: ai.Journal.new(spec), toolbox: spec.tools(), output_type: spec.output_type()
     }, on_event);
-    match (turn.content[0]) { let text: ai.content.Text => spec.parse(text.text), _ => throw typesafe_patch.internal.failed("Invalid JEV content") }
+    match (turn.content[0]) { let text: ai.content.Text => spec.parse(text.text), _ => throw typesafeai.internal.failed("Invalid JEV content") }
 }
 
 function DevelopmentText(task: string) -> string {
@@ -41,7 +41,7 @@ function DevelopmentText(task: string) -> string {
 function development_client(model: string, api_key: string, base_url: string, timeout_ms: int, output_tokens: int, observe_wire: bool = false) -> openai.ChatClient {
     openai.ChatClient.new(
         model = model, api_key = api_key, base_url = base_url,
-        request_timeout_ms = timeout_ms, max_completion_tokens = output_tokens,
+        timeout = baml.time.Duration.from_milliseconds(timeout_ms), max_completion_tokens = output_tokens,
         request_body = baml.json.parse("{\"n\":1,\"store\":false,\"service_tier\":\"default\"}"),
         capture_wire = observe_wire
     )
@@ -98,7 +98,7 @@ function LocalDevelopmentText(task: string) -> string {
 function local_development_client(model: string, base_url: string, timeout_ms: int, output_tokens: int, options_json: string) -> openai.ChatClient {
     openai.ChatClient.new(
         model = model, api_key = "local-only", base_url = base_url,
-        request_timeout_ms = timeout_ms, max_completion_tokens = output_tokens,
+        timeout = baml.time.Duration.from_milliseconds(timeout_ms), max_completion_tokens = output_tokens,
         request_body = baml.json.parse(options_json), capture_wire = true
     )
 }

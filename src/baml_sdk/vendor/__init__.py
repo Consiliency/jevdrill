@@ -25,11 +25,12 @@ _LAZY_CHILDREN = frozenset({
     "anthropic",
     "assert_",
     "aws",
-    "boundary",
     "claude_code",
+    "codex",
     "google",
     "openai",
     "testing",
+    "trace",
     "typesafeai",
     "vercel",
 })

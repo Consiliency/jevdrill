@@ -29,12 +29,12 @@ import pydantic
 class DivisionByZero(pydantic.BaseModel):
     """
     Raised when an `int` or `bigint` is divided by zero, by either `/` or `%`.
-    
+
     `float` division does not raise this: IEEE-754 has values for the result,
     so `1.0 / 0.0` is `inf` and `0.0 / 0.0` is `NaN`.
-    
+
     # Examples
-    
+
     ```baml
     let result = 1 / 0; // panics
     ```
@@ -53,9 +53,9 @@ class DivisionByZero(pydantic.BaseModel):
 class IndexOutOfBounds(pydantic.BaseModel):
     """
     Raised when an array or string is accessed with an out-of-bounds index.
-    
+
     # Examples
-    
+
     ```baml
     let arr = [1, 2, 3];
     let result = arr[5]; // panics
@@ -87,9 +87,9 @@ class InvalidFieldAccess(pydantic.BaseModel):
 class MapKeyNotFound(pydantic.BaseModel):
     """
     Raised when a map is accessed with a key that does not exist.
-    
+
     # Examples
-    
+
     ```baml
     let map = { "key": 42 };
     let result = map["nonexistent"]; // panics
@@ -106,9 +106,9 @@ class MapKeyNotFound(pydantic.BaseModel):
 class StackOverflow(pydantic.BaseModel):
     """
     Raised when the call stack depth limit is exceeded.
-    
+
     # Examples
-    
+
     ```baml
     function infinite_recursion() -> void {
         infinite_recursion(); // panics
@@ -126,9 +126,9 @@ class StackOverflow(pydantic.BaseModel):
 class AssertionFailed(pydantic.BaseModel):
     """
     Raised when an `assert` statement fails.
-    
+
     # Examples
-    
+
     ```baml
     assert.equal(1, 2); // panics
     ```
@@ -145,9 +145,9 @@ class Unreachable(pydantic.BaseModel):
     """
     Used to mark a branch that should be impossible to reach,
     based on user invariants that cannot be validated by the compiler.
-    
+
     # Examples
-    
+
     TODO: `unreachable()` needs to be added back as an alternative to `panic` and `exit`
     """
     model_config = pydantic.ConfigDict(
@@ -161,9 +161,9 @@ class Unreachable(pydantic.BaseModel):
 class Cancelled(pydantic.BaseModel):
     """
     A cancellation was requested.
-    
+
     # Examples
-    
+
     ```baml
     let fut = spawn {
         baml.sys.sleep(baml.time.Duration.from_seconds(5)); // panics
@@ -183,9 +183,9 @@ class Cancelled(pydantic.BaseModel):
 class UserPanic(pydantic.BaseModel):
     """
     A user-caused panic from `baml.sys.panic`.
-    
+
     # Examples
-    
+
     ```baml
     baml.sys.panic("something went wrong");
     ```
@@ -201,13 +201,13 @@ class UserPanic(pydantic.BaseModel):
 class Exit(pydantic.BaseModel):
     """
     A clean process-termination request from `baml.sys.exit(code)`.
-    
+
     Catchable like any other panic; if left unhandled, the engine
     terminates the process with this code. Patterned after Python's
     `SystemExit`.
-    
+
     # Examples
-    
+
     ```baml
     baml.sys.exit(0);
     ```
@@ -225,9 +225,9 @@ class AllocFailure(pydantic.BaseModel):
     Memory allocation failure. This happens when an operation would have caused an unrecoverable
     Out-Of-Memory error so we panic instead. Note that not all memory allocation failures are
     guaranteed to panic; some may cause a hard failure.
-    
+
     # Examples
-    
+
     ```baml
     let too_big = uint8array.zeroes(int.max_value()); // panics
     ```
@@ -245,9 +245,9 @@ class HostUnavailable(pydantic.BaseModel):
     A required host resource is unavailable — e.g. the system entropy source
     (`getrandom`) is not accessible in a sandboxed/isolated environment.
     `resource` identifies which subsystem is unavailable (`"entropy"`, etc.).
-    
+
     # Examples
-    
+
     ```baml
     baml.fs.open("file.txt"); // panics on browser
     ```
@@ -265,9 +265,9 @@ class NegativeBitShift(pydantic.BaseModel):
     """
     The right operand of a shift (`<<` / `>>`) was negative.
     The type system can't rule this out because the shift count is a runtime value.
-    
+
     # Examples
-    
+
     ```baml
     let result = 4 << -1; // panics
     ```
@@ -311,28 +311,7 @@ class HostContractViolation(pydantic.BaseModel):
     language: typing.Optional[str] = None
 
 
-class IntegerOverflow(pydantic.BaseModel):
-    """
-    Raised when an `int` arithmetic operation (`+`, `-`, `*`, `/`, unary `-`)
-    overflows the representable range. `int` is a 63-bit signed integer
-    (`[-2^62, 2^62 - 1]`); operations that would fall outside it throw this
-    rather than silently wrapping. Use `bigint` for unbounded integers.
-    
-    # Examples
-    
-    ```baml
-    let result = int.max_value() + 1; // panics
-    ```
-    """
-    model_config = pydantic.ConfigDict(
-        arbitrary_types_allowed=True,
-        extra="ignore",
-        populate_by_name=True,
-    )
-    message: str
-
-
-Panic: typing.TypeAlias = typing.Union[DivisionByZero, IndexOutOfBounds, InvalidFieldAccess, MapKeyNotFound, StackOverflow, AssertionFailed, Unreachable, Cancelled, UserPanic, Exit, AllocFailure, HostUnavailable, NegativeBitShift, SdkPanic, HostContractViolation, IntegerOverflow]
+Panic: typing.TypeAlias = typing.Union[DivisionByZero, IndexOutOfBounds, InvalidFieldAccess, MapKeyNotFound, StackOverflow, AssertionFailed, Unreachable, Cancelled, UserPanic, Exit, AllocFailure, HostUnavailable, NegativeBitShift, SdkPanic, HostContractViolation]
 
 
 __all__ = [
@@ -351,6 +330,5 @@ __all__ = [
     "NegativeBitShift",
     "SdkPanic",
     "HostContractViolation",
-    "IntegerOverflow",
     "Panic",
 ]

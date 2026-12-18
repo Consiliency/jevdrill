@@ -100,18 +100,18 @@ function discovery_request_shape(objective: string, option: string) -> string {
     DiscoveryOptionSuitable@build_request(objective, option).body
 }
 function ObserveDiscoveryOption(objective: string, option: string, timeout_ms: int, on_event: ((JevUsageObservation) -> void)?) -> bool {
-    let cl = typesafe_patch.Client.new(request_timeout_ms = timeout_ms, capture_wire = false);
+    let cl = typesafeai.Client.new(timeout = baml.time.Duration.from_milliseconds(timeout_ms), capture_wire = false);
     let spec = DiscoveryOptionSuitable@spec(objective, option);
-    let turn = typesafe_patch.internal.observe(cl, ai.ModelTurnInput {
+    let turn = root.typesafe_patch.internal.observe(cl, ai.ModelTurnInput {
         prompt: spec.prompt_template, journal: ai.Journal.new(spec), toolbox: spec.tools(), output_type: spec.output_type()
     }, on_event);
-    match (turn.content[0]) { let text: ai.content.Text => spec.parse(text.text), _ => throw typesafe_patch.internal.failed("Invalid JEV content") }
+    match (turn.content[0]) { let text: ai.content.Text => spec.parse(text.text), _ => throw typesafeai.internal.failed("Invalid JEV content") }
 }
 function MockObserveDiscoveryOption(objective: string, option: string, timeout_ms: int, on_event: ((JevUsageObservation) -> void)?) -> bool {
-    let cl = typesafe_patch.Client.new(api_key = "synthetic-secret", base_url = loopback_url(), request_timeout_ms = timeout_ms, capture_wire = false);
+    let cl = typesafeai.Client.new(api_key = "synthetic-secret", base_url = loopback_url(), timeout = baml.time.Duration.from_milliseconds(timeout_ms), capture_wire = false);
     let spec = DiscoveryOptionSuitable@spec(objective, option);
-    let turn = typesafe_patch.internal.observe(cl, ai.ModelTurnInput {
+    let turn = root.typesafe_patch.internal.observe(cl, ai.ModelTurnInput {
         prompt: spec.prompt_template, journal: ai.Journal.new(spec), toolbox: spec.tools(), output_type: spec.output_type()
     }, on_event);
-    match (turn.content[0]) { let text: ai.content.Text => spec.parse(text.text), _ => throw typesafe_patch.internal.failed("Invalid JEV content") }
+    match (turn.content[0]) { let text: ai.content.Text => spec.parse(text.text), _ => throw typesafeai.internal.failed("Invalid JEV content") }
 }

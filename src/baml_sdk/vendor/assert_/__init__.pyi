@@ -24,185 +24,187 @@ from __future__ import annotations
 import typing
 import typing_extensions
 
+from ..._invocation_types import BamlOptions as _BamlOptions
+
 
 T = typing.TypeVar("T")
 
 
-def is_true(condition: bool) -> None:
+async def is_true(condition: bool, *, _baml: _BamlOptions | None = None) -> None:
     """Asserts that `condition` is `true`. Panics with a failure message if not.
-    
+
     # Panics
-    
+
     - `baml.panics.AssertionFailed` if `condition` is `false`.
-    
+
     # Examples
-    
+
     ```baml
     assert.is_true(true)  // no panic
     assert.is_true(false)  // panic
     ```"""
-async def is_true_async(condition: bool) -> None:
+def is_true_sync(condition: bool, *, _baml: _BamlOptions | None = None) -> None:
     """Asserts that `condition` is `true`. Panics with a failure message if not.
-    
+
     # Panics
-    
+
     - `baml.panics.AssertionFailed` if `condition` is `false`.
-    
+
     # Examples
-    
+
     ```baml
     assert.is_true(true)  // no panic
     assert.is_true(false)  // panic
     ```"""
 
 
-def not_null(value: typing.Optional[typing.Any]) -> None:
+async def not_null(value: typing.Optional[typing.Any], *, _baml: _BamlOptions | None = None) -> None:
     """Asserts that `value` is not `null`. Panics if it is.
-    
+
     # Panics
-    
+
     - `baml.panics.AssertionFailed` if `value` is `null`.
-    
+
     # Examples
-    
+
     ```baml
     assert.not_null(1)  // no panic
     assert.not_null(null)  // panic
     ```"""
-async def not_null_async(value: typing.Optional[typing.Any]) -> None:
+def not_null_sync(value: typing.Optional[typing.Any], *, _baml: _BamlOptions | None = None) -> None:
     """Asserts that `value` is not `null`. Panics if it is.
-    
+
     # Panics
-    
+
     - `baml.panics.AssertionFailed` if `value` is `null`.
-    
+
     # Examples
-    
+
     ```baml
     assert.not_null(1)  // no panic
     assert.not_null(null)  // panic
     ```"""
 
 
-def equal(actual: typing.Any, expected: typing.Any) -> None:
+async def equal(actual: typing.Any, expected: typing.Any, *, _baml: _BamlOptions | None = None) -> None:
     """Asserts that `actual` equals `expected` exactly. Panics if they differ.
     Uses the `==` operator (`baml.ops.equals_equals`) to compare values.
-    
+
     When comparing floating-point values, use `assert.approx_equal(actual, expected, eps)`
     instead to compare within a tolerance.
-    
+
     # Parameters
-    
+
     - `actual`: The observed value.
     - `expected`: The expected value.
-    
+
     # Panics
-    
+
     - `baml.panics.AssertionFailed` when `actual != expected`."""
-async def equal_async(actual: typing.Any, expected: typing.Any) -> None:
+def equal_sync(actual: typing.Any, expected: typing.Any, *, _baml: _BamlOptions | None = None) -> None:
     """Asserts that `actual` equals `expected` exactly. Panics if they differ.
     Uses the `==` operator (`baml.ops.equals_equals`) to compare values.
-    
+
     When comparing floating-point values, use `assert.approx_equal(actual, expected, eps)`
     instead to compare within a tolerance.
-    
+
     # Parameters
-    
+
     - `actual`: The observed value.
     - `expected`: The expected value.
-    
+
     # Panics
-    
+
     - `baml.panics.AssertionFailed` when `actual != expected`."""
 
 
-def approx_equal(actual: float, expected: float, eps: float) -> None:
+async def approx_equal(actual: float, expected: float, eps: float, *, _baml: _BamlOptions | None = None) -> None:
     """Asserts that two floats are within `eps` of each other.
-    
+
     # Parameters
-    
+
     - `actual`: The observed floating-point value.
     - `expected`: The expected floating-point value.
     - `eps`: The maximum allowed absolute difference (`|actual - expected|`).
-    
+
     # Panics
-    
+
     - `baml.panics.AssertionFailed` when `eps` is negative or NaN.
     - `baml.panics.AssertionFailed` when the absolute difference exceeds `eps` or cannot be compared
       (for example, when `actual`/`expected` produce NaN deltas)."""
-async def approx_equal_async(actual: float, expected: float, eps: float) -> None:
+def approx_equal_sync(actual: float, expected: float, eps: float, *, _baml: _BamlOptions | None = None) -> None:
     """Asserts that two floats are within `eps` of each other.
-    
+
     # Parameters
-    
+
     - `actual`: The observed floating-point value.
     - `expected`: The expected floating-point value.
     - `eps`: The maximum allowed absolute difference (`|actual - expected|`).
-    
+
     # Panics
-    
+
     - `baml.panics.AssertionFailed` when `eps` is negative or NaN.
     - `baml.panics.AssertionFailed` when the absolute difference exceeds `eps` or cannot be compared
       (for example, when `actual`/`expected` produce NaN deltas)."""
 
 
-def contains(haystack: str, needle: str) -> None:
+async def contains(haystack: str, needle: str, *, _baml: _BamlOptions | None = None) -> None:
     """Asserts that `haystack` contains `needle` as a substring.
-    
+
     # Parameters
-    
+
     - `haystack`: The string to search within.
     - `needle`: The substring to search for.
-    
+
     # Panics
-    
+
     - `baml.panics.AssertionFailed` when `haystack` does not contain `needle` as a substring."""
-async def contains_async(haystack: str, needle: str) -> None:
+def contains_sync(haystack: str, needle: str, *, _baml: _BamlOptions | None = None) -> None:
     """Asserts that `haystack` contains `needle` as a substring.
-    
+
     # Parameters
-    
+
     - `haystack`: The string to search within.
     - `needle`: The substring to search for.
-    
+
     # Panics
-    
+
     - `baml.panics.AssertionFailed` when `haystack` does not contain `needle` as a substring."""
 
 
-def is_type(actual: typing.Any, *, _types: dict[str, typing.Any]) -> T:
+async def is_type(actual: typing.Any, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
     """Asserts that `actual` is of type `T`.
-    
+
     # Returns
-    
+
     `actual` if it is of type `T`. This can be used to assert the type of a value and use it in further computations.
-    
+
     # Panics
-    
+
     - `baml.panics.AssertionFailed` when `actual` is not of type `T`."""
-async def is_type_async(actual: typing.Any, *, _types: dict[str, typing.Any]) -> T:
+def is_type_sync(actual: typing.Any, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
     """Asserts that `actual` is of type `T`.
-    
+
     # Returns
-    
+
     `actual` if it is of type `T`. This can be used to assert the type of a value and use it in further computations.
-    
+
     # Panics
-    
+
     - `baml.panics.AssertionFailed` when `actual` is not of type `T`."""
 
 
 __all__ = [
     "is_true",
-    "is_true_async",
+    "is_true_sync",
     "not_null",
-    "not_null_async",
+    "not_null_sync",
     "equal",
-    "equal_async",
+    "equal_sync",
     "approx_equal",
-    "approx_equal_async",
+    "approx_equal_sync",
     "contains",
-    "contains_async",
+    "contains_sync",
     "is_type",
-    "is_type_async",
+    "is_type_sync",
 ]

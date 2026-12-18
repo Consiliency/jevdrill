@@ -25,6 +25,8 @@ import typing
 import typing_extensions
 import pydantic
 
+from ..._invocation_types import BamlOptions as _BamlOptions
+
 
 class DivisionByZero(pydantic.BaseModel):
     dividend: typing.Union[int, int]
@@ -91,11 +93,7 @@ class HostContractViolation(pydantic.BaseModel):
     language: typing.Optional[str] = None
 
 
-class IntegerOverflow(pydantic.BaseModel):
-    message: str
-
-
-Panic: typing.TypeAlias = typing.Union[DivisionByZero, IndexOutOfBounds, InvalidFieldAccess, MapKeyNotFound, StackOverflow, AssertionFailed, Unreachable, Cancelled, UserPanic, Exit, AllocFailure, HostUnavailable, NegativeBitShift, SdkPanic, HostContractViolation, IntegerOverflow]
+Panic: typing.TypeAlias = typing.Union[DivisionByZero, IndexOutOfBounds, InvalidFieldAccess, MapKeyNotFound, StackOverflow, AssertionFailed, Unreachable, Cancelled, UserPanic, Exit, AllocFailure, HostUnavailable, NegativeBitShift, SdkPanic, HostContractViolation]
 
 
 __all__ = [
@@ -114,6 +112,5 @@ __all__ = [
     "NegativeBitShift",
     "SdkPanic",
     "HostContractViolation",
-    "IntegerOverflow",
     "Panic",
 ]

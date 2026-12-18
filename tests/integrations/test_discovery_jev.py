@@ -49,7 +49,7 @@ def discovery_provider(monkeypatch):
     thread.start()
     monkeypatch.setenv("JEVDRILL_TEST_URL", f"http://127.0.0.1:{server.server_port}")
     monkeypatch.setattr(
-        "jevdrill.integrations.jev.ObserveDiscoveryOption", sdk.MockObserveDiscoveryOption
+        "jevdrill.integrations.jev.ObserveDiscoveryOption", sdk.MockObserveDiscoveryOption_sync
     )
     yield observed
     server.shutdown()

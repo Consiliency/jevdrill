@@ -28,76 +28,76 @@ import pydantic
 if typing.TYPE_CHECKING:
     from ...baml import UNSET as UNSET
 
-from baml_bridge import BamlPyHandle as _BamlPyHandle
+from ..._invocation_types import BamlOptions as _BamlOptions
+
+from baml_bridge import BamlOpaque as _BamlOpaque
 
 
 class SystemRandom(pydantic.BaseModel):
     @staticmethod
-    def get() -> SystemRandom:
+    async def get(*, _baml: _BamlOptions | None = None) -> SystemRandom:
         """Returns a new `SystemRandom` instance using the global system random number generator."""
     @staticmethod
-    async def get_async() -> SystemRandom:
+    def get_sync(*, _baml: _BamlOptions | None = None) -> SystemRandom:
         """Returns a new `SystemRandom` instance using the global system random number generator."""
 
 
-class Xoshiro256PlusPlus(pydantic.BaseModel):
-    field_state: _BamlPyHandle = pydantic.Field(alias="_state")
+class Xoshiro256PlusPlus(_BamlOpaque):
     @staticmethod
-    def new(*, seed: typing.Union[bytes, UNSET] = UNSET) -> Xoshiro256PlusPlus:
+    async def new(*, seed: typing.Union[bytes, UNSET] = UNSET, _baml: _BamlOptions | None = None) -> Xoshiro256PlusPlus:
         """Creates a new `Xoshiro256PlusPlus` pseudo-random number generator.
-        
+
         # Parameters
         - `seed`: The seed for the random number generator.
           If no seed is provided, a random seed is generated using the system random number generator.
           The seed must be at least 32 bytes long.
-        
+
         # Panics
         If `seed` is shorter than 32 bytes."""
     @staticmethod
-    async def new_async(*, seed: typing.Union[bytes, UNSET] = UNSET) -> Xoshiro256PlusPlus:
+    def new_sync(*, seed: typing.Union[bytes, UNSET] = UNSET, _baml: _BamlOptions | None = None) -> Xoshiro256PlusPlus:
         """Creates a new `Xoshiro256PlusPlus` pseudo-random number generator.
-        
+
         # Parameters
         - `seed`: The seed for the random number generator.
           If no seed is provided, a random seed is generated using the system random number generator.
           The seed must be at least 32 bytes long.
-        
+
         # Panics
         If `seed` is shorter than 32 bytes."""
     @staticmethod
-    def _new_(seed: bytes) -> Xoshiro256PlusPlus: ...
+    async def _new(seed: bytes, *, _baml: _BamlOptions | None = None) -> Xoshiro256PlusPlus: ...
     @staticmethod
-    async def _new__async(seed: bytes) -> Xoshiro256PlusPlus: ...
+    def _new_sync(seed: bytes, *, _baml: _BamlOptions | None = None) -> Xoshiro256PlusPlus: ...
 
 
-class ChaCha20(pydantic.BaseModel):
-    field_state: _BamlPyHandle = pydantic.Field(alias="_state")
+class ChaCha20(_BamlOpaque):
     @staticmethod
-    def new(*, seed: typing.Union[bytes, UNSET] = UNSET) -> ChaCha20:
+    async def new(*, seed: typing.Union[bytes, UNSET] = UNSET, _baml: _BamlOptions | None = None) -> ChaCha20:
         """Creates a new `ChaCha20` pseudo-random number generator.
-        
+
         # Parameters
         - `seed`: The seed for the random number generator.
           If no seed is provided, a random seed is generated using the system random number generator.
           The seed must be at least 32 bytes long.
-        
+
         # Panics
         If `seed` is shorter than 32 bytes."""
     @staticmethod
-    async def new_async(*, seed: typing.Union[bytes, UNSET] = UNSET) -> ChaCha20:
+    def new_sync(*, seed: typing.Union[bytes, UNSET] = UNSET, _baml: _BamlOptions | None = None) -> ChaCha20:
         """Creates a new `ChaCha20` pseudo-random number generator.
-        
+
         # Parameters
         - `seed`: The seed for the random number generator.
           If no seed is provided, a random seed is generated using the system random number generator.
           The seed must be at least 32 bytes long.
-        
+
         # Panics
         If `seed` is shorter than 32 bytes."""
     @staticmethod
-    def _new_(seed: bytes) -> ChaCha20: ...
+    async def _new(seed: bytes, *, _baml: _BamlOptions | None = None) -> ChaCha20: ...
     @staticmethod
-    async def _new__async(seed: bytes) -> ChaCha20: ...
+    def _new_sync(seed: bytes, *, _baml: _BamlOptions | None = None) -> ChaCha20: ...
 
 
 __all__ = [
@@ -115,8 +115,4 @@ class Rng:
     def __class_getitem__(cls, args: typing.Any) -> typing.Any: ...
 
 
-try:
-    __all__.extend(["Rng"])
-except NameError:
-    __all__ = ["Rng"]
-
+__all__ += ["Rng"]

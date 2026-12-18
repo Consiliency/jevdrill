@@ -30915,7 +30915,7 @@
     "type": "object"
   },
   "boundary.json": {
-    "compiler_version": "0.20.1",
+    "compiler_version": "0.28.0",
     "contracts": [
       "RouteRequest",
       "RoutingDecision",

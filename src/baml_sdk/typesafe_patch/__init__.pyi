@@ -22,32 +22,3 @@
 from __future__ import annotations
 
 from . import internal
-
-import typing
-import typing_extensions
-import pydantic
-
-if typing.TYPE_CHECKING:
-    from .. import ai
-    from ..baml import UNSET as UNSET
-
-
-class Client(pydantic.BaseModel):
-    model: str
-    api_key: typing.Optional[ai.Credential] = None
-    base_url: typing.Optional[ai.Credential] = None
-    request_timeout_ms: typing.Optional[int] = None
-    capture_wire: bool
-    @staticmethod
-    def new(*, model: typing.Union[str, UNSET] = "jev-latest", api_key: typing.Union[ai.Credential, None, UNSET] = UNSET, base_url: typing.Union[ai.Credential, None, UNSET] = "https://api.typesafe.ai/v1", request_timeout_ms: typing.Union[int, None, UNSET] = None, capture_wire: typing.Union[bool, UNSET] = True) -> Client:
-        """Construction is pure. Credentials resolve when invoking, using
-        TYPESAFE_API_KEY unless an explicit credential is provided."""
-    @staticmethod
-    async def new_async(*, model: typing.Union[str, UNSET] = "jev-latest", api_key: typing.Union[ai.Credential, None, UNSET] = UNSET, base_url: typing.Union[ai.Credential, None, UNSET] = "https://api.typesafe.ai/v1", request_timeout_ms: typing.Union[int, None, UNSET] = None, capture_wire: typing.Union[bool, UNSET] = True) -> Client:
-        """Construction is pure. Credentials resolve when invoking, using
-        TYPESAFE_API_KEY unless an explicit credential is provided."""
-
-
-__all__ = [
-    "Client",
-]
