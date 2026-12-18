@@ -334,10 +334,10 @@ JUDGED_WRAPPER = """
 import baml_sdk
 import jevdrill.integrations.jev as bridge
 from jevdrill import cli
-assert bridge.ObserveDiscoveryOption is baml_sdk.ObserveDiscoveryOption
-assert bridge.JudgeCandidate is baml_sdk.ObserveCandidate
-bridge.ObserveDiscoveryOption = baml_sdk.MockObserveDiscoveryOption
-bridge.JudgeCandidate = baml_sdk.MockObserveCandidate
+assert bridge.ObserveDiscoveryOption is baml_sdk.ObserveDiscoveryOption_sync
+assert bridge.JudgeCandidate is baml_sdk.ObserveCandidate_sync
+bridge.ObserveDiscoveryOption = baml_sdk.MockObserveDiscoveryOption_sync
+bridge.JudgeCandidate = baml_sdk.MockObserveCandidate_sync
 raise SystemExit(cli.main())
 """
 # The instruction that opens every IsSuitable request (baml_src/jev.baml); a judgment request

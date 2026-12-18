@@ -4,20 +4,20 @@ import hashlib
 import http.client
 import json
 import os
-from pathlib import Path
 import platform
 import sys
 import tarfile
 import time
 import urllib.request
 import zipfile
+from pathlib import Path
 
-BASE = "https://github.com/boundaryml/baml/releases/download/baml-language-0.20.1/"
-# The bytes the release served on 2026-12-01, for the three hosted runners only.
+BASE = "https://github.com/boundaryml/baml/releases/download/baml-language-0.28.0/"
+# Release asset digests matched against upstream .sha256 files on 2026-12-18.
 PINS = {
-    "baml-language-0.20.1-aarch64-apple-darwin.tar.gz": "baa9793aae8a4b3472a8c9f34043b213e0170cf4eee8a7ecf03806cbd8713db8",
-    "baml-language-0.20.1-x86_64-pc-windows-msvc.zip": "14c71c0724064ad66004a6d934d669c5acc1e6fdd2bbd77129d693302a3bb795",
-    "baml-language-0.20.1-x86_64-unknown-linux-gnu.tar.gz": "6067729f14483eca4ab61bfcd3c1921818e9ecc66da035bc64fbbfeb850e2795",
+    "baml-language-0.28.0-aarch64-apple-darwin.tar.gz": "7c8a4a8ab53149b9257b17d3121e1630c0b79275f7b2c72aaf6a68c0855fc51c",
+    "baml-language-0.28.0-x86_64-pc-windows-msvc.zip": "fdaf42289778f210f02f8fdb8ee332988673a674d19ab97dc5cc8671d81ecc55",
+    "baml-language-0.28.0-x86_64-unknown-linux-gnu.tar.gz": "3b58db25b97db7f7061d99015dbe359116225dcb08eecc54440fa7205534d99e",
 }
 WAITS = (5, 20)  # Seconds before the second and the third try.
 
@@ -44,7 +44,7 @@ def install(directory):
     machine = {"AMD64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}[platform.machine()]
     target = {"Linux": "unknown-linux-gnu", "Darwin": "apple-darwin", "Windows": "pc-windows-msvc"}[platform.system()]
     suffix = "zip" if platform.system() == "Windows" else "tar.gz"
-    name = f"baml-language-0.20.1-{machine}-{target}.{suffix}"
+    name = f"baml-language-0.28.0-{machine}-{target}.{suffix}"
     if name not in PINS:
         raise ValueError(f"compiler archive has no pinned checksum: {name}")
     content = download(BASE + name)
@@ -65,7 +65,7 @@ def install(directory):
     executables = list(directory.rglob("baml-cli.exe" if suffix == "zip" else "baml-cli"))
     if len(executables) != 1:
         raise ValueError("expected one compiler executable")
-    result = {"path": str(executables[0].resolve()), "archive_sha256": actual, "version": "0.20.1"}
+    result = {"path": str(executables[0].resolve()), "archive_sha256": actual, "version": "0.28.0"}
     if os.environ.get("GITHUB_ENV"):
         with open(os.environ["GITHUB_ENV"], "a") as file:
             file.write(f"BAML_CLI={result['path']}\nJEVDRILL_PLATFORM={platform.system()}\n")

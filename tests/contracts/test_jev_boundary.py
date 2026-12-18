@@ -10,7 +10,7 @@ import pytest
 from baml_bridge.errors import BamlError
 
 import baml_sdk as sdk
-from baml_sdk.ai.events import LLMCall, Usage
+from baml_sdk.ai.events import ModelCall, Usage
 from jevdrill.telemetry import retain_jev_call
 
 
@@ -52,16 +52,16 @@ def provider():
 
 def test_request_alias_and_decoding(provider):
     url, observed = provider
-    assert sdk.mock_judgment(url, 1000) is True
+    assert sdk.mock_judgment_sync(url, 1000) is True
     path, body = observed["requests"][0]
     assert path == "/systemone"
     assert body["model"] == "jev-latest"
     assert body["questions"]["result"]["type"] == "noul"
-    assert json.loads(sdk.request_shape())["questions"]["result"]["type"] == "noul"
+    assert json.loads(sdk.request_shape_sync())["questions"]["result"]["type"] == "noul"
 
 
 def test_suitability_request_describes_a_prospective_execution_configuration():
-    body = sdk.candidate_request_shape("task", "configuration")
+    body = sdk.candidate_request_shape_sync("task", "configuration")
     assert "prospective execution configuration" in body
     assert "correctness of a produced answer" in body
     assert "guidance instructions" in body
@@ -71,11 +71,15 @@ def test_event_surface(provider, monkeypatch):
     url, _observed = provider
     events = []
     monkeypatch.setenv("JEVDRILL_TEST_URL", url)
-    result = sdk.MockIsSuitable("synthetic-task", "synthetic-candidate", on_event=events.append)
+    result = sdk.MockIsSuitable_sync(
+        "synthetic-task", "synthetic-candidate", on_event=events.append
+    )
     assert result is True
-    calls = [event for event in events if isinstance(event, LLMCall)]
+    calls = [event for event in events if isinstance(event, ModelCall)]
     assert len(calls) == 1
     call = calls[0]
+    assert call.resolved_model.provider == "typesafeai"
+    assert call.resolved_model.model == "jev-latest"
     assert call.http_request is None
     assert call.http_response.body is None
     assert call.http_response.headers["x-synthetic-secret"] == "header-sentinel"
@@ -86,6 +90,7 @@ def test_event_surface(provider, monkeypatch):
     assert not any(
         word in json.dumps(retained)
         for word in (
+            "jev-latest",
             "synthetic-task",
             "synthetic-candidate",
             "header-sentinel",
@@ -107,7 +112,7 @@ def test_invalid_response_is_typed_failure(provider):
     url, observed = provider
     observed["body"] = {"invalid": True}
     with pytest.raises(BamlError):
-        sdk.mock_judgment(url, 1000)
+        sdk.mock_judgment_sync(url, 1000)
 
 
 def test_timeout(provider):
@@ -115,7 +120,7 @@ def test_timeout(provider):
     observed["delay"] = 1
     start = time.monotonic()
     with pytest.raises(BamlError):
-        sdk.mock_judgment(url, 50)
+        sdk.mock_judgment_sync(url, 50)
     assert time.monotonic() - start < 0.9
 
 
@@ -124,7 +129,7 @@ def test_async_cancellation(provider):
     observed["delay"] = 1
 
     async def run():
-        task = asyncio.create_task(sdk.mock_judgment_async(url, 3000))
+        task = asyncio.create_task(sdk.mock_judgment(url, 3000))
         assert await asyncio.to_thread(observed["started"].wait, 2)
         start = time.monotonic()
         task.cancel()
@@ -140,7 +145,7 @@ def test_route_adapter_uses_baml_timeout_and_sanitized_events(provider, monkeypa
 
     url, observations = provider
     monkeypatch.setenv("JEVDRILL_TEST_URL", url)
-    monkeypatch.setattr("jevdrill.integrations.jev.JudgeCandidate", sdk.MockJudgeCandidate)
+    monkeypatch.setattr("jevdrill.integrations.jev.JudgeCandidate", sdk.MockJudgeCandidate_sync)
     retained = []
     policy = {
         "enabled": True,
@@ -192,7 +197,7 @@ def test_observed_partial_usage(provider, monkeypatch, usage, expected, reason):
     if usage is not None:
         observed["body"]["usage"] = usage
     events = []
-    assert sdk.MockObserveCandidate("task-canary", "candidate-canary", 1000, events.append)
+    assert sdk.MockObserveCandidate_sync("task-canary", "candidate-canary", 1000, events.append)
     assert len(events) == len(observed["requests"]) == 1
     rows = jev_usage_measurements(events[0])
     output = rows[2]["measurement_value"]
@@ -216,8 +221,8 @@ def test_observed_request_and_boolean_parity(provider, monkeypatch, score):
     monkeypatch.setenv("JEVDRILL_TEST_URL", url)
     observed["body"]["answers"]["result"]["noul"] = score
     observed["body"]["usage"] = {"input_tokens": 123, "output_tokens": 1}
-    old = sdk.MockJudgeCandidate("task", "candidate", 1000, None)
-    new = sdk.MockObserveCandidate("task", "candidate", 1000, None)
+    old = sdk.MockJudgeCandidate_sync("task", "candidate", 1000, None)
+    new = sdk.MockObserveCandidate_sync("task", "candidate", 1000, None)
     assert old is new is (score >= 0.5)
     assert len(observed["requests"]) == 2
     assert observed["requests"][0] == observed["requests"][1]
@@ -232,7 +237,7 @@ def test_usage_survives_answer_decode_failure(provider, monkeypatch, answers):
     observed["body"] = {"usage": {"input_tokens": 123, "output_tokens": 1}, "answers": answers}
     events = []
     with pytest.raises(BamlError):
-        sdk.MockObserveCandidate("task", "candidate", 1000, events.append)
+        sdk.MockObserveCandidate_sync("task", "candidate", 1000, events.append)
     assert len(events) == len(observed["requests"]) == 1
     assert jev_usage_measurements(events[0])[1]["measurement_value"]["value"] == 123
 
@@ -244,14 +249,14 @@ def test_observed_timeout_and_cancellation(provider, monkeypatch):
     events = []
     start = time.monotonic()
     with pytest.raises(BamlError):
-        sdk.MockObserveCandidate("task", "candidate", 50, events.append)
+        sdk.MockObserveCandidate_sync("task", "candidate", 50, events.append)
     assert time.monotonic() - start < 0.9
     assert not events
     observed["started"].clear()
 
     async def run():
         task = asyncio.create_task(
-            sdk.MockObserveCandidate_async("task", "candidate", 3000, events.append)
+            sdk.MockObserveCandidate("task", "candidate", 3000, events.append)
         )
         assert await asyncio.to_thread(observed["started"].wait, 2)
         task.cancel()
@@ -302,10 +307,10 @@ def test_retained_usage_observation_is_exactly_numeric():
 @pytest.mark.parametrize(
     "call",
     [
-        lambda: sdk.MockObserveCandidate("task", "candidate", 1000, None),
-        lambda: sdk.MockJudgeCandidate("task", "candidate", 1000, None),
-        lambda: sdk.MockIsSuitable("task", "candidate"),
-        lambda: sdk.MockObserveDiscoveryOption("objective", "option", 1000, None),
+        lambda: sdk.MockObserveCandidate_sync("task", "candidate", 1000, None),
+        lambda: sdk.MockJudgeCandidate_sync("task", "candidate", 1000, None),
+        lambda: sdk.MockIsSuitable_sync("task", "candidate"),
+        lambda: sdk.MockObserveDiscoveryOption_sync("objective", "option", 1000, None),
     ],
     ids=[
         "MockObserveCandidate",

@@ -44,25 +44,25 @@ from baml_bridge import define_function as _define_function
 class AiGatewayImageClient(pydantic.BaseModel):
     """
     The Vercel AI Gateway image client: POST {base_url}/image-model.
-    
+
     `client "ai-gateway-images/bfl/flux-2-pro"` in an LLM function constructs
     this class. The gateway fronts many image providers behind one endpoint; the
     model id — including its provider prefix — rides in the `ai-model-id` header,
     not in the body.
-    
+
         function DrawLamp(subject: string) -> image {
             client "ai-gateway-images/bfl/flux-2-pro"
             prompt `A studio photograph of ${subject}.`
         }
-    
+
     Image inputs ARE supported: an image prompt part becomes a `files[]` entry,
     which is how the endpoint does editing and variations —
-    
+
         function Restyle(source: image) -> image {
             client "ai-gateway-images/openai/gpt-image-1"
             prompt `Redraw ${source} in watercolor.`
         }
-    
+
     Audio/video/pdf inputs have no representation and are rejected, as is tool
     calling. (`mask`, the other editing input, has no first-class field yet; pass
     it through `request_body` as `{"mask": {"type": "file", "mediaType": …,
@@ -84,12 +84,13 @@ class AiGatewayImageClient(pydantic.BaseModel):
     headers: typing.Optional[typing.Dict[str, str]] = None
     query_params: typing.Optional[typing.Dict[str, str]] = None
     capture_wire: bool
-    new       = staticmethod(_define_function("vercel.AiGatewayImageClient.new", "sync",  [], ["model", "api_key", "base_url", "n", "size", "aspect_ratio", "seed", "request_body", "headers", "query_params", "capture_wire"], binding_name="new", binding_qualname="AiGatewayImageClient.new", binding_module=__name__))
-    new_async = staticmethod(_define_function("vercel.AiGatewayImageClient.new", "async", [], ["model", "api_key", "base_url", "n", "size", "aspect_ratio", "seed", "request_body", "headers", "query_params", "capture_wire"], binding_name="new_async", binding_qualname="AiGatewayImageClient.new_async", binding_module=__name__))
-    resolved_api_key       = _define_function("vercel.AiGatewayImageClient.resolved_api_key", "sync",  ["self"], binding_name="resolved_api_key", binding_qualname="AiGatewayImageClient.resolved_api_key", binding_module=__name__)
-    resolved_api_key_async = _define_function("vercel.AiGatewayImageClient.resolved_api_key", "async", ["self"], binding_name="resolved_api_key_async", binding_qualname="AiGatewayImageClient.resolved_api_key_async", binding_module=__name__)
-    resolved_base_url       = _define_function("vercel.AiGatewayImageClient.resolved_base_url", "sync",  ["self"], binding_name="resolved_base_url", binding_qualname="AiGatewayImageClient.resolved_base_url", binding_module=__name__)
-    resolved_base_url_async = _define_function("vercel.AiGatewayImageClient.resolved_base_url", "async", ["self"], binding_name="resolved_base_url_async", binding_qualname="AiGatewayImageClient.resolved_base_url_async", binding_module=__name__)
+    timeout: typing.Union[baml.time.Duration, ai.LlmTimeoutOptions, None] = None
+    new      = staticmethod(_define_function("vercel.AiGatewayImageClient.new", "async", [], ["model", "api_key", "base_url", "n", "size", "aspect_ratio", "seed", "request_body", "headers", "query_params", "capture_wire", "timeout"], binding_name="new", binding_qualname="AiGatewayImageClient.new", binding_module=__name__))
+    new_sync = staticmethod(_define_function("vercel.AiGatewayImageClient.new", "sync",  [], ["model", "api_key", "base_url", "n", "size", "aspect_ratio", "seed", "request_body", "headers", "query_params", "capture_wire", "timeout"], binding_name="new_sync", binding_qualname="AiGatewayImageClient.new_sync", binding_module=__name__))
+    resolved_api_key      = _define_function("vercel.AiGatewayImageClient.resolved_api_key", "async", ["self"], binding_name="resolved_api_key", binding_qualname="AiGatewayImageClient.resolved_api_key", binding_module=__name__)
+    resolved_api_key_sync = _define_function("vercel.AiGatewayImageClient.resolved_api_key", "sync",  ["self"], binding_name="resolved_api_key_sync", binding_qualname="AiGatewayImageClient.resolved_api_key_sync", binding_module=__name__)
+    resolved_base_url      = _define_function("vercel.AiGatewayImageClient.resolved_base_url", "async", ["self"], binding_name="resolved_base_url", binding_qualname="AiGatewayImageClient.resolved_base_url", binding_module=__name__)
+    resolved_base_url_sync = _define_function("vercel.AiGatewayImageClient.resolved_base_url", "sync",  ["self"], binding_name="resolved_base_url_sync", binding_qualname="AiGatewayImageClient.resolved_base_url_sync", binding_module=__name__)
 
 
 __all__ = [

@@ -416,8 +416,8 @@ def reduce_manifests(
         if manifest.get("source_stable") is not True:
             errors.append("inputs changed during collection")
         if (
-            manifest.get("bridge_version") != "0.20.1"
-            or manifest.get("compiler_version") != "baml-cli 0.20.1"
+            manifest.get("bridge_version") != "0.28.0"
+            or manifest.get("compiler_version") != "baml-cli 0.28.0"
         ):
             errors.append("tool pin mismatch")
         if not manifest.get("runner_identity") or not manifest.get("architecture"):
@@ -640,6 +640,7 @@ def collect(root: Path, *, extra_test_paths: tuple[str, ...] = ()) -> dict[str, 
     try:
         compiler = subprocess.run(
             [os.environ.get("BAML_CLI", "baml-cli"), "--version"],
+            env={**os.environ, "DO_NOT_TRACK": "1", "BAML_PROFILE": "0"},
             capture_output=True,
             text=True,
             check=True,

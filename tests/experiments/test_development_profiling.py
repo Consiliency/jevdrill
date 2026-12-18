@@ -1,4 +1,4 @@
-"""BAML's call profiler is off in the product process. Each test uses fresh interpreters."""
+"""Neither SDK-first nor product-first imports may record development arguments."""
 
 import json
 import os
@@ -79,7 +79,7 @@ def child(source, cwd, **values):
     env = {
         name: value
         for name, value in os.environ.items()
-        if not name.upper().startswith("BAML_")
+        if not name.upper().startswith(("BAML_", "BOUNDARY_", "JEVDRILL_BAML_"))
         and not name.upper().endswith("_PROXY")
         and not name.upper().endswith("_API_KEY")
     }
@@ -87,6 +87,12 @@ def child(source, cwd, **values):
     with socket.socket() as held:
         held.bind(("127.0.0.1", 0))
         url = f"http://127.0.0.1:{held.getsockname()[1]}"
+        env.update(
+            BAML_HOME=str(cwd / "recording-home"),
+            BOUNDARY_API_URL=url,
+            HOME=str(cwd),
+            USERPROFILE=str(cwd),
+        )
         result = subprocess.run(
             [sys.executable, "-c", source + REPORT, KEY, PROMPT, url],
             cwd=cwd,
@@ -100,16 +106,14 @@ def child(source, cwd, **values):
     return json.loads(result.stdout)
 
 
-def files_holding(directory, text):
-    return [
-        path.relative_to(directory).as_posix()
-        for path in directory.rglob("*")
-        if path.is_file() and text.encode() in path.read_bytes()
-    ]
-
-
-def files_holding_an_argument(directory):
-    return files_holding(directory, KEY) + files_holding(directory, PROMPT)
+def assert_no_recordings(directory):
+    assert not (directory / ".baml").exists()
+    assert not (directory / "recording-home" / "btel").exists()
+    for root, folders, files in directory.walk():
+        assert ".baml" not in folders
+        for name in files:
+            data = (root / name).read_bytes()
+            assert KEY.encode() not in data and PROMPT.encode() not in data, name
 
 
 def test_importing_the_product_creates_no_profile_directory(tmp_path):
@@ -118,30 +122,38 @@ def test_importing_the_product_creates_no_profile_directory(tmp_path):
         "import os\nimport jevdrill.integrations.development\noutcome = 'imported'\n", tmp_path
     )
     assert report["profile"] == "0"
-    assert not (tmp_path / ".baml").exists()
+    assert_no_recordings(tmp_path)
 
 
 def test_a_completion_call_leaves_no_argument_on_disk(tmp_path):
     """A completion call leaves neither its credential nor its prompt on disk."""
     assert child(CALL, tmp_path)["outcome"] == "failed"
-    assert files_holding_an_argument(tmp_path) == []
+    assert_no_recordings(tmp_path)
 
 
 def test_a_request_for_profiling_is_overridden(tmp_path):
     """The same holds when the environment asks for profiling."""
     report = child(CALL, tmp_path, BAML_PROFILE="1")
     assert (report["outcome"], report["profile"]) == ("failed", "0")
-    assert files_holding_an_argument(tmp_path) == []
+    assert_no_recordings(tmp_path)
 
 
-def test_the_profiler_stores_the_arguments_when_it_is_on(tmp_path):
-    """The control for the others: BAML loaded first, with its profiler on, stores both arguments.
-
-    If it fails, the others show nothing.
-    """
-    assert child(BAML_FIRST + CALL, tmp_path)["outcome"] == "failed"
-    assert files_holding(tmp_path / ".baml", KEY)
-    assert files_holding(tmp_path / ".baml", PROMPT)
+def test_sdk_imported_first_cannot_enable_recording(tmp_path):
+    # The key is synthetic and Boundary can only reach the held loopback port.
+    for name, values in (
+        ("unset", {}),
+        ("blank", {"JEVDRILL_BAML_TELEMETRY": ""}),
+        (
+            "high",
+            {
+                "BAML_TELEMETRY": "high",
+                "JEVDRILL_BAML_TELEMETRY": "high",
+                "BOUNDARY_API_KEY": "synthetic-boundary-key",
+            },
+        ),
+    ):
+        assert child(BAML_FIRST + CALL, tmp_path / name, **values)["outcome"] == "failed"
+        assert_no_recordings(tmp_path / name)
 
 
 def test_the_key_call_is_refused_when_baml_was_loaded_first(tmp_path):
@@ -155,8 +167,7 @@ def test_the_key_call_is_refused_when_baml_was_loaded_first(tmp_path):
         report = child(BAML_FIRST + then + RUNNER + calls, tmp_path / name, **values)
         assert report["outcome"] == ["development_profiling_not_known_off"] * 2, name
         assert report["reads"] == 0, name
-        assert files_holding_an_argument(tmp_path / name) == [], name
-    assert not (tmp_path / "set-before" / ".baml").exists()
+        assert_no_recordings(tmp_path / name)
 
 
 def test_the_key_call_is_allowed_when_the_product_is_imported_first(tmp_path):
@@ -165,4 +176,4 @@ def test_the_key_call_is_allowed_when_the_product_is_imported_first(tmp_path):
         report = child(RUNNER + "outcome = answer(complete)\n", tmp_path / name, **values)
         assert report["outcome"] == "development_credential_or_deadline_unavailable", name
         assert (report["reads"], report["profile"]) == (1, "0"), name
-        assert not (tmp_path / name / ".baml").exists(), name
+        assert_no_recordings(tmp_path / name)

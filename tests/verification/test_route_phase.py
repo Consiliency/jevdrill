@@ -38,8 +38,8 @@ def manifest(name):
         "duration_seconds": 1,
         "runner_identity": "fixture",
         "architecture": "fixture",
-        "bridge_version": "0.20.1",
-        "compiler_version": "baml-cli 0.20.1",
+        "bridge_version": "0.28.0",
+        "compiler_version": "baml-cli 0.28.0",
         "tests": {"total": len(assertions), "skipped": 0, "failures": 0, "errors": 0},
         "assertions": assertions,
         "assertions_sha256": runner.command_digest(assertions),
@@ -287,7 +287,7 @@ def test_collected_identities_keep_test_class_names(tmp_path, monkeypatch):
                 "</testsuite></testsuites>"
             )
             return runner.subprocess.CompletedProcess(args, 0, b"passed", b"")
-        return runner.subprocess.CompletedProcess(args, 0, stdout="baml-cli 0.20.1\n")
+        return runner.subprocess.CompletedProcess(args, 0, stdout="baml-cli 0.28.0\n")
 
     monkeypatch.setattr(runner, "commands_for", commands_for)
     monkeypatch.setattr(runner.subprocess, "run", run)
@@ -531,7 +531,7 @@ def test_collection_timeout_retains_progress_and_stack_trace(
             raise runner.subprocess.TimeoutExpired(
                 args, 600, output=b"last-test-name\n", stderr=b"stalled-test-stack\n"
             )
-        return runner.subprocess.CompletedProcess(args, 0, stdout="baml-cli 0.20.1\n")
+        return runner.subprocess.CompletedProcess(args, 0, stdout="baml-cli 0.28.0\n")
 
     monkeypatch.setattr(runner.subprocess, "run", run)
     result = runner.collect(tmp_path)
@@ -663,7 +663,7 @@ def test_windows_collection_overlaps_checks_without_resetting_deadline(
             static_entered.set()
             assert tests_entered.wait(2), "independent checks did not overlap"
         else:
-            return runner.subprocess.CompletedProcess(args, 0, stdout="baml-cli 0.20.1\n")
+            return runner.subprocess.CompletedProcess(args, 0, stdout="baml-cli 0.28.0\n")
         return runner.subprocess.CompletedProcess(args, 0, b"passed", b"")
 
     monkeypatch.setattr(runner.subprocess, "run", run)

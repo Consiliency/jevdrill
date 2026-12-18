@@ -20,8 +20,8 @@ def manifests():
             "os": os_name,
             "python_minor": minor,
             "input_digest": "fixture",
-            "bridge_version": "0.20.1",
-            "compiler_version": "baml-cli 0.20.1",
+            "bridge_version": "0.28.0",
+            "compiler_version": "baml-cli 0.28.0",
             "runner_identity": "synthetic-unit-test",
             "architecture": "synthetic-unit-test",
             "tests": {"total": 1, "skipped": 0},
@@ -43,8 +43,8 @@ def test_reducer_requires_all_platforms():
     "key,value",
     [
         ("input_digest", "stale"),
-        ("compiler_version", "0"),
-        ("bridge_version", "0"),
+        ("compiler_version", "baml-cli 0.28.0-nightly"),
+        ("bridge_version", "0.28.0.dev1"),
         ("python_minor", "3.12"),
         ("execution_kind", "proxy"),
         ("runner_identity", ""),
@@ -65,3 +65,12 @@ def test_reducer_aggregates_independent_failures():
     errors = runner.reduce_manifests(rows, "fixture")
     assert "failed check" in errors
     assert "stale input digest" in errors
+
+
+def test_native_evidence_covers_nested_provider_source(tmp_path):
+    path = tmp_path / "baml_src/ns_typesafe_patch/ns_internal/jev.baml"
+    path.parent.mkdir(parents=True)
+    path.write_text("original")
+    digest = runner.input_digest(tmp_path)
+    path.write_text("changed")
+    assert runner.input_digest(tmp_path) != digest

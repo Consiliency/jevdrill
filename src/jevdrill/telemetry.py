@@ -1,7 +1,7 @@
 """Retain only numeric JEV call measurements; discard provider payloads."""
 
 from baml_sdk import JevUsageObservation
-from baml_sdk.ai.events import LLMCall
+from baml_sdk.ai.events import ModelCall
 
 from .contracts import jev_usage_measurements
 
@@ -25,13 +25,16 @@ def retain_jev_call(event: object) -> dict[str, object] | None:
             reasoning_tokens=None,
         )
         return result
-    if not isinstance(event, LLMCall) or event.provider != "typesafeai":
+    if not isinstance(event, ModelCall) or event.resolved_model.provider != "typesafeai":
         return None
     usage = event.usage
+    timing = event.timing
     return {
         "source": "provider_reported",
-        "duration_ms": _counter(event.timing.duration_ms),
-        "first_output_ms": _counter(event.timing.ttft_ms),
+        "duration_ms": _counter(timing.duration.to_milliseconds_sync())
+        if timing.duration
+        else None,
+        "first_output_ms": _counter(timing.ttft.to_milliseconds_sync()) if timing.ttft else None,
         "input_tokens": _counter(usage.input_tokens) if usage else None,
         "output_tokens": _counter(usage.output_tokens) if usage else None,
         "cached_input_tokens": _counter(usage.cached_input_tokens) if usage else None,

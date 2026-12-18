@@ -29,130 +29,238 @@ if typing.TYPE_CHECKING:
     from .... import baml
     from .... import vendor
 
-
-def transcript_text(j: ai.Journal) -> str:
-    """The journal as labeled text. Claude Code's -p mode takes one prompt, so
-    the conversation folds into it; the CLI's own session state is unused.
-    
-    Raises:
-        SerializationError"""
-async def transcript_text_async(j: ai.Journal) -> str:
-    """The journal as labeled text. Claude Code's -p mode takes one prompt, so
-    the conversation folds into it; the CLI's own session state is unused.
-    
-    Raises:
-        SerializationError"""
+from ...._invocation_types import BamlOptions as _BamlOptions
 
 
-def envelope_schema(output_type: typing.Any) -> typing.Dict[str, typing.Any]:
-    """{outcome: anyOf [T-schema, calls-schema]} — the constrained output that
-    lets one CLI run return either the final result or BAML tool calls. T's
-    $defs lift to the envelope root so its $refs stay valid.
-    
+async def envelope_schema(output_type: typing.Any, with_calls: bool, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, typing.Any]:
+    """The --json-schema contract: {outcome: T}, or {outcome: anyOf [T, calls]}
+    when BAML tools are active so one CLI run can return either the final
+    result or tool calls. The CLI hands this schema to the API as a tool input
+    schema, whose root must be an object, so T always rides the envelope even
+    when it is a scalar, list, or union. T's $defs lift to the envelope root so
+    its $refs stay valid.
+
     Raises:
         Unsupported, DecodeError, SerializationError"""
-async def envelope_schema_async(output_type: typing.Any) -> typing.Dict[str, typing.Any]:
-    """{outcome: anyOf [T-schema, calls-schema]} — the constrained output that
-    lets one CLI run return either the final result or BAML tool calls. T's
-    $defs lift to the envelope root so its $refs stay valid.
-    
+def envelope_schema_sync(output_type: typing.Any, with_calls: bool, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, typing.Any]:
+    """The --json-schema contract: {outcome: T}, or {outcome: anyOf [T, calls]}
+    when BAML tools are active so one CLI run can return either the final
+    result or tool calls. The CLI hands this schema to the API as a tool input
+    schema, whose root must be an object, so T always rides the envelope even
+    when it is a scalar, list, or union. T's $defs lift to the envelope root so
+    its $refs stay valid.
+
     Raises:
         Unsupported, DecodeError, SerializationError"""
 
 
-def _type_schema(t: str) -> typing.Dict[str, typing.Any]: ...
-async def _type_schema_async(t: str) -> typing.Dict[str, typing.Any]: ...
+async def _calls_schema(*, _baml: _BamlOptions | None = None) -> typing.Dict[str, typing.Any]:
+    """{calls: [{id, name, args}]}: the tool-request arm of the envelope."""
+def _calls_schema_sync(*, _baml: _BamlOptions | None = None) -> typing.Dict[str, typing.Any]:
+    """{calls: [{id, name, args}]}: the tool-request arm of the envelope."""
 
 
-def tool_protocol(tb: ai.tools.Toolbox) -> str:
+async def _type_schema(t: str, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, typing.Any]: ...
+def _type_schema_sync(t: str, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, typing.Any]: ...
+
+
+async def tool_protocol(tb: ai.tools.Toolbox, *, _baml: _BamlOptions | None = None) -> str:
     """The envelope protocol, appended to the prompt when BAML tools are active.
-    The guidance about never repeating a successful call is load-bearing:
-    each invoke is a fresh CLI process, and the conversation text is the only
-    memory it has.
-    
+
     Raises:
         SerializationError"""
-async def tool_protocol_async(tb: ai.tools.Toolbox) -> str:
+def tool_protocol_sync(tb: ai.tools.Toolbox, *, _baml: _BamlOptions | None = None) -> str:
     """The envelope protocol, appended to the prompt when BAML tools are active.
-    The guidance about never repeating a successful call is load-bearing:
-    each invoke is a fresh CLI process, and the conversation text is the only
-    memory it has.
-    
+
     Raises:
         SerializationError"""
 
 
-def _read_result(p: baml.sys.Process) -> baml.json.json:
-    """(internal) Consume the live JSONL stream: log every event as it arrives, return the
-    terminal result event.
-    
+async def _write_prompt(p: baml.sys.Subprocess, prompt: str, *, _baml: _BamlOptions | None = None) -> typing.Optional[str]:
+    """(internal) Write the whole prompt to the CLI's stdin, then close it so the
+    CLI sees EOF.
+
     Raises:
-        ParseFailed"""
-async def _read_result_async(p: baml.sys.Process) -> baml.json.json:
-    """(internal) Consume the live JSONL stream: log every event as it arrives, return the
-    terminal result event.
-    
+        Io"""
+def _write_prompt_sync(p: baml.sys.Subprocess, prompt: str, *, _baml: _BamlOptions | None = None) -> typing.Optional[str]:
+    """(internal) Write the whole prompt to the CLI's stdin, then close it so the
+    CLI sees EOF.
+
     Raises:
-        ParseFailed"""
+        Io"""
 
 
-def _preview(text: str) -> str: ...
-async def _preview_async(text: str) -> str: ...
+async def _read_result(p: baml.sys.Subprocess, content: bool, *, _baml: _BamlOptions | None = None) -> baml.json.json:
+    """(internal) Consume the live JSONL stream: log every event as it arrives, return the
+    terminal result event. `content` lets the log show previews of model text.
+
+    Raises:
+        Io, InvalidResponse"""
+def _read_result_sync(p: baml.sys.Subprocess, content: bool, *, _baml: _BamlOptions | None = None) -> baml.json.json:
+    """(internal) Consume the live JSONL stream: log every event as it arrives, return the
+    terminal result event. `content` lets the log show previews of model text.
+
+    Raises:
+        Io, InvalidResponse"""
 
 
-def _log_cc_event(raw: baml.json.json) -> None:
-    """(internal) One log line per Claude Code JSONL event: the harness's own transcript."""
-async def _log_cc_event_async(raw: baml.json.json) -> None:
-    """(internal) One log line per Claude Code JSONL event: the harness's own transcript."""
+async def _log_cc_event(raw: baml.json.json, content: bool, *, _baml: _BamlOptions | None = None) -> None:
+    """(internal) One log line per Claude Code JSONL event: the harness's own
+    transcript. Model text appears only as a preview, and only with `content`."""
+def _log_cc_event_sync(raw: baml.json.json, content: bool, *, _baml: _BamlOptions | None = None) -> None:
+    """(internal) One log line per Claude Code JSONL event: the harness's own
+    transcript. Model text appears only as a preview, and only with `content`."""
 
 
-def mcp_config_json(c: vendor.claude_code.ClaudeCodeClient) -> typing.Optional[str]:
-    """The client's mcp_servers as one --mcp-config JSON string, or null when no
+async def _block_summary(b: baml.json.json, content: bool, *, _baml: _BamlOptions | None = None) -> str:
+    """(internal) One content block in an event's log line: its kind, with a
+    preview of text and thinking only when `content` is set."""
+def _block_summary_sync(b: baml.json.json, content: bool, *, _baml: _BamlOptions | None = None) -> str:
+    """(internal) One content block in an event's log line: its kind, with a
+    preview of text and thinking only when `content` is set."""
+
+
+async def mcp_config_json(c: vendor.claude_code.ClaudeCodeClient, *, _baml: _BamlOptions | None = None) -> typing.Optional[str]:
+    """The client's mcp_servers as the --mcp-config file's JSON, or null when no
     server is attached. The map is read here, at render time, so a server
     added between turns rides the next turn's process.
-    
+
     Raises:
         SerializationError"""
-async def mcp_config_json_async(c: vendor.claude_code.ClaudeCodeClient) -> typing.Optional[str]:
-    """The client's mcp_servers as one --mcp-config JSON string, or null when no
+def mcp_config_json_sync(c: vendor.claude_code.ClaudeCodeClient, *, _baml: _BamlOptions | None = None) -> typing.Optional[str]:
+    """The client's mcp_servers as the --mcp-config file's JSON, or null when no
     server is attached. The map is read here, at render time, so a server
     added between turns rides the next turn's process.
-    
+
     Raises:
         SerializationError"""
 
 
-def allowed_mcp_tools(c: vendor.claude_code.ClaudeCodeClient) -> str:
+async def allowed_mcp_tools(c: vendor.claude_code.ClaudeCodeClient, *, _baml: _BamlOptions | None = None) -> str:
     """One mcp__<name> entry per attached server: the --allowedTools value that
     permits every tool the server provides."""
-async def allowed_mcp_tools_async(c: vendor.claude_code.ClaudeCodeClient) -> str:
+def allowed_mcp_tools_sync(c: vendor.claude_code.ClaudeCodeClient, *, _baml: _BamlOptions | None = None) -> str:
     """One mcp__<name> entry per attached server: the --allowedTools value that
     permits every tool the server provides."""
 
 
-def invoke(c: vendor.claude_code.ClaudeCodeClient, input: ai.ModelTurnInput) -> ai.ModelTurn:
-    """One model turn = one CLI run: assemble the prompt, exec, normalize.
-    
+async def command_args(c: vendor.claude_code.ClaudeCodeClient, schema: baml.json.json, mcp_config: typing.Optional[str], *, _baml: _BamlOptions | None = None) -> typing.List[str]:
+    """(internal) The CLI's argv. `mcp_config` is the path of the --mcp-config
+    file, or null when no server is attached.
+
     Raises:
-        Timeout, Unsupported, DecodeError, SerializationError, InvalidRequest, NetworkFailure, ParseFailed, PromptRenderError, Refused"""
-async def invoke_async(c: vendor.claude_code.ClaudeCodeClient, input: ai.ModelTurnInput) -> ai.ModelTurn:
-    """One model turn = one CLI run: assemble the prompt, exec, normalize.
-    
+        SerializationError"""
+def command_args_sync(c: vendor.claude_code.ClaudeCodeClient, schema: baml.json.json, mcp_config: typing.Optional[str], *, _baml: _BamlOptions | None = None) -> typing.List[str]:
+    """(internal) The CLI's argv. `mcp_config` is the path of the --mcp-config
+    file, or null when no server is attached.
+
     Raises:
-        Timeout, Unsupported, DecodeError, SerializationError, InvalidRequest, NetworkFailure, ParseFailed, PromptRenderError, Refused"""
+        SerializationError"""
+
+
+async def invoke(c: vendor.claude_code.ClaudeCodeClient, input: ai.ModelTurnInput, *, _baml: _BamlOptions | None = None) -> ai.ModelTurn:
+    """One model turn = one CLI run: assemble the prompt, exec, normalize.
+
+    Raises:
+        InvalidArgument, Io, Timeout, Unsupported, DecodeError, SerializationError, InvalidRequest, InvalidResponse, NetworkFailure, ParseFailed, PromptRenderError, ProviderError"""
+def invoke_sync(c: vendor.claude_code.ClaudeCodeClient, input: ai.ModelTurnInput, *, _baml: _BamlOptions | None = None) -> ai.ModelTurn:
+    """One model turn = one CLI run: assemble the prompt, exec, normalize.
+
+    Raises:
+        InvalidArgument, Io, Timeout, Unsupported, DecodeError, SerializationError, InvalidRequest, InvalidResponse, NetworkFailure, ParseFailed, PromptRenderError, ProviderError"""
+
+
+async def stdin_message(parts: typing.List[ai.internal.HarnessPart], *, _baml: _BamlOptions | None = None) -> str:
+    """(internal) One CLI run's whole input as the single stream-json user
+    message the CLI reads on stdin (`--input-format stream-json`), newline
+    terminated. Every prompt takes this path, text-only or not: argv cannot
+    carry media, Linux caps one argument at 128 KiB and macOS the whole argv
+    at 1 MiB, and an argv prompt that starts with `-` parses as an option.
+    Exactly one message: the CLI runs one turn, and emits one result, per
+    stdin message.
+
+    Raises:
+        InvalidArgument, Timeout, SerializationError, InvalidRequest, NetworkFailure"""
+def stdin_message_sync(parts: typing.List[ai.internal.HarnessPart], *, _baml: _BamlOptions | None = None) -> str:
+    """(internal) One CLI run's whole input as the single stream-json user
+    message the CLI reads on stdin (`--input-format stream-json`), newline
+    terminated. Every prompt takes this path, text-only or not: argv cannot
+    carry media, Linux caps one argument at 128 KiB and macOS the whole argv
+    at 1 MiB, and an argv prompt that starts with `-` parses as an option.
+    Exactly one message: the CLI runs one turn, and emits one result, per
+    stdin message.
+
+    Raises:
+        InvalidArgument, Timeout, SerializationError, InvalidRequest, NetworkFailure"""
+
+
+async def content_blocks(parts: typing.List[ai.internal.HarnessPart], *, _baml: _BamlOptions | None = None) -> typing.List[baml.json.json]:
+    """(internal) The turn's input as Messages API content blocks: consecutive
+    text joins into one text block, and each media part lowers in place.
+
+    Raises:
+        InvalidArgument, Timeout, InvalidRequest, NetworkFailure"""
+def content_blocks_sync(parts: typing.List[ai.internal.HarnessPart], *, _baml: _BamlOptions | None = None) -> typing.List[baml.json.json]:
+    """(internal) The turn's input as Messages API content blocks: consecutive
+    text joins into one text block, and each media part lowers in place.
+
+    Raises:
+        InvalidArgument, Timeout, InvalidRequest, NetworkFailure"""
+
+
+async def _push_text(blocks: typing.List[baml.json.json], text: str, *, _baml: _BamlOptions | None = None) -> None:
+    """(internal) The API rejects empty and whitespace-only text blocks, and a
+    rendered prompt routinely produces them around media parts."""
+def _push_text_sync(blocks: typing.List[baml.json.json], text: str, *, _baml: _BamlOptions | None = None) -> None:
+    """(internal) The API rejects empty and whitespace-only text blocks, and a
+    rendered prompt routinely produces them around media parts."""
+
+
+async def _media_block(media: ai.MediaPart, *, _baml: _BamlOptions | None = None) -> baml.json.json:
+    """(internal) One media part as a content block, shaped as the Messages API
+    takes it: a URL source passes through, anything else is base64. The CLI
+    has no audio or video input, so those are a typed error, never a silent
+    placeholder.
+
+    Raises:
+        InvalidArgument, Timeout, InvalidRequest, NetworkFailure"""
+def _media_block_sync(media: ai.MediaPart, *, _baml: _BamlOptions | None = None) -> baml.json.json:
+    """(internal) One media part as a content block, shaped as the Messages API
+    takes it: a URL source passes through, anything else is base64. The CLI
+    has no audio or video input, so those are a typed error, never a silent
+    placeholder.
+
+    Raises:
+        InvalidArgument, Timeout, InvalidRequest, NetworkFailure"""
+
+
+async def _supported_image_mime(mime: str, *, _baml: _BamlOptions | None = None) -> bool:
+    """(internal) The four image media types the Messages API accepts on a
+    base64 source; anything else is a 400 once the CLI sends it."""
+def _supported_image_mime_sync(mime: str, *, _baml: _BamlOptions | None = None) -> bool:
+    """(internal) The four image media types the Messages API accepts on a
+    base64 source; anything else is a 400 once the CLI sends it."""
+
+
+async def _reject(detail: str, *, _baml: _BamlOptions | None = None) -> ai.errors.InvalidRequest: ...
+def _reject_sync(detail: str, *, _baml: _BamlOptions | None = None) -> ai.errors.InvalidRequest: ...
 
 
 __all__ = [
-    "transcript_text",
-    "transcript_text_async",
     "envelope_schema",
-    "envelope_schema_async",
+    "envelope_schema_sync",
     "tool_protocol",
-    "tool_protocol_async",
+    "tool_protocol_sync",
     "mcp_config_json",
-    "mcp_config_json_async",
+    "mcp_config_json_sync",
     "allowed_mcp_tools",
-    "allowed_mcp_tools_async",
+    "allowed_mcp_tools_sync",
+    "command_args",
+    "command_args_sync",
     "invoke",
-    "invoke_async",
+    "invoke_sync",
+    "stdin_message",
+    "stdin_message_sync",
+    "content_blocks",
+    "content_blocks_sync",
 ]

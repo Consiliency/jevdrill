@@ -10,15 +10,13 @@ from uuid import uuid4
 
 from baml_bridge.errors import BamlError
 
-from baml_sdk import (
-    JevUsageObservation,
-    ObserveDiscoveryOption,
-    candidate_request_shape,
-    development_discovery_request_shape,
-    development_task_request_shape,
-    discovery_request_shape,
-)
-from baml_sdk import ObserveCandidate as JudgeCandidate
+from baml_sdk import JevUsageObservation
+from baml_sdk import ObserveCandidate_sync as JudgeCandidate
+from baml_sdk import ObserveDiscoveryOption_sync as ObserveDiscoveryOption
+from baml_sdk import candidate_request_shape_sync as candidate_request_shape
+from baml_sdk import development_discovery_request_shape_sync as development_discovery_request_shape
+from baml_sdk import development_task_request_shape_sync as development_task_request_shape
+from baml_sdk import discovery_request_shape_sync as discovery_request_shape
 
 from ..contracts import ContractError, canonical_digest, jev_usage_measurements, parse_contract
 

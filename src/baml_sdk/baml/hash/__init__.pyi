@@ -23,25 +23,30 @@ from __future__ import annotations
 
 import typing
 import typing_extensions
-import pydantic
+
+from ..._invocation_types import BamlOptions as _BamlOptions
+
+from baml_bridge import BamlOpaque as _BamlOpaque
 
 
-def new(types: typing.List[typing.Any]) -> Type:
-    """Raises:
-        CompilationError"""
-async def new_async(types: typing.List[typing.Any]) -> Type:
-    """Raises:
-        CompilationError"""
-
-
-class Type(pydantic.BaseModel):
-    field_ty: typing.Any = pydantic.Field(alias="_ty")
-    def member_types(self) -> typing.List[typing.Any]: ...
-    async def member_types_async(self) -> typing.List[typing.Any]: ...
+class DefaultHasher(_BamlOpaque):
+    @staticmethod
+    async def new(*, _baml: _BamlOptions | None = None) -> DefaultHasher: ...
+    @staticmethod
+    def new_sync(*, _baml: _BamlOptions | None = None) -> DefaultHasher: ...
 
 
 __all__ = [
-    "new",
-    "new_async",
-    "Type",
+    "DefaultHasher",
 ]
+
+class Hasher:
+    __baml_interface_fqn__: str
+
+    def __new__(cls, *args: typing.Any, **kwargs: typing.Any) -> typing.NoReturn: ...
+
+    @classmethod
+    def __class_getitem__(cls, args: typing.Any) -> typing.Any: ...
+
+
+__all__ += ["Hasher"]

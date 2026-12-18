@@ -30,14 +30,16 @@ if typing.TYPE_CHECKING:
     from ... import baml
     from ...baml import UNSET as UNSET
 
+from ..._invocation_types import BamlOptions as _BamlOptions
+
 
 T = typing.TypeVar("T")
 
 
-def resolve_credential(cred: typing.Optional[ai.Credential], env_fallback: typing.Optional[str]) -> typing.Optional[str]:
+async def resolve_credential(cred: typing.Optional[ai.Credential], env_fallback: typing.Optional[str], *, _baml: _BamlOptions | None = None) -> typing.Optional[str]:
     """Collapse a client's `ai.Credential?` option to the value to put on the
     wire, reading the environment at REQUEST time (never at construction).
-    
+
       * a literal string resolves to itself, unless it is blank — a
         whitespace-only credential is treated as "not configured" so the rest of
         the chain can supply one;
@@ -47,22 +49,22 @@ def resolve_credential(cred: typing.Optional[ai.Credential], env_fallback: typin
       * `null` falls back to `env_fallback`, the provider's canonical variable
         name, looked up with `baml.env.get`. A `null` `env_fallback` means the
         provider has no canonical variable and the result is `null`.
-    
+
     A BLANK value is "not configured" at EVERY rung, not just the literal one:
     `export OPENAI_API_KEY=` otherwise resolved to `""` and every client built
     `Authorization: Bearer ` — a provider 401 in place of the local "no
     credential configured" error the same client raises when the variable is
     absent entirely. The two spellings of "I did not set this" now behave alike.
-    
+
     This IS the whole chain a client needs: explicit credential (a literal or an
     `env.NAME` ref) → the provider's canonical variable (`env_fallback`).
-    
+
     Raises:
         Io, ParseError"""
-async def resolve_credential_async(cred: typing.Optional[ai.Credential], env_fallback: typing.Optional[str]) -> typing.Optional[str]:
+def resolve_credential_sync(cred: typing.Optional[ai.Credential], env_fallback: typing.Optional[str], *, _baml: _BamlOptions | None = None) -> typing.Optional[str]:
     """Collapse a client's `ai.Credential?` option to the value to put on the
     wire, reading the environment at REQUEST time (never at construction).
-    
+
       * a literal string resolves to itself, unless it is blank — a
         whitespace-only credential is treated as "not configured" so the rest of
         the chain can supply one;
@@ -72,67 +74,101 @@ async def resolve_credential_async(cred: typing.Optional[ai.Credential], env_fal
       * `null` falls back to `env_fallback`, the provider's canonical variable
         name, looked up with `baml.env.get`. A `null` `env_fallback` means the
         provider has no canonical variable and the result is `null`.
-    
+
     A BLANK value is "not configured" at EVERY rung, not just the literal one:
     `export OPENAI_API_KEY=` otherwise resolved to `""` and every client built
     `Authorization: Bearer ` — a provider 401 in place of the local "no
     credential configured" error the same client raises when the variable is
     absent entirely. The two spellings of "I did not set this" now behave alike.
-    
+
     This IS the whole chain a client needs: explicit credential (a literal or an
     `env.NAME` ref) → the provider's canonical variable (`env_fallback`).
-    
+
     Raises:
         Io, ParseError"""
 
 
-def redact_url_secrets(text: str) -> str:
-    """Scrub credential-bearing query parameters out of free text before it becomes
-    an `ai.errors.Failure.detail`.
-    
-    Providers that authenticate through the URL — Vertex AI express mode puts
-    the key in `?key=…` — would otherwise leak it: the native HTTP layer renders
-    `reqwest::Error`, whose `Display` embeds the request URL, straight into the
-    transport-failure message."""
-async def redact_url_secrets_async(text: str) -> str:
-    """Scrub credential-bearing query parameters out of free text before it becomes
-    an `ai.errors.Failure.detail`.
-    
-    Providers that authenticate through the URL — Vertex AI express mode puts
-    the key in `?key=…` — would otherwise leak it: the native HTTP layer renders
-    `reqwest::Error`, whose `Display` embeds the request URL, straight into the
-    transport-failure message."""
+async def redact_url_secrets(text: str, *, _baml: _BamlOptions | None = None) -> str:
+    """Scrub credentials out of free text before it becomes an
+    `ai.errors.Failure.detail` or a captured request's URL, replacing them
+    with `REDACTED`: in every URL its userinfo, fragment and the value of each
+    credential-named query parameter (`key=`, `api_key=`, `access_token=`,
+    `X-Amz-Signature=`, `sig=`, …), and outside a URL the value of each
+    credential-named assignment (`api_key=…`, `api_key="…"`,
+    `"api_key": "…"`, `Authorization: Bearer …`). Other values, such as
+    `api-version=`, are kept, so a credential under a name that does not look
+    like one is not caught."""
+def redact_url_secrets_sync(text: str, *, _baml: _BamlOptions | None = None) -> str:
+    """Scrub credentials out of free text before it becomes an
+    `ai.errors.Failure.detail` or a captured request's URL, replacing them
+    with `REDACTED`: in every URL its userinfo, fragment and the value of each
+    credential-named query parameter (`key=`, `api_key=`, `access_token=`,
+    `X-Amz-Signature=`, `sig=`, …), and outside a URL the value of each
+    credential-named assignment (`api_key=…`, `api_key="…"`,
+    `"api_key": "…"`, `Authorization: Bearer …`). Other values, such as
+    `api-version=`, are kept, so a credential under a name that does not look
+    like one is not caught."""
 
 
-def redact_request_headers(headers: typing.Dict[str, str]) -> typing.Dict[str, str]:
-    """Replace credential-bearing request headers with "REDACTED" before a
-    request snapshot rides an `ai.events.LLMCall`. Unlike previews, the
-    request `invoke` actually sends DOES carry auth headers (`x-api-key`,
-    `authorization`, Azure's `api-key`, ...), so captured requests must be
-    scrubbed. Matching is case-insensitive; values are replaced, names kept."""
-async def redact_request_headers_async(headers: typing.Dict[str, str]) -> typing.Dict[str, str]:
-    """Replace credential-bearing request headers with "REDACTED" before a
-    request snapshot rides an `ai.events.LLMCall`. Unlike previews, the
-    request `invoke` actually sends DOES carry auth headers (`x-api-key`,
-    `authorization`, Azure's `api-key`, ...), so captured requests must be
-    scrubbed. Matching is case-insensitive; values are replaced, names kept."""
+async def transport_failure(provider: str, error: baml.errors.Io, *, _baml: _BamlOptions | None = None) -> ai.errors.NetworkFailure:
+    """The failure for a request whose transport failed before any response
+    arrived, from the `baml.errors.Io` the HTTP call raised. Its message can
+    name the request URL, so it is passed through `redact_url_secrets`."""
+def transport_failure_sync(provider: str, error: baml.errors.Io, *, _baml: _BamlOptions | None = None) -> ai.errors.NetworkFailure:
+    """The failure for a request whose transport failed before any response
+    arrived, from the `baml.errors.Io` the HTTP call raised. Its message can
+    name the request URL, so it is passed through `redact_url_secrets`."""
 
 
-def credential_sources(cred: typing.Optional[ai.Credential], canonical_env: typing.Optional[str]) -> str:
+async def sse_failure(provider: str, error: baml.errors.Io, *, _baml: _BamlOptions | None = None) -> typing.Any:
+    """The failure for a `baml.http.send_sse` call that could not open its stream.
+
+    `send_sse` rejects a non-2xx response itself, with a `baml.errors.Io` whose
+    message is "SSE request failed with status N: body". The status is recovered
+    and classified by `ai.errors.classify_http`, as for a unary request, so a
+    400 or 401 is never a retry-safe `NetworkFailure`, and the body is kept as
+    the provider sent it. Any other `Io` is a `transport_failure`."""
+def sse_failure_sync(provider: str, error: baml.errors.Io, *, _baml: _BamlOptions | None = None) -> typing.Any:
+    """The failure for a `baml.http.send_sse` call that could not open its stream.
+
+    `send_sse` rejects a non-2xx response itself, with a `baml.errors.Io` whose
+    message is "SSE request failed with status N: body". The status is recovered
+    and classified by `ai.errors.classify_http`, as for a unary request, so a
+    400 or 401 is never a retry-safe `NetworkFailure`, and the body is kept as
+    the provider sent it. Any other `Io` is a `transport_failure`."""
+
+
+async def redact_request_headers(headers: typing.Dict[str, str], *, _baml: _BamlOptions | None = None) -> typing.Dict[str, str]:
+    """Sanitize request headers before a request snapshot rides an
+    `ai.events.ModelCall`: the value of each credential-named header
+    (`authorization`, `x-api-key`, an APIM `ocp-apim-subscription-key`,
+    `x-amz-security-token`, `cookie`, …) is replaced with `REDACTED`, and the
+    rest are kept. Unlike previews, the request `invoke` actually sends DOES
+    carry auth headers. Names are kept."""
+def redact_request_headers_sync(headers: typing.Dict[str, str], *, _baml: _BamlOptions | None = None) -> typing.Dict[str, str]:
+    """Sanitize request headers before a request snapshot rides an
+    `ai.events.ModelCall`: the value of each credential-named header
+    (`authorization`, `x-api-key`, an APIM `ocp-apim-subscription-key`,
+    `x-amz-security-token`, `cookie`, …) is replaced with `REDACTED`, and the
+    rest are kept. Unlike previews, the request `invoke` actually sends DOES
+    carry auth headers. Names are kept."""
+
+
+async def credential_sources(cred: typing.Optional[ai.Credential], canonical_env: typing.Optional[str], *, _baml: _BamlOptions | None = None) -> str:
     """The environment variables a credential chain consulted, as a readable list,
     for the "no credential configured" error a client raises when the whole
     chain came back empty.
-    
+
     The point is the `Ref` arm: `api_key = env.MY_KEY` pointing at an UNSET
     variable resolves to `null` and falls through to the rest of the chain, so
     without this the error would name only the provider's canonical variable and
     never mention the one the caller actually asked for. Values are never
     included — only names."""
-async def credential_sources_async(cred: typing.Optional[ai.Credential], canonical_env: typing.Optional[str]) -> str:
+def credential_sources_sync(cred: typing.Optional[ai.Credential], canonical_env: typing.Optional[str], *, _baml: _BamlOptions | None = None) -> str:
     """The environment variables a credential chain consulted, as a readable list,
     for the "no credential configured" error a client raises when the whole
     chain came back empty.
-    
+
     The point is the `Ref` arm: `api_key = env.MY_KEY` pointing at an UNSET
     variable resolves to `null` and falls through to the rest of the chain, so
     without this the error would name only the provider's canonical variable and
@@ -140,61 +176,91 @@ async def credential_sources_async(cred: typing.Optional[ai.Credential], canonic
     included — only names."""
 
 
-def send_as(req: baml.http.Request, provider: str, *, request_timeout_ms: typing.Union[int, None, UNSET] = None, _types: dict[str, typing.Any]) -> T:
+async def unset_credentials_note(options: typing.Dict[str, typing.Optional[ai.Credential]], *, _baml: _BamlOptions | None = None) -> str:
+    """A note for an error raised after a client moved past credential options
+    that were configured as `env.NAME` but read nothing: such an option counts
+    as not configured (see `resolve_credential`), so the error comes from a
+    later source and would not otherwise mention it. `options` maps each
+    option's name to its value. Empty when no option is affected. Only
+    variable names are included, never values.
+
+    Raises:
+        Io, ParseError"""
+def unset_credentials_note_sync(options: typing.Dict[str, typing.Optional[ai.Credential]], *, _baml: _BamlOptions | None = None) -> str:
+    """A note for an error raised after a client moved past credential options
+    that were configured as `env.NAME` but read nothing: such an option counts
+    as not configured (see `resolve_credential`), so the error comes from a
+    later source and would not otherwise mention it. `options` maps each
+    option's name to its value. Empty when no option is affected. Only
+    variable names are included, never values.
+
+    Raises:
+        Io, ParseError"""
+
+
+async def send_as(req: baml.http.Request, provider: str, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
     """Send, classify non-2xx via `ai.errors.classify_http`, decode the body as T.
     T = json-shaped envelope class; unknown fields are ignored by the decoder.
-    A null or non-positive timeout preserves the transport's unbounded default.
-    
+    The request runs under its own `timeout` and `connect_timeout` (see
+    `baml.http.Request`); a client puts its `ai.LlmTimeoutOptions` there.
+
     Raises:
-        Timeout"""
-async def send_as_async(req: baml.http.Request, provider: str, *, request_timeout_ms: typing.Union[int, None, UNSET] = None, _types: dict[str, typing.Any]) -> T:
+        InvalidArgument, Timeout"""
+def send_as_sync(req: baml.http.Request, provider: str, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
     """Send, classify non-2xx via `ai.errors.classify_http`, decode the body as T.
     T = json-shaped envelope class; unknown fields are ignored by the decoder.
-    A null or non-positive timeout preserves the transport's unbounded default.
-    
+    The request runs under its own `timeout` and `connect_timeout` (see
+    `baml.http.Request`); a client puts its `ai.LlmTimeoutOptions` there.
+
     Raises:
-        Timeout"""
+        InvalidArgument, Timeout"""
 
 
 class SentAs(pydantic.BaseModel, typing.Generic[T]):
     value: T
-    call: ai.events.LLMCall
+    call: ai.events.ModelCall
 
 
-def send_as_with_wire(req: baml.http.Request, provider: str, client_name: str, *, capture_wire: typing.Union[bool, UNSET] = True, request_timeout_ms: typing.Union[int, None, UNSET] = None, _types: dict[str, typing.Any]) -> SentAs[T]:
-    """Same contract as `send_as`, plus the LLMCall wire record. On a non-2xx or
-    transport failure this still throws the same classified error `send_as`
-    throws — composite clients build failed-leg records from the error itself
-    (`_failed_leg_call`), so no record accompanies a throw. `capture_wire`
+async def send_as_with_wire(req: baml.http.Request, model: ai.events.ModelKey, *, capture_wire: typing.Union[bool, UNSET] = True, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> SentAs[T]:
+    """Same contract as `send_as`, plus the ModelCall record billed to `model`;
+    its `usage` and resolved model are the caller's to fill once it decodes the
+    response (`ai.internal.with_own_call`). On a non-2xx or transport failure
+    this still throws the same classified error `send_as` throws — composite
+    clients build failed attempts from the error itself (`_failed_attempt`),
+    so no record accompanies a throw. `capture_wire`
     gates the request/response bodies; status, headers, and timing are always
-    recorded. The request URL and captured response body are redacted with
-    `redact_url_secrets` before storing.
-    
+    recorded. The request's URL and headers are redacted
+    (`redact_url_secrets`, `redact_request_headers`) before storing; bodies are
+    stored as sent and received.
+
     Raises:
-        Timeout"""
-async def send_as_with_wire_async(req: baml.http.Request, provider: str, client_name: str, *, capture_wire: typing.Union[bool, UNSET] = True, request_timeout_ms: typing.Union[int, None, UNSET] = None, _types: dict[str, typing.Any]) -> SentAs[T]:
-    """Same contract as `send_as`, plus the LLMCall wire record. On a non-2xx or
-    transport failure this still throws the same classified error `send_as`
-    throws — composite clients build failed-leg records from the error itself
-    (`_failed_leg_call`), so no record accompanies a throw. `capture_wire`
+        InvalidArgument, Timeout"""
+def send_as_with_wire_sync(req: baml.http.Request, model: ai.events.ModelKey, *, capture_wire: typing.Union[bool, UNSET] = True, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> SentAs[T]:
+    """Same contract as `send_as`, plus the ModelCall record billed to `model`;
+    its `usage` and resolved model are the caller's to fill once it decodes the
+    response (`ai.internal.with_own_call`). On a non-2xx or transport failure
+    this still throws the same classified error `send_as` throws — composite
+    clients build failed attempts from the error itself (`_failed_attempt`),
+    so no record accompanies a throw. `capture_wire`
     gates the request/response bodies; status, headers, and timing are always
-    recorded. The request URL and captured response body are redacted with
-    `redact_url_secrets` before storing.
-    
+    recorded. The request's URL and headers are redacted
+    (`redact_url_secrets`, `redact_request_headers`) before storing; bodies are
+    stored as sent and received.
+
     Raises:
-        Timeout"""
+        InvalidArgument, Timeout"""
 
 
-def render_output_format(t: typing.Any) -> str:
+async def render_output_format(t: typing.Any, *, _baml: _BamlOptions | None = None) -> str:
     """The return type's schema as prompt text, in the standard dialect —
     exactly what ${ctx.output_format()} renders in an LLM function block.
-    
+
     Raises:
         CompilationError"""
-async def render_output_format_async(t: typing.Any) -> str:
+def render_output_format_sync(t: typing.Any, *, _baml: _BamlOptions | None = None) -> str:
     """The return type's schema as prompt text, in the standard dialect —
     exactly what ${ctx.output_format()} renders in an LLM function block.
-    
+
     Raises:
         CompilationError"""
 
@@ -205,59 +271,63 @@ class ResolvedMedia(pydantic.BaseModel):
     mime_type: str
 
 
-def resolve_media(media: ai.MediaPart, fetch_url: bool) -> ResolvedMedia:
+async def resolve_media(media: typing.Any, fetch_url: bool, *, _baml: _BamlOptions | None = None) -> ResolvedMedia:
     """Resolve BAML media for provider request lowering. This mirrors the media
-    resolution pass in `sys_llm`: local files become base64, existing base64 is
-    retained, and URL fetching is selected by the provider.
-    
+    resolution pass in `sys_llm`: content the value holds is used, and URL
+    fetching is selected by the provider. A URL the provider takes as is is
+    never fetched, and content already loaded from a URL is sent only to a
+    provider that wants bytes.
+
     Raises:
-        InvalidArgument, Io, Timeout, NetworkFailure"""
-async def resolve_media_async(media: ai.MediaPart, fetch_url: bool) -> ResolvedMedia:
+        InvalidArgument, Timeout, NetworkFailure"""
+def resolve_media_sync(media: typing.Any, fetch_url: bool, *, _baml: _BamlOptions | None = None) -> ResolvedMedia:
     """Resolve BAML media for provider request lowering. This mirrors the media
-    resolution pass in `sys_llm`: local files become base64, existing base64 is
-    retained, and URL fetching is selected by the provider.
-    
+    resolution pass in `sys_llm`: content the value holds is used, and URL
+    fetching is selected by the provider. A URL the provider takes as is is
+    never fetched, and content already loaded from a URL is sent only to a
+    provider that wants bytes.
+
     Raises:
-        InvalidArgument, Io, Timeout, NetworkFailure"""
+        InvalidArgument, Timeout, NetworkFailure"""
 
 
-def resolve_media_preview(media: ai.MediaPart) -> ResolvedMedia:
-    """Resolve media for a request preview without reading a file or fetching a
-    URL. Existing base64 and `data:` payloads are preserved; provider-specific
-    renderers decide whether an ordinary URL is supported on their wire form.
-    
+async def resolve_media_preview(media: typing.Any, *, _baml: _BamlOptions | None = None) -> ResolvedMedia:
+    """Resolve media for a request preview without fetching a URL. Existing base64
+    and `data:` payloads are preserved; provider-specific renderers decide
+    whether an ordinary URL is supported on their wire form.
+
     Raises:
         PreviewUnsupported"""
-async def resolve_media_preview_async(media: ai.MediaPart) -> ResolvedMedia:
-    """Resolve media for a request preview without reading a file or fetching a
-    URL. Existing base64 and `data:` payloads are preserved; provider-specific
-    renderers decide whether an ordinary URL is supported on their wire form.
-    
+def resolve_media_preview_sync(media: typing.Any, *, _baml: _BamlOptions | None = None) -> ResolvedMedia:
+    """Resolve media for a request preview without fetching a URL. Existing base64
+    and `data:` payloads are preserved; provider-specific renderers decide
+    whether an ordinary URL is supported on their wire form.
+
     Raises:
         PreviewUnsupported"""
 
 
-def merge_request_body(base: baml.json.json, overrides: typing.Optional[baml.json.json]) -> baml.json.json:
+async def merge_request_body(base: baml.json.json, overrides: typing.Optional[baml.json.json], *, _baml: _BamlOptions | None = None) -> baml.json.json:
     """Deep-merge a client's `request_body` passthrough into its serialized
     request. Call this as the LAST step of building the wire body:
-    
-        let body = baml.json.to_json(typed_request);
+
+        let body = baml.json.from(typed_request);
         let merged = ai.wire.merge_request_body(body, c.request_body);
         baml.json.stringify(merged)
-    
+
     Maps merge recursively, a `null` override value DELETES that key (the
     engine's removal contract — `{"max_tokens": null}` removes the default the
     client injected), and every other value replaces wholesale. A `null`
     `overrides` means "no passthrough configured" and returns `base` unchanged;
     it never deletes the whole body."""
-async def merge_request_body_async(base: baml.json.json, overrides: typing.Optional[baml.json.json]) -> baml.json.json:
+def merge_request_body_sync(base: baml.json.json, overrides: typing.Optional[baml.json.json], *, _baml: _BamlOptions | None = None) -> baml.json.json:
     """Deep-merge a client's `request_body` passthrough into its serialized
     request. Call this as the LAST step of building the wire body:
-    
-        let body = baml.json.to_json(typed_request);
+
+        let body = baml.json.from(typed_request);
         let merged = ai.wire.merge_request_body(body, c.request_body);
         baml.json.stringify(merged)
-    
+
     Maps merge recursively, a `null` override value DELETES that key (the
     engine's removal contract — `{"max_tokens": null}` removes the default the
     client injected), and every other value replaces wholesale. A `null`
@@ -265,25 +335,81 @@ async def merge_request_body_async(base: baml.json.json, overrides: typing.Optio
     it never deletes the whole body."""
 
 
-def prompt_blocks(message: ai.PromptMessage) -> typing.List[ai.content.Block]:
+async def prompt_blocks(message: ai.PromptMessage, *, _baml: _BamlOptions | None = None) -> typing.List[ai.content.Block]:
     """A rendered prompt message's parts as content blocks: a `string` part is
     `Text`, a media part is `Media` with null provenance. The rendered prompt
-    then lowers through the same path as the journal's turns."""
-async def prompt_blocks_async(message: ai.PromptMessage) -> typing.List[ai.content.Block]:
+    then lowers through the same path as the journal's turns.
+
+    A `ai.CacheDelimiter` is dropped, and the text on either side of it is
+    joined back into one `Text` block, so a client that lowers these blocks
+    sends exactly what it would send for the same prompt without the
+    `${cache(...)}`. A client whose wire has a cache marker lowers
+    `prompt_parts(message)` instead."""
+def prompt_blocks_sync(message: ai.PromptMessage, *, _baml: _BamlOptions | None = None) -> typing.List[ai.content.Block]:
     """A rendered prompt message's parts as content blocks: a `string` part is
     `Text`, a media part is `Media` with null provenance. The rendered prompt
-    then lowers through the same path as the journal's turns."""
+    then lowers through the same path as the journal's turns.
+
+    A `ai.CacheDelimiter` is dropped, and the text on either side of it is
+    joined back into one `Text` block, so a client that lowers these blocks
+    sends exactly what it would send for the same prompt without the
+    `${cache(...)}`. A client whose wire has a cache marker lowers
+    `prompt_parts(message)` instead."""
 
 
-def tool_name(j: ai.Journal, id: str) -> typing.Optional[str]:
+async def prompt_parts(message: ai.PromptMessage, *, default_cache_args: typing.Union[baml.json.json, UNSET] = None, _baml: _BamlOptions | None = None) -> typing.List[ai.PromptPart]:
+    """A rendered prompt message's parts for a client that SENDS cache delimiters:
+    the same parts as `message.parts`, with each delimiter made a clean
+    boundary between two content blocks.
+
+      * Text directly before a delimiter is end-trimmed and text directly after
+        one is start-trimmed, and a part left empty is dropped — the treatment
+        text around a media part already gets. The marker sits between two
+        blocks on the wire, so the whitespace that separated them in the
+        template has no block to belong to.
+      * A delimiter whose `args` is null (`${cache()}`) takes
+        `default_cache_args`, which the caller passes from its client's
+        `default_cache_args()`. The delimiter returned carries the resolved
+        value, so the caller never sees a null `args`.
+      * When that default is null too, the delimiter is removed and the text
+        around it is joined, untrimmed: there is nothing to send for it, so it
+        is as if it had not been written.
+
+    What the caller does with a delimiter is its own business (a sibling block,
+    a field on the block before); the positions are as written, and so is every
+    `args` that was not null."""
+def prompt_parts_sync(message: ai.PromptMessage, *, default_cache_args: typing.Union[baml.json.json, UNSET] = None, _baml: _BamlOptions | None = None) -> typing.List[ai.PromptPart]:
+    """A rendered prompt message's parts for a client that SENDS cache delimiters:
+    the same parts as `message.parts`, with each delimiter made a clean
+    boundary between two content blocks.
+
+      * Text directly before a delimiter is end-trimmed and text directly after
+        one is start-trimmed, and a part left empty is dropped — the treatment
+        text around a media part already gets. The marker sits between two
+        blocks on the wire, so the whitespace that separated them in the
+        template has no block to belong to.
+      * A delimiter whose `args` is null (`${cache()}`) takes
+        `default_cache_args`, which the caller passes from its client's
+        `default_cache_args()`. The delimiter returned carries the resolved
+        value, so the caller never sees a null `args`.
+      * When that default is null too, the delimiter is removed and the text
+        around it is joined, untrimmed: there is nothing to send for it, so it
+        is as if it had not been written.
+
+    What the caller does with a delimiter is its own business (a sibling block,
+    a field on the block before); the positions are as written, and so is every
+    `args` that was not null."""
+
+
+async def tool_name(j: ai.Journal, id: str, *, _baml: _BamlOptions | None = None) -> typing.Optional[str]:
     """The name of the tool a journal call id belongs to: the `ToolUse` block in
     the assistant turn that issued it. Null for an id no assistant turn issued."""
-async def tool_name_async(j: ai.Journal, id: str) -> typing.Optional[str]:
+def tool_name_sync(j: ai.Journal, id: str, *, _baml: _BamlOptions | None = None) -> typing.Optional[str]:
     """The name of the tool a journal call id belongs to: the `ToolUse` block in
     the assistant turn that issued it. Null for an id no assistant turn issued."""
 
 
-def degrade_tool_media(j: ai.Journal, carries: typing.List[str]) -> ai.Journal:
+async def degrade_tool_media(j: ai.Journal, carries: typing.List[str], *, _baml: _BamlOptions | None = None) -> ai.Journal:
     """Degrade, as a journal rewrite. A client that carries only some media
     kinds inside a tool result (`carries`, by `kind()`) lowers the copy of `j`
     this returns: every other media block has left its result and, behind a
@@ -294,7 +420,7 @@ def degrade_tool_media(j: ai.Journal, carries: typing.List[str]) -> ai.Journal:
     keeps the `[audio]`-style placeholder so no client sends an empty result.
     Lowering stays pure: the caller's journal is untouched and the trace still
     shows the original events."""
-async def degrade_tool_media_async(j: ai.Journal, carries: typing.List[str]) -> ai.Journal:
+def degrade_tool_media_sync(j: ai.Journal, carries: typing.List[str], *, _baml: _BamlOptions | None = None) -> ai.Journal:
     """Degrade, as a journal rewrite. A client that carries only some media
     kinds inside a tool result (`carries`, by `kind()`) lowers the copy of `j`
     this returns: every other media block has left its result and, behind a
@@ -307,13 +433,13 @@ async def degrade_tool_media_async(j: ai.Journal, carries: typing.List[str]) -> 
     shows the original events."""
 
 
-def sanitize_for_client(j: ai.Journal, client_id: str) -> ai.Journal:
-    """Make one run's journal safe to replay to `client_id`, and return the
-    sanitized copy. Every client should lower
-    `ai.wire.sanitize_for_client(input.journal, self.id())` instead of
-    `input.journal`. The rules, in the order they apply per event:
-    
-     1. An assistant turn from a DIFFERENT `client_id` loses its
+async def sanitize_for_client(j: ai.Journal, provider: str, requested_model: str, *, _baml: _BamlOptions | None = None) -> ai.Journal:
+    """Make one run's journal safe to replay to a client of `provider` asking for
+    `requested_model`, and return the sanitized copy. Every client should lower
+    `ai.wire.sanitize_for_client(input.journal, provider, self.requested_model())`
+    instead of `input.journal`. The rules, in the order they apply per event:
+
+     1. An assistant turn from a DIFFERENT provider or requested model loses its
         `ai.content.Reasoning` blocks: one model's thinking is not replayable
         to another (and providers that check reasoning signatures reject it).
      2. Empty and whitespace-only `ai.content.Text` blocks are dropped from
@@ -326,18 +452,18 @@ def sanitize_for_client(j: ai.Journal, client_id: str) -> ai.Journal:
         assistant or user message (or before the end of the journal) gets a
         synthesized `ToolFailed { message: "No result provided" }`, because
         most APIs reject a tool call that was never answered.
-    
-    Journal-only events (`RunStarted`, `ToolRequested`, `Usage`,
-    `FinalProduced`) pass through untouched — clients skip them anyway — and,
+
+    Journal-only events (`RunStarted`, `ToolRequested`, `FinalProduced`)
+    pass through untouched — clients skip them anyway — and,
     like the clients' own lowering, they never close an open tool-result group.
     Nothing here mutates the journal it is given."""
-async def sanitize_for_client_async(j: ai.Journal, client_id: str) -> ai.Journal:
-    """Make one run's journal safe to replay to `client_id`, and return the
-    sanitized copy. Every client should lower
-    `ai.wire.sanitize_for_client(input.journal, self.id())` instead of
-    `input.journal`. The rules, in the order they apply per event:
-    
-     1. An assistant turn from a DIFFERENT `client_id` loses its
+def sanitize_for_client_sync(j: ai.Journal, provider: str, requested_model: str, *, _baml: _BamlOptions | None = None) -> ai.Journal:
+    """Make one run's journal safe to replay to a client of `provider` asking for
+    `requested_model`, and return the sanitized copy. Every client should lower
+    `ai.wire.sanitize_for_client(input.journal, provider, self.requested_model())`
+    instead of `input.journal`. The rules, in the order they apply per event:
+
+     1. An assistant turn from a DIFFERENT provider or requested model loses its
         `ai.content.Reasoning` blocks: one model's thinking is not replayable
         to another (and providers that check reasoning signatures reject it).
      2. Empty and whitespace-only `ai.content.Text` blocks are dropped from
@@ -350,42 +476,50 @@ async def sanitize_for_client_async(j: ai.Journal, client_id: str) -> ai.Journal
         assistant or user message (or before the end of the journal) gets a
         synthesized `ToolFailed { message: "No result provided" }`, because
         most APIs reject a tool call that was never answered.
-    
-    Journal-only events (`RunStarted`, `ToolRequested`, `Usage`,
-    `FinalProduced`) pass through untouched — clients skip them anyway — and,
+
+    Journal-only events (`RunStarted`, `ToolRequested`, `FinalProduced`)
+    pass through untouched — clients skip them anyway — and,
     like the clients' own lowering, they never close an open tool-result group.
     Nothing here mutates the journal it is given."""
 
 
 __all__ = [
     "resolve_credential",
-    "resolve_credential_async",
+    "resolve_credential_sync",
     "redact_url_secrets",
-    "redact_url_secrets_async",
+    "redact_url_secrets_sync",
+    "transport_failure",
+    "transport_failure_sync",
+    "sse_failure",
+    "sse_failure_sync",
     "redact_request_headers",
-    "redact_request_headers_async",
+    "redact_request_headers_sync",
     "credential_sources",
-    "credential_sources_async",
+    "credential_sources_sync",
+    "unset_credentials_note",
+    "unset_credentials_note_sync",
     "send_as",
-    "send_as_async",
+    "send_as_sync",
     "SentAs",
     "send_as_with_wire",
-    "send_as_with_wire_async",
+    "send_as_with_wire_sync",
     "render_output_format",
-    "render_output_format_async",
+    "render_output_format_sync",
     "ResolvedMedia",
     "resolve_media",
-    "resolve_media_async",
+    "resolve_media_sync",
     "resolve_media_preview",
-    "resolve_media_preview_async",
+    "resolve_media_preview_sync",
     "merge_request_body",
-    "merge_request_body_async",
+    "merge_request_body_sync",
     "prompt_blocks",
-    "prompt_blocks_async",
+    "prompt_blocks_sync",
+    "prompt_parts",
+    "prompt_parts_sync",
     "tool_name",
-    "tool_name_async",
+    "tool_name_sync",
     "degrade_tool_media",
-    "degrade_tool_media_async",
+    "degrade_tool_media_sync",
     "sanitize_for_client",
-    "sanitize_for_client_async",
+    "sanitize_for_client_sync",
 ]

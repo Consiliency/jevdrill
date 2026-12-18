@@ -23,16 +23,11 @@ from __future__ import annotations
 
 from baml_bridge.reflect import Type as Type
 
-from . import array
 from . import class_
 from . import enum
 from . import errors
 from . import function
 from . import interface
-from . import literal
-from . import map
-from . import primitive
-from . import union
 
 import typing
 import typing_extensions
@@ -42,11 +37,529 @@ if typing.TYPE_CHECKING:
     from .. import reflect
     from ..baml import UNSET as UNSET
 
+from .._invocation_types import BamlOptions as _BamlOptions
+
+from baml_bridge import BamlOpaque as _BamlOpaque
+
+from baml_bridge import BamlPyHandle as _BamlPyHandle
+
 
 E = typing.TypeVar("E")
 F = typing.TypeVar("F")
+I = typing.TypeVar("I")
 R = typing.TypeVar("R")
 T = typing.TypeVar("T")
+
+class _BamlReturned1(typing.Protocol):
+    def _to_pyhandle(self) -> _BamlPyHandle: ...
+    async def __call__(self, *, _baml: _BamlOptions | None = None) -> None: ...
+    def call_sync(self, *, _baml: _BamlOptions | None = None) -> None: ...
+
+
+class Class(pydantic.BaseModel):
+    field_ty: typing.Any = pydantic.Field(alias="_ty")
+    @staticmethod
+    async def new(name: str, fields: typing.Dict[str, typing.Union[typing.Any, WithMeta[typing.Any]]], *, implementations: typing.Union[typing.List[reflect.interface.Implementation], UNSET] = [], _baml: _BamlOptions | None = None) -> Class:
+        """Construct a closed runtime class. Map iteration order is definition order.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    def new_sync(name: str, fields: typing.Dict[str, typing.Union[typing.Any, WithMeta[typing.Any]]], *, implementations: typing.Union[typing.List[reflect.interface.Implementation], UNSET] = [], _baml: _BamlOptions | None = None) -> Class:
+        """Construct a closed runtime class. Map iteration order is definition order.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    async def _new_(name: str, fields: typing.Dict[str, typing.Union[typing.Any, WithMeta[typing.Any]]], implementations: typing.List[reflect.interface.Implementation], *, _baml: _BamlOptions | None = None) -> Class:
+        """(internal) Internal native backing `new`; all arguments have been
+        materialized and every field type is a `type` value.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    def _new__sync(name: str, fields: typing.Dict[str, typing.Union[typing.Any, WithMeta[typing.Any]]], implementations: typing.List[reflect.interface.Implementation], *, _baml: _BamlOptions | None = None) -> Class:
+        """(internal) Internal native backing `new`; all arguments have been
+        materialized and every field type is a `type` value.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    async def extends(name: str, fields: typing.Dict[str, typing.Union[typing.Any, WithMeta[typing.Any]]], *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> Class:
+        """Construct a closed runtime class that implements the interface `I`.
+
+        The class declares every field of `I` and of the interfaces `I`
+        requires, transitively, followed by `fields`. A required interface's
+        fields come before the fields of the interface that requires it, and
+        required interfaces are visited in the order their `requires` clause
+        lists them, so for `interface FooBar requires HasA, HasB { c: int }`
+        the class declares `a`, `b`, `c`, then `fields`. An interface reached
+        through two paths contributes its fields once, at their first position.
+        Each interface field keeps its doc comment.
+
+        The class implements `I` and every interface in its `requires` closure,
+        each interface field satisfied by the class field of the same name.
+        Interface default methods apply to the class as usual.
+
+        # Throws
+
+        - `reflect.errors.CompilationError` if `I` is not an interface, if an
+          interface in the closure has a method without a default body, if
+          `fields` names a field an interface already declares, or if two
+          interfaces declare the same field with different types.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    def extends_sync(name: str, fields: typing.Dict[str, typing.Union[typing.Any, WithMeta[typing.Any]]], *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> Class:
+        """Construct a closed runtime class that implements the interface `I`.
+
+        The class declares every field of `I` and of the interfaces `I`
+        requires, transitively, followed by `fields`. A required interface's
+        fields come before the fields of the interface that requires it, and
+        required interfaces are visited in the order their `requires` clause
+        lists them, so for `interface FooBar requires HasA, HasB { c: int }`
+        the class declares `a`, `b`, `c`, then `fields`. An interface reached
+        through two paths contributes its fields once, at their first position.
+        Each interface field keeps its doc comment.
+
+        The class implements `I` and every interface in its `requires` closure,
+        each interface field satisfied by the class field of the same name.
+        Interface default methods apply to the class as usual.
+
+        # Throws
+
+        - `reflect.errors.CompilationError` if `I` is not an interface, if an
+          interface in the closure has a method without a default body, if
+          `fields` names a field an interface already declares, or if two
+          interfaces declare the same field with different types.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    async def _extends_(name: str, fields: typing.Dict[str, typing.Union[typing.Any, WithMeta[typing.Any]]], *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> Class:
+        """(internal) Internal native backing `extends`; every field type is a
+        `type` value.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    def _extends__sync(name: str, fields: typing.Dict[str, typing.Union[typing.Any, WithMeta[typing.Any]]], *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> Class:
+        """(internal) Internal native backing `extends`; every field type is a
+        `type` value.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    async def builder(name: str, *, _baml: _BamlOptions | None = None) -> reflect.class_.Builder:
+        """Start an incrementally-defined runtime class. Builders are required when
+        one or more fields recursively refer to the class being defined."""
+    @staticmethod
+    def builder_sync(name: str, *, _baml: _BamlOptions | None = None) -> reflect.class_.Builder:
+        """Start an incrementally-defined runtime class. Builders are required when
+        one or more fields recursively refer to the class being defined."""
+    @staticmethod
+    async def get_field(value: typing.Any, name: str, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
+        """Assert-read a named field from a runtime-shaped class instance.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    def get_field_sync(value: typing.Any, name: str, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
+        """Assert-read a named field from a runtime-shaped class instance.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    async def instantiate(fields: typing.Dict[str, typing.Any], *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
+        """Builds an instance of the class `T` from its field values.
+
+        `T` is a class, or a generic class with its type arguments, such as
+        `Box<int>`. It may be a class built at runtime and named with
+        `let type`. Keys are the declared field names: `@alias` and `@skip`
+        do not apply. Each value is stored as given, not copied or converted:
+        an enum value stays an enum value, and a string with the same text
+        stays a string. A field left out of `fields` holds `null` when its
+        type accepts `null`.
+
+        A list or map value must already have its field's type. A literal
+        written inside `fields` is typed by its own elements: `[1, 2]` is
+        `int[]`, and `[]` fits no typed list. Build such a value with the
+        field's type first, as in `let tags: string[] = [];`.
+
+        # Parameters
+
+        - `fields`: each field's value, keyed by the field's declared name.
+
+        # Returns
+
+        A new instance of `T`.
+
+        # Throws
+
+        - `reflect.errors.InvalidArgument` if `T` is not a class, if a value
+          is not of its field's type, if a field whose type does not accept
+          `null` is left out, or if a key names no field of `T`. The message
+          names the field and the type it expects. For a list or map built
+          with other element types, it also names the type to build. It is
+          also thrown for a class that a class literal cannot build either: a
+          reflection kind such as `reflect.Class`, or a class holding native
+          state such as `baml.fs.File`.
+
+        # Examples
+
+        ```baml
+        let ticket = reflect.Class.instantiate<Ticket>({ "team": Team.Technical, "urgent": true });
+
+        let tags: string[] = [];  // typed first: `[]` written inside `fields` would be `unknown[]`
+        let post = reflect.Class.instantiate<Post>({ "tags": tags });
+
+        let type T = ty;  // `ty` is a class held as a `reflect.Type`
+        let value = reflect.Class.instantiate<T>(fields);
+        ```
+
+        Raises:
+            InvalidArgument"""
+    @staticmethod
+    def instantiate_sync(fields: typing.Dict[str, typing.Any], *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
+        """Builds an instance of the class `T` from its field values.
+
+        `T` is a class, or a generic class with its type arguments, such as
+        `Box<int>`. It may be a class built at runtime and named with
+        `let type`. Keys are the declared field names: `@alias` and `@skip`
+        do not apply. Each value is stored as given, not copied or converted:
+        an enum value stays an enum value, and a string with the same text
+        stays a string. A field left out of `fields` holds `null` when its
+        type accepts `null`.
+
+        A list or map value must already have its field's type. A literal
+        written inside `fields` is typed by its own elements: `[1, 2]` is
+        `int[]`, and `[]` fits no typed list. Build such a value with the
+        field's type first, as in `let tags: string[] = [];`.
+
+        # Parameters
+
+        - `fields`: each field's value, keyed by the field's declared name.
+
+        # Returns
+
+        A new instance of `T`.
+
+        # Throws
+
+        - `reflect.errors.InvalidArgument` if `T` is not a class, if a value
+          is not of its field's type, if a field whose type does not accept
+          `null` is left out, or if a key names no field of `T`. The message
+          names the field and the type it expects. For a list or map built
+          with other element types, it also names the type to build. It is
+          also thrown for a class that a class literal cannot build either: a
+          reflection kind such as `reflect.Class`, or a class holding native
+          state such as `baml.fs.File`.
+
+        # Examples
+
+        ```baml
+        let ticket = reflect.Class.instantiate<Ticket>({ "team": Team.Technical, "urgent": true });
+
+        let tags: string[] = [];  // typed first: `[]` written inside `fields` would be `unknown[]`
+        let post = reflect.Class.instantiate<Post>({ "tags": tags });
+
+        let type T = ty;  // `ty` is a class held as a `reflect.Type`
+        let value = reflect.Class.instantiate<T>(fields);
+        ```
+
+        Raises:
+            InvalidArgument"""
+    async def fields(self, *, _baml: _BamlOptions | None = None) -> typing.List[reflect.class_.Field]:
+        """The class's fields, in declaration order. Ownerless: these describe
+        the type, so `Field.value` on them returns `null`."""
+    def fields_sync(self, *, _baml: _BamlOptions | None = None) -> typing.List[reflect.class_.Field]:
+        """The class's fields, in declaration order. Ownerless: these describe
+        the type, so `Field.value` on them returns `null`."""
+    async def metadata(self, *, _baml: _BamlOptions | None = None) -> Meta:
+        """The class declaration's own schema metadata."""
+    def metadata_sync(self, *, _baml: _BamlOptions | None = None) -> Meta:
+        """The class declaration's own schema metadata."""
+    async def name(self, *, _baml: _BamlOptions | None = None) -> str:
+        """The class's name, rendered like `to_string`: `Runtime`,
+        `shape.Inner`, `Box<int>`."""
+    def name_sync(self, *, _baml: _BamlOptions | None = None) -> str:
+        """The class's name, rendered like `to_string`: `Runtime`,
+        `shape.Inner`, `Box<int>`."""
+
+
+class Enum(pydantic.BaseModel):
+    field_ty: typing.Any = pydantic.Field(alias="_ty")
+    @staticmethod
+    async def value(name: str, *, alias: typing.Union[str, None, UNSET] = None, description: typing.Union[str, None, UNSET] = None, docstring: typing.Union[str, None, UNSET] = None, other: typing.Union[typing.Dict[str, str], None, UNSET] = None, _baml: _BamlOptions | None = None) -> reflect.enum.Value:
+        """Construct one enum row with optional schema metadata."""
+    @staticmethod
+    def value_sync(name: str, *, alias: typing.Union[str, None, UNSET] = None, description: typing.Union[str, None, UNSET] = None, docstring: typing.Union[str, None, UNSET] = None, other: typing.Union[typing.Dict[str, str], None, UNSET] = None, _baml: _BamlOptions | None = None) -> reflect.enum.Value:
+        """Construct one enum row with optional schema metadata."""
+    @staticmethod
+    async def _value_(name: str, alias: typing.Optional[str], description: typing.Optional[str], docstring: typing.Optional[str], other: typing.Optional[typing.Dict[str, str]], *, _baml: _BamlOptions | None = None) -> reflect.enum.Value:
+        """(internal) The native backing `value`; every argument is materialized."""
+    @staticmethod
+    def _value__sync(name: str, alias: typing.Optional[str], description: typing.Optional[str], docstring: typing.Optional[str], other: typing.Optional[typing.Dict[str, str]], *, _baml: _BamlOptions | None = None) -> reflect.enum.Value:
+        """(internal) The native backing `value`; every argument is materialized."""
+    @staticmethod
+    async def new(name: str, values: typing.List[typing.Union[str, reflect.enum.Value]], *, _baml: _BamlOptions | None = None) -> Enum:
+        """Mint a fresh runtime enum definition. Every evaluation has distinct type
+        identity even when its name and rows are byte-identical.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    def new_sync(name: str, values: typing.List[typing.Union[str, reflect.enum.Value]], *, _baml: _BamlOptions | None = None) -> Enum:
+        """Mint a fresh runtime enum definition. Every evaluation has distinct type
+        identity even when its name and rows are byte-identical.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    async def get_value(value: typing.Any, *, _baml: _BamlOptions | None = None) -> str:
+        """Recover the source variant name from a runtime or static enum value.
+
+        # Throws
+        - `reflect.errors.InvalidArgument` if `value` is not an enum value. The
+          parameter is `unknown` by design — the check is a runtime one, so a
+          caller that passes a non-enum gets an error value rather than a panic.
+
+        Raises:
+            InvalidArgument"""
+    @staticmethod
+    def get_value_sync(value: typing.Any, *, _baml: _BamlOptions | None = None) -> str:
+        """Recover the source variant name from a runtime or static enum value.
+
+        # Throws
+        - `reflect.errors.InvalidArgument` if `value` is not an enum value. The
+          parameter is `unknown` by design — the check is a runtime one, so a
+          caller that passes a non-enum gets an error value rather than a panic.
+
+        Raises:
+            InvalidArgument"""
+    @staticmethod
+    async def value_of(name: str, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
+        """The value of the enum `T` whose declared name is `name`.
+
+        `name` is the variant's declared name, not its `@alias`. A variant
+        marked `@skip` is found like any other.
+
+        # Parameters
+
+        - `name`: the declared name of the variant.
+
+        # Returns
+
+        The enum value, equal to writing the variant in code.
+
+        # Throws
+
+        - `reflect.errors.InvalidArgument` if `T` is not an enum, or if `T`
+          declares no variant called `name`.
+
+        # Examples
+
+        ```baml
+        reflect.Enum.value_of<Team>("Technical") == Team.Technical  // true
+        ```
+
+        Raises:
+            InvalidArgument"""
+    @staticmethod
+    def value_of_sync(name: str, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
+        """The value of the enum `T` whose declared name is `name`.
+
+        `name` is the variant's declared name, not its `@alias`. A variant
+        marked `@skip` is found like any other.
+
+        # Parameters
+
+        - `name`: the declared name of the variant.
+
+        # Returns
+
+        The enum value, equal to writing the variant in code.
+
+        # Throws
+
+        - `reflect.errors.InvalidArgument` if `T` is not an enum, or if `T`
+          declares no variant called `name`.
+
+        # Examples
+
+        ```baml
+        reflect.Enum.value_of<Team>("Technical") == Team.Technical  // true
+        ```
+
+        Raises:
+            InvalidArgument"""
+    async def values(self, *, _baml: _BamlOptions | None = None) -> typing.List[reflect.enum.Value]:
+        """The enum's variants, in declaration order."""
+    def values_sync(self, *, _baml: _BamlOptions | None = None) -> typing.List[reflect.enum.Value]:
+        """The enum's variants, in declaration order."""
+    async def metadata(self, *, _baml: _BamlOptions | None = None) -> Meta:
+        """The enum declaration's own schema metadata."""
+    def metadata_sync(self, *, _baml: _BamlOptions | None = None) -> Meta:
+        """The enum declaration's own schema metadata."""
+    async def name(self, *, _baml: _BamlOptions | None = None) -> str:
+        """The enum's name, rendered like `to_string`: `Color`, `shape.Kind`."""
+    def name_sync(self, *, _baml: _BamlOptions | None = None) -> str:
+        """The enum's name, rendered like `to_string`: `Color`, `shape.Kind`."""
+
+
+class Union(pydantic.BaseModel):
+    field_ty: typing.Any = pydantic.Field(alias="_ty")
+    @staticmethod
+    async def new(types: typing.List[typing.Any], *, _baml: _BamlOptions | None = None) -> Union:
+        """Constructs the canonical union of `types`.
+
+        # Throws
+
+        - `reflect.errors.CompilationError` if the members cannot form a union.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    def new_sync(types: typing.List[typing.Any], *, _baml: _BamlOptions | None = None) -> Union:
+        """Constructs the canonical union of `types`.
+
+        # Throws
+
+        - `reflect.errors.CompilationError` if the members cannot form a union.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    async def _new_(types: typing.List[typing.Any], *, _baml: _BamlOptions | None = None) -> Union:
+        """(internal) Internal native backing `new`; every member is a `type`
+        value.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    def _new__sync(types: typing.List[typing.Any], *, _baml: _BamlOptions | None = None) -> Union:
+        """(internal) Internal native backing `new`; every member is a `type`
+        value.
+
+        Raises:
+            CompilationError"""
+    async def member_types(self, *, _baml: _BamlOptions | None = None) -> typing.List[typing.Any]:
+        """The union's members, in canonical order."""
+    def member_types_sync(self, *, _baml: _BamlOptions | None = None) -> typing.List[typing.Any]:
+        """The union's members, in canonical order."""
+
+
+class Literal(pydantic.BaseModel):
+    field_ty: typing.Any = pydantic.Field(alias="_ty")
+    @staticmethod
+    async def new(value: typing.Union[str, int, int, bool], *, _baml: _BamlOptions | None = None) -> Literal:
+        """Constructs the literal type matching exactly a string, int, bigint, or bool value."""
+    @staticmethod
+    def new_sync(value: typing.Union[str, int, int, bool], *, _baml: _BamlOptions | None = None) -> Literal:
+        """Constructs the literal type matching exactly a string, int, bigint, or bool value."""
+    async def value(self, *, _baml: _BamlOptions | None = None) -> typing.Any:
+        """Returns the string, int, bigint, bool, or enum variant represented by this literal type.
+        The return type is unknown because enum variants can belong to any enum.
+        This API cannot return class values today."""
+    def value_sync(self, *, _baml: _BamlOptions | None = None) -> typing.Any:
+        """Returns the string, int, bigint, bool, or enum variant represented by this literal type.
+        The return type is unknown because enum variants can belong to any enum.
+        This API cannot return class values today."""
+
+
+class Array(pydantic.BaseModel):
+    field_ty: typing.Any = pydantic.Field(alias="_ty")
+    async def element_type(self, *, _baml: _BamlOptions | None = None) -> typing.Any:
+        """The type of the array's elements."""
+    def element_type_sync(self, *, _baml: _BamlOptions | None = None) -> typing.Any:
+        """The type of the array's elements."""
+
+
+class Map(pydantic.BaseModel):
+    field_ty: typing.Any = pydantic.Field(alias="_ty")
+    @staticmethod
+    async def new(key: typing.Any, value: typing.Any, *, _baml: _BamlOptions | None = None) -> Map:
+        """Constructs the map type `map<key, value>`."""
+    @staticmethod
+    def new_sync(key: typing.Any, value: typing.Any, *, _baml: _BamlOptions | None = None) -> Map:
+        """Constructs the map type `map<key, value>`."""
+    @staticmethod
+    async def _new_(key: typing.Any, value: typing.Any, *, _baml: _BamlOptions | None = None) -> Map:
+        """(internal) Internal native backing `new`; both types are `type` values."""
+    @staticmethod
+    def _new__sync(key: typing.Any, value: typing.Any, *, _baml: _BamlOptions | None = None) -> Map:
+        """(internal) Internal native backing `new`; both types are `type` values."""
+    async def key_type(self, *, _baml: _BamlOptions | None = None) -> typing.Any:
+        """The type of the map's keys."""
+    def key_type_sync(self, *, _baml: _BamlOptions | None = None) -> typing.Any:
+        """The type of the map's keys."""
+    async def value_type(self, *, _baml: _BamlOptions | None = None) -> typing.Any:
+        """The type of the map's values."""
+    def value_type_sync(self, *, _baml: _BamlOptions | None = None) -> typing.Any:
+        """The type of the map's values."""
+
+
+class Interface(pydantic.BaseModel):
+    field_ty: typing.Any = pydantic.Field(alias="_ty")
+    @staticmethod
+    async def implementation(*, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> reflect.interface.Implementation:
+        """Start a structural witness for a static interface.
+
+        Raises:
+            CompilationError"""
+    @staticmethod
+    def implementation_sync(*, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> reflect.interface.Implementation:
+        """Start a structural witness for a static interface.
+
+        Raises:
+            CompilationError"""
+
+
+class Primitive(pydantic.BaseModel):
+    field_ty: typing.Any = pydantic.Field(alias="_ty")
+
+
+class Function(pydantic.BaseModel):
+    field_ty: typing.Any = pydantic.Field(alias="_ty")
+    async def params(self, *, _baml: _BamlOptions | None = None) -> typing.List[reflect.function.Parameter]:
+        """The function's parameters, in declaration order."""
+    def params_sync(self, *, _baml: _BamlOptions | None = None) -> typing.List[reflect.function.Parameter]:
+        """The function's parameters, in declaration order."""
+    async def return_type(self, *, _baml: _BamlOptions | None = None) -> typing.Any:
+        """The function's return type."""
+    def return_type_sync(self, *, _baml: _BamlOptions | None = None) -> typing.Any:
+        """The function's return type."""
+
+
+class Tuple(pydantic.BaseModel):
+    field_ty: typing.Any = pydantic.Field(alias="_ty")
+    @staticmethod
+    async def new(element_types: typing.List[typing.Any], *, _baml: _BamlOptions | None = None) -> Tuple: ...
+    @staticmethod
+    def new_sync(element_types: typing.List[typing.Any], *, _baml: _BamlOptions | None = None) -> Tuple: ...
+    @staticmethod
+    async def _new_(element_types: typing.List[typing.Any], *, _baml: _BamlOptions | None = None) -> Tuple: ...
+    @staticmethod
+    def _new__sync(element_types: typing.List[typing.Any], *, _baml: _BamlOptions | None = None) -> Tuple: ...
+    @staticmethod
+    async def instantiate(values: typing.List[typing.Any], *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
+        """Raises:
+            InvalidArgument"""
+    @staticmethod
+    def instantiate_sync(values: typing.List[typing.Any], *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
+        """Raises:
+            InvalidArgument"""
+    @staticmethod
+    async def get_element(value: typing.Any, index: int, *, _baml: _BamlOptions | None = None) -> typing.Any:
+        """Raises:
+            InvalidArgument"""
+    @staticmethod
+    def get_element_sync(value: typing.Any, index: int, *, _baml: _BamlOptions | None = None) -> typing.Any:
+        """Raises:
+            InvalidArgument"""
+    async def element_types(self, *, _baml: _BamlOptions | None = None) -> typing.List[typing.Any]: ...
+    def element_types_sync(self, *, _baml: _BamlOptions | None = None) -> typing.List[typing.Any]: ...
 
 
 class Arg(pydantic.BaseModel):
@@ -109,6 +622,28 @@ class Diagnostic(pydantic.BaseModel):
     related_info: typing.List[DiagnosticRelatedInfo]
 
 
+async def _as_types(types: typing.List[typing.Any], *, _baml: _BamlOptions | None = None) -> typing.List[typing.Any]:
+    """(internal) `types` with each view replaced by the `type` value it views.
+
+    Every API that takes a `TypeView` converts it in BAML before it reaches a
+    native, so a class of the caller's own that implements `TypeView` runs
+    its own `as_type()`, and the native only ever receives `type` values."""
+def _as_types_sync(types: typing.List[typing.Any], *, _baml: _BamlOptions | None = None) -> typing.List[typing.Any]:
+    """(internal) `types` with each view replaced by the `type` value it views.
+
+    Every API that takes a `TypeView` converts it in BAML before it reaches a
+    native, so a class of the caller's own that implements `TypeView` runs
+    its own `as_type()`, and the native only ever receives `type` values."""
+
+
+async def _as_field_rows(fields: typing.Dict[str, typing.Union[typing.Any, WithMeta[typing.Any]]], *, _baml: _BamlOptions | None = None) -> typing.Dict[str, typing.Union[typing.Any, WithMeta[typing.Any]]]:
+    """(internal) Class field rows with each view replaced by the `type` value it
+    views, and each `WithMeta` row kept as is; see `_as_types`."""
+def _as_field_rows_sync(fields: typing.Dict[str, typing.Union[typing.Any, WithMeta[typing.Any]]], *, _baml: _BamlOptions | None = None) -> typing.Dict[str, typing.Union[typing.Any, WithMeta[typing.Any]]]:
+    """(internal) Class field rows with each view replaced by the `type` value it
+    views, and each `WithMeta` row kept as is; see `_as_types`."""
+
+
 class Signature(pydantic.BaseModel):
     name: typing.Optional[str] = None
     args: typing.List[Arg]
@@ -124,194 +659,389 @@ class InvalidArgumentError(pydantic.BaseModel):
     got: typing.Any
 
 
-class CompileArtifact(pydantic.BaseModel):
-    field_inner: typing.Any = pydantic.Field(alias="_inner")
+class CompileArtifact(_BamlOpaque):
+    ...
 
 
-class Package(pydantic.BaseModel):
-    field_inner: typing.Any = pydantic.Field(alias="_inner")
+class Package(_BamlOpaque):
     @staticmethod
-    def compile(files: typing.Dict[str, str], *, packages: typing.Union[typing.Dict[str, Package], UNSET] = {}) -> Package:
+    async def root(*, _baml: _BamlOptions | None = None) -> Package:
+        """The program's root package: the one the host loaded, whichever
+        package the call is written in."""
+    @staticmethod
+    def root_sync(*, _baml: _BamlOptions | None = None) -> Package:
+        """The program's root package: the one the host loaded, whichever
+        package the call is written in."""
+    @staticmethod
+    async def compile(files: typing.Dict[str, str], *, packages: typing.Union[typing.Dict[str, Package], UNSET] = {}, _baml: _BamlOptions | None = None) -> Package:
         """Compiles `files` into an isolated package, resolving its dependencies
         against `packages`.
-        
+
         # Parameters
-        
+
         - `files`: source text keyed by path, as the package's `baml_src`.
         - `packages`: packages the source may depend on, keyed by the alias it
           imports them under.
-        
+
         # Throws
-        
+
         - `reflect.errors.CompilationError` if the source does not compile.
         - anything the package's top-level initialization throws, which is why
           the clause is `unknown`."""
     @staticmethod
-    async def compile_async(files: typing.Dict[str, str], *, packages: typing.Union[typing.Dict[str, Package], UNSET] = {}) -> Package:
+    def compile_sync(files: typing.Dict[str, str], *, packages: typing.Union[typing.Dict[str, Package], UNSET] = {}, _baml: _BamlOptions | None = None) -> Package:
         """Compiles `files` into an isolated package, resolving its dependencies
         against `packages`.
-        
+
         # Parameters
-        
+
         - `files`: source text keyed by path, as the package's `baml_src`.
         - `packages`: packages the source may depend on, keyed by the alias it
           imports them under.
-        
+
         # Throws
-        
+
         - `reflect.errors.CompilationError` if the source does not compile.
         - anything the package's top-level initialization throws, which is why
           the clause is `unknown`."""
     @staticmethod
-    def _compile_(files: typing.Dict[str, str], packages: typing.Dict[str, Package]) -> CompileArtifact:
+    async def _compile(files: typing.Dict[str, str], packages: typing.Dict[str, Package], *, _baml: _BamlOptions | None = None) -> CompileArtifact:
         """Raises:
             CompilationError"""
     @staticmethod
-    async def _compile__async(files: typing.Dict[str, str], packages: typing.Dict[str, Package]) -> CompileArtifact:
+    def _compile_sync(files: typing.Dict[str, str], packages: typing.Dict[str, Package], *, _baml: _BamlOptions | None = None) -> CompileArtifact:
         """Raises:
             CompilationError"""
     @staticmethod
-    def _finish_(artifact: CompileArtifact, packages: typing.Dict[str, Package]) -> Package: ...
+    async def _finish(artifact: CompileArtifact, packages: typing.Dict[str, Package], *, _baml: _BamlOptions | None = None) -> Package: ...
     @staticmethod
-    async def _finish__async(artifact: CompileArtifact, packages: typing.Dict[str, Package]) -> Package: ...
-    def get_class(self, name: str) -> typing.Optional[reflect.class_.Type]: ...
-    async def get_class_async(self, name: str) -> typing.Optional[reflect.class_.Type]: ...
-    def get_enum(self, name: str) -> typing.Optional[reflect.enum.Type]: ...
-    async def get_enum_async(self, name: str) -> typing.Optional[reflect.enum.Type]: ...
-    def get_interface(self, name: str) -> typing.Optional[reflect.interface.Type]: ...
-    async def get_interface_async(self, name: str) -> typing.Optional[reflect.interface.Type]: ...
-    def with_types(self, types: typing.Dict[str, typing.Union[typing.Any, typing.Any]]) -> Package:
-        """Raises:
+    def _finish_sync(artifact: CompileArtifact, packages: typing.Dict[str, Package], *, _baml: _BamlOptions | None = None) -> Package: ...
+    async def get_class(self, name: str, *, _baml: _BamlOptions | None = None) -> Class:
+        """The exported class called `name`. A name the package exports as some
+        other kind of declaration is a miss. `find_class` returns `null`
+        instead of throwing.
+
+        # Throws
+
+        - `reflect.errors.NotFound` if the package exports no class called
+          `name`.
+
+        Raises:
+            NotFound"""
+    def get_class_sync(self, name: str, *, _baml: _BamlOptions | None = None) -> Class:
+        """The exported class called `name`. A name the package exports as some
+        other kind of declaration is a miss. `find_class` returns `null`
+        instead of throwing.
+
+        # Throws
+
+        - `reflect.errors.NotFound` if the package exports no class called
+          `name`.
+
+        Raises:
+            NotFound"""
+    async def find_class(self, name: str, *, _baml: _BamlOptions | None = None) -> typing.Optional[Class]:
+        """The exported class called `name`, or `null` if the package exports
+        none."""
+    def find_class_sync(self, name: str, *, _baml: _BamlOptions | None = None) -> typing.Optional[Class]:
+        """The exported class called `name`, or `null` if the package exports
+        none."""
+    async def get_enum(self, name: str, *, _baml: _BamlOptions | None = None) -> Enum:
+        """The exported enum called `name`. A name the package exports as some
+        other kind of declaration is a miss. `find_enum` returns `null` instead
+        of throwing.
+
+        # Throws
+
+        - `reflect.errors.NotFound` if the package exports no enum called
+          `name`.
+
+        Raises:
+            NotFound"""
+    def get_enum_sync(self, name: str, *, _baml: _BamlOptions | None = None) -> Enum:
+        """The exported enum called `name`. A name the package exports as some
+        other kind of declaration is a miss. `find_enum` returns `null` instead
+        of throwing.
+
+        # Throws
+
+        - `reflect.errors.NotFound` if the package exports no enum called
+          `name`.
+
+        Raises:
+            NotFound"""
+    async def find_enum(self, name: str, *, _baml: _BamlOptions | None = None) -> typing.Optional[Enum]:
+        """The exported enum called `name`, or `null` if the package exports none."""
+    def find_enum_sync(self, name: str, *, _baml: _BamlOptions | None = None) -> typing.Optional[Enum]:
+        """The exported enum called `name`, or `null` if the package exports none."""
+    async def get_interface(self, name: str, *, _baml: _BamlOptions | None = None) -> Interface:
+        """The exported interface called `name`. A name the package exports as
+        some other kind of declaration is a miss. `find_interface` returns
+        `null` instead of throwing.
+
+        # Throws
+
+        - `reflect.errors.NotFound` if the package exports no interface called
+          `name`.
+
+        Raises:
+            NotFound"""
+    def get_interface_sync(self, name: str, *, _baml: _BamlOptions | None = None) -> Interface:
+        """The exported interface called `name`. A name the package exports as
+        some other kind of declaration is a miss. `find_interface` returns
+        `null` instead of throwing.
+
+        # Throws
+
+        - `reflect.errors.NotFound` if the package exports no interface called
+          `name`.
+
+        Raises:
+            NotFound"""
+    async def find_interface(self, name: str, *, _baml: _BamlOptions | None = None) -> typing.Optional[Interface]:
+        """The exported interface called `name`, or `null` if the package exports
+        none."""
+    def find_interface_sync(self, name: str, *, _baml: _BamlOptions | None = None) -> typing.Optional[Interface]:
+        """The exported interface called `name`, or `null` if the package exports
+        none."""
+    async def with_types(self, types: typing.Dict[str, typing.Any], *, _baml: _BamlOptions | None = None) -> Package:
+        """A package that exports everything this one does, plus `types` under
+        the given names, for a later `Package.compile` to mount: a bare class,
+        enum, interface, or alias declaration is re-exported under its name
+        (the same declaration, so a consumer that mounts both packages sees
+        one type), any other type is declared as an alias, and every
+        declaration a mounted type reaches is exported under its own name. A
+        name this package already exports is refused.
+
+        Raises:
             CompilationError"""
-    async def with_types_async(self, types: typing.Dict[str, typing.Union[typing.Any, typing.Any]]) -> Package:
-        """Raises:
+    def with_types_sync(self, types: typing.Dict[str, typing.Any], *, _baml: _BamlOptions | None = None) -> Package:
+        """A package that exports everything this one does, plus `types` under
+        the given names, for a later `Package.compile` to mount: a bare class,
+        enum, interface, or alias declaration is re-exported under its name
+        (the same declaration, so a consumer that mounts both packages sees
+        one type), any other type is declared as an alias, and every
+        declaration a mounted type reaches is exported under its own name. A
+        name this package already exports is refused.
+
+        Raises:
             CompilationError"""
-    def get_function(self, name: str, *, _types: dict[str, typing.Any]) -> typing.Optional[F]:
+    async def _with_types(self, types: typing.Dict[str, typing.Any], *, _baml: _BamlOptions | None = None) -> Package:
+        """(internal) Internal native backing `with_types`; every type is a `type`
+        value.
+
+        Raises:
+            CompilationError"""
+    def _with_types_sync(self, types: typing.Dict[str, typing.Any], *, _baml: _BamlOptions | None = None) -> Package:
+        """(internal) Internal native backing `with_types`; every type is a `type`
+        value.
+
+        Raises:
+            CompilationError"""
+    async def get_function(self, name: str, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> F:
         """Extract an exported function through an ordinary function-type contract.
-        
+        `find_function` returns `null` for a missing name instead of throwing.
+
         A lookup by name has nowhere to put type arguments, so an unspecialized
         generic function is refused here.
-        
+
+        # Throws
+
+        - `reflect.errors.NotFound` if the package exports no function called
+          `name`.
+        - `reflect.errors.CompilationError` if the function exists but is not
+          an `F`, or is an unspecialized generic.
+
         Raises:
-            CompilationError"""
-    async def get_function_async(self, name: str, *, _types: dict[str, typing.Any]) -> typing.Optional[F]:
+            NotFound, CompilationError"""
+    def get_function_sync(self, name: str, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> F:
         """Extract an exported function through an ordinary function-type contract.
-        
+        `find_function` returns `null` for a missing name instead of throwing.
+
         A lookup by name has nowhere to put type arguments, so an unspecialized
         generic function is refused here.
-        
+
+        # Throws
+
+        - `reflect.errors.NotFound` if the package exports no function called
+          `name`.
+        - `reflect.errors.CompilationError` if the function exists but is not
+          an `F`, or is an unspecialized generic.
+
+        Raises:
+            NotFound, CompilationError"""
+    async def find_function(self, name: str, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> typing.Optional[F]:
+        """Extract an exported function through an ordinary function-type
+        contract, or `null` if the package exports no function called `name`.
+
+        # Throws
+
+        - `reflect.errors.CompilationError` if the function exists but is not
+          an `F`, or is an unspecialized generic.
+
         Raises:
             CompilationError"""
-    def classes(self) -> typing.Dict[str, reflect.class_.Type]: ...
-    async def classes_async(self) -> typing.Dict[str, reflect.class_.Type]: ...
-    def enums(self) -> typing.Dict[str, reflect.enum.Type]: ...
-    async def enums_async(self) -> typing.Dict[str, reflect.enum.Type]: ...
-    def interfaces(self) -> typing.Dict[str, reflect.interface.Type]: ...
-    async def interfaces_async(self) -> typing.Dict[str, reflect.interface.Type]: ...
-    def functions(self) -> typing.Dict[str, reflect.function.Type]:
+    def find_function_sync(self, name: str, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> typing.Optional[F]:
+        """Extract an exported function through an ordinary function-type
+        contract, or `null` if the package exports no function called `name`.
+
+        # Throws
+
+        - `reflect.errors.CompilationError` if the function exists but is not
+          an `F`, or is an unspecialized generic.
+
+        Raises:
+            CompilationError"""
+    async def classes(self, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, Class]:
+        """Exported class types, keyed by package-local name."""
+    def classes_sync(self, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, Class]:
+        """Exported class types, keyed by package-local name."""
+    async def enums(self, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, Enum]:
+        """Exported enum types, keyed by package-local name."""
+    def enums_sync(self, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, Enum]:
+        """Exported enum types, keyed by package-local name."""
+    async def interfaces(self, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, Interface]:
+        """Exported interface types, keyed by package-local name."""
+    def interfaces_sync(self, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, Interface]:
+        """Exported interface types, keyed by package-local name."""
+    async def functions(self, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, Function]:
         """Exported free-function signatures, keyed by package-local name."""
-    async def functions_async(self) -> typing.Dict[str, reflect.function.Type]:
+    def functions_sync(self, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, Function]:
         """Exported free-function signatures, keyed by package-local name."""
-    def tests(self) -> typing.Dict[str, typing.Callable[[], None]]: ...
-    async def tests_async(self) -> typing.Dict[str, typing.Callable[[], None]]: ...
-    def diagnostics(self) -> typing.List[Diagnostic]: ...
-    async def diagnostics_async(self) -> typing.List[Diagnostic]: ...
+    async def globals(self, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, typing.Any]:
+        """Global variables, keyed by package-local
+        name, with their current values. Each value is the global itself,
+        shared with every reader: changing its contents is visible everywhere."""
+    def globals_sync(self, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, typing.Any]:
+        """Global variables, keyed by package-local
+        name, with their current values. Each value is the global itself,
+        shared with every reader: changing its contents is visible everywhere."""
+    async def get_global(self, name: str, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
+        """The value of the global variable called
+        `name`, as `T`. `find_global` returns `null` for a missing name instead
+        of throwing.
 
-
-class Session(pydantic.BaseModel):
-    field_inner: typing.Any = pydantic.Field(alias="_inner")
-    @staticmethod
-    def new(*, packages: typing.Union[typing.Dict[str, Package], UNSET] = {}) -> Session:
-        """Opens a session whose dependency aliases are fixed to `packages`.
-        
         # Throws
-        
-        - `reflect.errors.CompilationError` if the dependencies do not resolve.
-        
+
+        - `reflect.errors.NotFound` if the package has no global called `name`.
+        - `reflect.errors.TypeMismatch` if the global's value is not a `T`.
+
         Raises:
-            CompilationError"""
-    @staticmethod
-    async def new_async(*, packages: typing.Union[typing.Dict[str, Package], UNSET] = {}) -> Session:
-        """Opens a session whose dependency aliases are fixed to `packages`.
-        
+            NotFound, TypeMismatch"""
+    def get_global_sync(self, name: str, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
+        """The value of the global variable called
+        `name`, as `T`. `find_global` returns `null` for a missing name instead
+        of throwing.
+
         # Throws
-        
-        - `reflect.errors.CompilationError` if the dependencies do not resolve.
-        
+
+        - `reflect.errors.NotFound` if the package has no global called `name`.
+        - `reflect.errors.TypeMismatch` if the global's value is not a `T`.
+
         Raises:
-            CompilationError"""
-    @staticmethod
-    def _new_(packages: typing.Dict[str, Package]) -> Session:
-        """Raises:
-            CompilationError"""
-    @staticmethod
-    async def _new__async(packages: typing.Dict[str, Package]) -> Session:
-        """Raises:
-            CompilationError"""
-    def eval(self, source: str, *, _types: dict[str, typing.Any]) -> T:
-        """Compiles and runs `source` against this session, returning its value
-        as `T`.
-        
-        Each call checks in a fresh compiler context; statements that succeed
-        are committed to the session's persistent image and are visible to
-        later calls. A call that throws commits nothing.
-        
+            NotFound, TypeMismatch"""
+    async def find_global(self, name: str, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> typing.Optional[T]:
+        """The value of the global called `name` as `T`, or `null` if the package
+        has none. With a nullable `T`, a global holding `null` also reads as
+        `null`; use `get_global` to tell the two apart.
+
         # Throws
-        
-        - `reflect.errors.CompilationError` if `source` does not compile.
-        - `reflect.errors.EvaluationError` if it compiles but throws when run.
-        - `reflect.errors.SessionBusy` if the session is already evaluating.
-        
+
+        - `reflect.errors.TypeMismatch` if the global's value is not a `T`.
+
         Raises:
-            CompilationError, EvaluationError, SessionBusy"""
-    async def eval_async(self, source: str, *, _types: dict[str, typing.Any]) -> T:
-        """Compiles and runs `source` against this session, returning its value
-        as `T`.
-        
-        Each call checks in a fresh compiler context; statements that succeed
-        are committed to the session's persistent image and are visible to
-        later calls. A call that throws commits nothing.
-        
+            TypeMismatch"""
+    def find_global_sync(self, name: str, *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> typing.Optional[T]:
+        """The value of the global called `name` as `T`, or `null` if the package
+        has none. With a nullable `T`, a global holding `null` also reads as
+        `null`; use `get_global` to tell the two apart.
+
         # Throws
-        
-        - `reflect.errors.CompilationError` if `source` does not compile.
-        - `reflect.errors.EvaluationError` if it compiles but throws when run.
-        - `reflect.errors.SessionBusy` if the session is already evaluating.
-        
+
+        - `reflect.errors.TypeMismatch` if the global's value is not a `T`.
+
         Raises:
-            CompilationError, EvaluationError, SessionBusy"""
-    def _compile_(self, source: str, *, _types: dict[str, typing.Any]) -> CompileArtifact:
-        """Raises:
-            CompilationError, SessionBusy"""
-    async def _compile__async(self, source: str, *, _types: dict[str, typing.Any]) -> CompileArtifact:
-        """Raises:
-            CompilationError, SessionBusy"""
-    def _finish_(self, artifact: CompileArtifact, *, _types: dict[str, typing.Any]) -> T: ...
-    async def _finish__async(self, artifact: CompileArtifact, *, _types: dict[str, typing.Any]) -> T: ...
-    def diagnostics(self) -> typing.List[Diagnostic]: ...
-    async def diagnostics_async(self) -> typing.List[Diagnostic]: ...
+            TypeMismatch"""
+    async def tests(self, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, _BamlReturned1]:
+        """Bundled tests as directly invocable zero-argument callables."""
+    def tests_sync(self, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, _BamlReturned1]:
+        """Bundled tests as directly invocable zero-argument callables."""
+    async def diagnostics(self, *, _baml: _BamlOptions | None = None) -> typing.List[Diagnostic]:
+        """Diagnostics produced while compiling this package."""
+    def diagnostics_sync(self, *, _baml: _BamlOptions | None = None) -> typing.List[Diagnostic]:
+        """Diagnostics produced while compiling this package."""
 
 
-def _render_cause(value: typing.Any) -> str: ...
-async def _render_cause_async(value: typing.Any) -> str: ...
+async def _render_cause(value: typing.Any, *, _baml: _BamlOptions | None = None) -> str:
+    """(internal) Structural error rendering that keeps `reflect` a root
+    package. This is the dependency-free counterpart of `string.from`: its VM
+    implementation shares the same renderer without importing `baml`."""
+def _render_cause_sync(value: typing.Any, *, _baml: _BamlOptions | None = None) -> str:
+    """(internal) Structural error rendering that keeps `reflect` a root
+    package. This is the dependency-free counterpart of `string.from`: its VM
+    implementation shares the same renderer without importing `baml`."""
 
 
-def signature(f: typing.Any) -> Signature: ...
-async def signature_async(f: typing.Any) -> Signature: ...
+async def signature(f: typing.Any, *, _baml: _BamlOptions | None = None) -> Signature:
+    """Returns the runtime signature of `f`.
+
+    Usage:
+      let sig = reflect.signature(f)
+      sig.returns.to_string()"""
+def signature_sync(f: typing.Any, *, _baml: _BamlOptions | None = None) -> Signature:
+    """Returns the runtime signature of `f`.
+
+    Usage:
+      let sig = reflect.signature(f)
+      sig.returns.to_string()"""
 
 
-def call_any(f: typing.Any, args: typing.Dict[str, typing.Any], *, _types: dict[str, typing.Any]) -> R:
-    """Raises:
+async def call_any(f: typing.Any, args: typing.Dict[str, typing.Any], *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> R:
+    """Calls `f` with `args`, every argument keyed by parameter name (a nameless
+    positional is addressed by its `$argN` placeholder), checked at runtime
+    against `f`'s signature: a missing required parameter, a key naming no
+    parameter, or a value that does not fit its parameter's type throws
+    `InvalidArgumentError`. The returned value is checked against `R` at the
+    same boundary (except when `R` is `unknown`). An absent optional fires the
+    callee's own default. `R` and `E` are `f`'s `Returns`/`Throws` pins, so a
+    pinned `AnyFunction<Returns = json, Throws = ToolError>` yields typed
+    results and an exhaustive catch; a bare `AnyFunction` returns `unknown`
+    and throws `unknown` (which covers `InvalidArgumentError` and
+    `reflect.errors.CompilationError`).
+
+    Raises:
         InvalidArgumentError, CompilationError"""
-async def call_any_async(f: typing.Any, args: typing.Dict[str, typing.Any], *, _types: dict[str, typing.Any]) -> R:
-    """Raises:
+def call_any_sync(f: typing.Any, args: typing.Dict[str, typing.Any], *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> R:
+    """Calls `f` with `args`, every argument keyed by parameter name (a nameless
+    positional is addressed by its `$argN` placeholder), checked at runtime
+    against `f`'s signature: a missing required parameter, a key naming no
+    parameter, or a value that does not fit its parameter's type throws
+    `InvalidArgumentError`. The returned value is checked against `R` at the
+    same boundary (except when `R` is `unknown`). An absent optional fires the
+    callee's own default. `R` and `E` are `f`'s `Returns`/`Throws` pins, so a
+    pinned `AnyFunction<Returns = json, Throws = ToolError>` yields typed
+    results and an exhaustive catch; a bare `AnyFunction` returns `unknown`
+    and throws `unknown` (which covers `InvalidArgumentError` and
+    `reflect.errors.CompilationError`).
+
+    Raises:
         InvalidArgumentError, CompilationError"""
 
 
-TypeKind: typing.TypeAlias = typing.Union[reflect.class_.Type, reflect.enum.Type, reflect.union.Type, reflect.literal.Type, reflect.array.Type, reflect.map.Type, reflect.interface.Type, reflect.primitive.Type, reflect.function.Type]
+TypeKind: typing.TypeAlias = typing.Union[Class, Enum, Union, Literal, Array, Map, Interface, Primitive, Function, Tuple]
 
 
 __all__ = [
+    "Class",
+    "Enum",
+    "Union",
+    "Literal",
+    "Array",
+    "Map",
+    "Interface",
+    "Primitive",
+    "Function",
+    "Tuple",
     "Arg",
     "Meta",
     "WithMeta",
@@ -324,11 +1054,10 @@ __all__ = [
     "InvalidArgumentError",
     "CompileArtifact",
     "Package",
-    "Session",
     "signature",
-    "signature_async",
+    "signature_sync",
     "call_any",
-    "call_any_async",
+    "call_any_sync",
     "Type",
     "TypeKind",
 ]
@@ -351,8 +1080,4 @@ class TypeView:
     def __class_getitem__(cls, args: typing.Any) -> typing.Any: ...
 
 
-try:
-    __all__.extend(["AnyFunction", "TypeView"])
-except NameError:
-    __all__ = ["AnyFunction", "TypeView"]
-
+__all__ += ["AnyFunction", "TypeView"]

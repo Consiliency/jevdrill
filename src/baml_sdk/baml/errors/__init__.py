@@ -25,6 +25,8 @@ import typing
 import typing_extensions
 import pydantic
 
+from ... import baml
+
 from baml_bridge import (
     BamlPyHandle as _BamlPyHandle,
     define_function as _define_function,
@@ -40,7 +42,7 @@ class Context(pydantic.BaseModel):
     was thrown, and the error it superseded while the scope was unwinding (its
     `cause`), if any. Bound by the second parameter of a `catch (e, ctx)`
     handler.
-    
+
     The chain runs newest → oldest through `cause`; `root_cause` walks to the
     original failure at the tail, and `to_string` renders the whole chain
     Python-style ("During handling of the above error, another error occurred").
@@ -53,10 +55,10 @@ class Context(pydantic.BaseModel):
     error: typing.Any
     stack_trace: StackTrace
     cause: typing.Optional[Context] = None
-    root_cause       = _define_function("baml.errors.Context.root_cause", "sync",  ["self"], binding_name="root_cause", binding_qualname="Context.root_cause", binding_module=__name__)
-    root_cause_async = _define_function("baml.errors.Context.root_cause", "async", ["self"], binding_name="root_cause_async", binding_qualname="Context.root_cause_async", binding_module=__name__)
-    _to_string_impl_       = _define_function("baml.errors.Context._to_string_impl", "sync",  ["self"], binding_name="_to_string_impl_", binding_qualname="Context._to_string_impl_", binding_module=__name__)
-    _to_string_impl__async = _define_function("baml.errors.Context._to_string_impl", "async", ["self"], binding_name="_to_string_impl__async", binding_qualname="Context._to_string_impl__async", binding_module=__name__)
+    root_cause      = _define_function("baml.errors.Context.root_cause", "async", ["self"], binding_name="root_cause", binding_qualname="Context.root_cause", binding_module=__name__)
+    root_cause_sync = _define_function("baml.errors.Context.root_cause", "sync",  ["self"], binding_name="root_cause_sync", binding_qualname="Context.root_cause_sync", binding_module=__name__)
+    _to_string_impl_      = _define_function("baml.errors.Context._to_string_impl", "async", ["self"], binding_name="_to_string_impl_", binding_qualname="Context._to_string_impl_", binding_module=__name__)
+    _to_string_impl__sync = _define_function("baml.errors.Context._to_string_impl", "sync",  ["self"], binding_name="_to_string_impl__sync", binding_qualname="Context._to_string_impl__sync", binding_module=__name__)
 
 
 class InvalidArgument(pydantic.BaseModel):
@@ -93,14 +95,24 @@ class Io(pydantic.BaseModel):
 
 
 class Timeout(pydantic.BaseModel):
-    """An operation exceeded its time limit."""
+    """
+    An operation exceeded its time limit.
+
+    Attributes:
+        message
+        duration: The limit that elapsed, when it is known.
+        timeout_type: Which deadline fired: the name of the field or argument that set it.
+            `baml.http` reports `"timeout"` or `"connect_timeout"`; an LLM client
+            also reports `"first_token_timeout"` or `"stream_token_timeout"`.
+    """
     model_config = pydantic.ConfigDict(
         arbitrary_types_allowed=True,
         extra="ignore",
         populate_by_name=True,
     )
     message: str
-    duration_ms: typing.Optional[int] = None
+    duration: typing.Optional[baml.time.Duration] = None
+    timeout_type: str
 
 
 class Unsupported(pydantic.BaseModel):
@@ -222,8 +234,8 @@ class StackTrace(pydantic.BaseModel):
         populate_by_name=True,
     )
     frames: typing.List[StackFrame]
-    _to_string_impl_       = _define_function("baml.errors.StackTrace._to_string_impl", "sync",  ["self"], binding_name="_to_string_impl_", binding_qualname="StackTrace._to_string_impl_", binding_module=__name__)
-    _to_string_impl__async = _define_function("baml.errors.StackTrace._to_string_impl", "async", ["self"], binding_name="_to_string_impl__async", binding_qualname="StackTrace._to_string_impl__async", binding_module=__name__)
+    _to_string_impl_      = _define_function("baml.errors.StackTrace._to_string_impl", "async", ["self"], binding_name="_to_string_impl_", binding_qualname="StackTrace._to_string_impl_", binding_module=__name__)
+    _to_string_impl__sync = _define_function("baml.errors.StackTrace._to_string_impl", "sync",  ["self"], binding_name="_to_string_impl__sync", binding_qualname="StackTrace._to_string_impl__sync", binding_module=__name__)
 
 
 class UnknownError(pydantic.BaseModel):
@@ -235,12 +247,12 @@ class UnknownError(pydantic.BaseModel):
     )
     data: typing.Any
     message: typing.List[str]
-    from_       = staticmethod(_define_function("baml.errors.UnknownError.from", "sync",  ["data"], binding_name="from_", binding_qualname="UnknownError.from_", binding_module=__name__, type_params=["T"]))
-    from__async = staticmethod(_define_function("baml.errors.UnknownError.from", "async", ["data"], binding_name="from__async", binding_qualname="UnknownError.from__async", binding_module=__name__, type_params=["T"]))
-    with_message       = staticmethod(_define_function("baml.errors.UnknownError.with_message", "sync",  ["data", "message"], binding_name="with_message", binding_qualname="UnknownError.with_message", binding_module=__name__, type_params=["T"]))
-    with_message_async = staticmethod(_define_function("baml.errors.UnknownError.with_message", "async", ["data", "message"], binding_name="with_message_async", binding_qualname="UnknownError.with_message_async", binding_module=__name__, type_params=["T"]))
-    _preserve_context_       = staticmethod(_define_function("baml.errors.UnknownError._preserve_context", "sync",  ["source", "target"], binding_name="_preserve_context_", binding_qualname="UnknownError._preserve_context_", binding_module=__name__))
-    _preserve_context__async = staticmethod(_define_function("baml.errors.UnknownError._preserve_context", "async", ["source", "target"], binding_name="_preserve_context__async", binding_qualname="UnknownError._preserve_context__async", binding_module=__name__))
+    from_      = staticmethod(_define_function("baml.errors.UnknownError.from", "async", ["data"], binding_name="from_", binding_qualname="UnknownError.from_", binding_module=__name__, type_params=["T"]))
+    from__sync = staticmethod(_define_function("baml.errors.UnknownError.from", "sync",  ["data"], binding_name="from__sync", binding_qualname="UnknownError.from__sync", binding_module=__name__, type_params=["T"]))
+    with_message      = staticmethod(_define_function("baml.errors.UnknownError.with_message", "async", ["data", "message"], binding_name="with_message", binding_qualname="UnknownError.with_message", binding_module=__name__, type_params=["T"]))
+    with_message_sync = staticmethod(_define_function("baml.errors.UnknownError.with_message", "sync",  ["data", "message"], binding_name="with_message_sync", binding_qualname="UnknownError.with_message_sync", binding_module=__name__, type_params=["T"]))
+    _preserve_context_      = staticmethod(_define_function("baml.errors.UnknownError._preserve_context", "async", ["source", "target"], binding_name="_preserve_context_", binding_qualname="UnknownError._preserve_context_", binding_module=__name__))
+    _preserve_context__sync = staticmethod(_define_function("baml.errors.UnknownError._preserve_context", "sync",  ["source", "target"], binding_name="_preserve_context__sync", binding_qualname="UnknownError._preserve_context__sync", binding_module=__name__))
 
 
 __all__ = [

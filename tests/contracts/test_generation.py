@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import importlib.util
 import json
@@ -6,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import lz4.frame
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,7 +24,7 @@ def generator():
 
 def artifact(payload):
     fingerprint = b"synthetic"
-    version = (8).to_bytes(4, "little")
+    version = (43).to_bytes(4, "little")
     header = (
         len(fingerprint).to_bytes(4, "little")
         + fingerprint
@@ -73,11 +75,12 @@ def test_obsolete_schema_fails_closed(tmp_path):
 
 def test_nested_source_filename_normalization_preserves_authored_text():
     module = generator()
-    path = "ns_typesafe_patch/client.baml"
+    path = "ns_typesafe_patch/ns_internal/jev.baml"
 
     def outputs(filename, content):
+        encoded = base64.b64encode(lz4.frame.compress(artifact(b"program")))
         result = {
-            Path("_inlinedbaml.py"): f"BYTECODE: bytes = {artifact(b'program')!r}".encode(),
+            Path("_inlinedbaml.py"): f"BYTECODE: bytes = {encoded!r}".encode(),
             Path("_baml_sources.py"): f"FILES: dict[str, str] = { {filename: content}!r}".encode(),
         }
         result[Path(".baml-generator-output.json")] = json.dumps(
@@ -111,3 +114,25 @@ def test_wrong_compiler_fails_closed(monkeypatch):
     )
     with pytest.raises(ValueError, match="compiler version mismatch"):
         module.generate()
+
+
+def test_embedded_policy_disables_recording_without_an_environment_override():
+    import tomllib
+
+    from baml_sdk import _inlinedbaml
+
+    config = tomllib.loads(_inlinedbaml.EMBEDDED_BAML_TOML)
+    assert config["bridge"]["env_var_names"]["BAML_TELEMETRY"] == "JEVDRILL_BAML_TELEMETRY"
+    policy = config["__baml_codegen"]["telemetry"]
+    assert policy["recording_level"] == "off"
+    assert "recording_level_envvar" not in policy
+    assert policy["omit_http_bodies"] and policy["omit_source"]
+
+
+def test_generation_rejects_a_changed_recording_policy():
+    from baml_sdk import _inlinedbaml
+
+    # A new compiler that omits the expected binding must be reviewed before import.
+    source = f"EMBEDDED_BAML_TOML: str = {_inlinedbaml.EMBEDDED_BAML_TOML!r}"
+    with pytest.raises(ValueError, match="unexpected BAML telemetry policy"):
+        generator().disable_recording(source)

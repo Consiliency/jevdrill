@@ -28,28 +28,29 @@ import pydantic
 if typing.TYPE_CHECKING:
     from ... import reflect
 
+from ..._invocation_types import BamlOptions as _BamlOptions
+
 
 class CompilationError(pydantic.BaseModel):
     message: str
     diagnostics: typing.List[reflect.Diagnostic]
 
 
-class EvaluationError(pydantic.BaseModel):
+class NotFound(pydantic.BaseModel):
     message: str
-    cause: typing.Any
 
 
 class TypeMismatch(pydantic.BaseModel):
     message: str
 
 
-class SessionBusy(pydantic.BaseModel):
+class InvalidArgument(pydantic.BaseModel):
     message: str
 
 
 __all__ = [
     "CompilationError",
-    "EvaluationError",
+    "NotFound",
     "TypeMismatch",
-    "SessionBusy",
+    "InvalidArgument",
 ]
