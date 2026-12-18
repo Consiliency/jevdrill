@@ -25,9 +25,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # normalization the two pinned compilers differ only in this field. Require
 # the entire reviewed Windows payload, including the interface and dependencies,
 # before translating that one value for comparison. Recheck on source changes.
-WINDOWS_PAYLOAD_SHA256 = "5167da5effcea562bddc8f90c3a0c0ce3f87ff7c0c67ce1f86f2898d397d92b0"
-WINDOWS_UNIT = bytes.fromhex("58fbe33cdfcc5931ac88b17baa8fdab438315d34a1dd9ba7f7c6b91e4d1fc9f4")
-PORTABLE_UNIT = bytes.fromhex("737e38852d74594baa8f1bfcd5d33e1ecd97f670b0f61c2dbb3c578af47c1da9")
+WINDOWS_PAYLOAD_SHA256 = "fd6599ce9e3ef7280652b0447c734ef7384dc75d6402ae0e79d3ad67d84be5ac"
+WINDOWS_UNIT = bytes.fromhex("b1fcad4849d01dbee030a7692cac798dabf332dcd58a4eebe59deabaad4c523d")
+PORTABLE_UNIT = bytes.fromhex("62e991a313b90bdbd029ea69f7042611652d588b03380ec64c67c19998d99aec")
 
 
 def normalize_artifact(blob, source_paths):

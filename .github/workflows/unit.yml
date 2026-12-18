@@ -20,6 +20,14 @@ jobs:
           version: '0.13.11'
           require-checksums: true
       - run: uv sync --locked
+      # The catalog review scripts use POSIX fcntl locks.
+      - name: Catalog triage, domain review, agreement and SDK loopback
+        if: runner.os != 'Windows'
+        run: |
+          export BAML_PROFILE=0 BAML_TELEMETRY=off JEVDRILL_BAML_TELEMETRY=off DO_NOT_TRACK=1
+          export RAYON_NUM_THREADS=2 TOKIO_WORKER_THREADS=2
+          uv run python -m pytest -q tests/test_catalog_review.py tests/test_catalog_domain_review.py \
+            tests/test_catalog_agreement.py tests/test_catalog_jev_integration.py
       # The deselected test needs the HOST companion checkout; the LEARN verifier runs it (S6).
       # Test files go under the runner's temp directory: the default one on Windows is on the
       # slow system disk. The durations show where a slow run spent its time.
