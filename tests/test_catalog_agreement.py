@@ -237,6 +237,25 @@ class AgreementTests(unittest.TestCase):
         self.root = Path(scratch.name)
         self.data = Snapshot(self.root)
 
+    def test_workload_counts_reasoning_once_and_only_excludes_confirmed_no_send(self):
+        usage = c.workload(
+            [
+                {"attempted": False, "usage": None, "elapsed_seconds": 9},
+                {"attempted": False, "usage": {"input_tokens": 2}},
+                {"attempted": None, "usage": None},
+                {"usage": {"reasoning_output_tokens": 3}},
+                {"usage": {"reasoning_tokens": 2}},
+                {"usage": {"reasoning_tokens": 1, "reasoning_output_tokens": 1}},
+                {"usage": {"reasoning_tokens": 2, "reasoning_output_tokens": 1}},
+            ]
+        )
+        self.assertEqual((usage["calls"], usage["not_sent"]), (6, 1))
+        self.assertEqual(usage["input_tokens"]["known_sum"], 2)
+        self.assertIsNone(usage["elapsed_seconds"]["known_sum"])
+        self.assertEqual(
+            usage["reasoning_tokens"], {"known_calls": 3, "unknown_calls": 3, "known_sum": 6}
+        )
+
     def test_cli_hand_checked_raw_accepted_fallback_partial_denominators_and_privacy(self):
         data = self.data
         data.add(5, engine="jev")
