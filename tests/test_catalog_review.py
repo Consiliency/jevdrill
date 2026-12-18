@@ -145,13 +145,48 @@ class ReviewTests(unittest.TestCase):
 
     def test_cli_timeout_records_elapsed_and_unknown_cost(self):
         queue = self.queue()
-        with patch.object(m.subprocess, 'run', side_effect=m.subprocess.TimeoutExpired('codex', 60)):
+        partial = b'{"usage":{"output_tokens":9,"headers":"PRIVATE_SENTINEL"}}\n{"usage":'
+        with patch.object(m.subprocess, 'run', side_effect=m.subprocess.TimeoutExpired('codex', 60, output=partial)):
             with self.assertRaises(m.subprocess.TimeoutExpired):
                 m.review_batch(queue['rows'][:1], queue, self.root, 60, 'codex', {})
         metadata = json.loads(next((self.root / 'batches').glob('*/metadata.json')).read_text())
         self.assertEqual(metadata['failure'], 'timeout')
+        self.assertEqual(metadata['token_usage'][0]['output_tokens'], 9)
+        self.assertNotIn('PRIVATE_SENTINEL', str(metadata))
         self.assertIsNone(metadata['cost_usd'])
         self.assertGreaterEqual(metadata['elapsed_seconds'], 0)
+
+    def test_cli_preserves_only_numeric_usage_for_each_turn(self):
+        queue = self.queue()
+        events = [
+            {'usage': dict(input_tokens=7, cached_input_tokens=2, output_tokens=5, reasoning_output_tokens=3,
+                           reasoning_tokens=3, arbitrary=42, headers='PRIVATE_SENTINEL')},
+            {'usage': dict(input_tokens=0, output_tokens=4, reasoning_tokens=1,
+                           cached_input_tokens=True, duration_ms=-1, first_output_ms=2**53)},
+            {'usage': dict(input_tokens='PRIVATE_SENTINEL', output_tokens=1.5, reasoning_tokens=2,
+                           reasoning_output_tokens=1)},
+        ]
+        stdout = 'PRIVATE_SENTINEL\n[]\n' + '\n'.join(map(json.dumps, events))
+        result = m.subprocess.CompletedProcess([], 1, stdout, 'PRIVATE_SENTINEL')
+        with patch.object(m.subprocess, 'run', return_value=result), self.assertRaises(ValueError):
+            m.review_batch(queue['rows'][:1], queue, self.root, 60, 'codex', {})
+        work, = (self.root / 'batches').iterdir()
+        self.assertEqual({p.name for p in work.iterdir()}, {'schema.json', 'metadata.json'})
+        saved = (work / 'metadata.json').read_text()
+        self.assertNotIn('PRIVATE_SENTINEL', saved)
+        first, second, third = json.loads(saved)['token_usage']
+        self.assertEqual(first, dict(input_tokens=7, output_tokens=5, cached_input_tokens=2,
+                                     reasoning_output_tokens=3, duration_ms=None, first_output_ms=None))
+        self.assertEqual(second, dict(first, input_tokens=0, output_tokens=4, cached_input_tokens=None,
+                                      reasoning_output_tokens=1))
+        self.assertTrue(all(value is None for value in third.values()))
+
+    def test_invalid_subsets_and_overflow_never_become_usage_totals(self):
+        invalid = m._usage(dict(input_tokens=1, cached_input_tokens=2, output_tokens=0, reasoning_tokens=1))
+        self.assertIsNone(invalid['cached_input_tokens'])
+        self.assertIsNone(invalid['reasoning_tokens'])
+        events = m._sol_events('{"usage":{"input_tokens":9007199254740991}}\n{"usage":{"input_tokens":1}}')
+        self.assertIsNone(m._sol_totals(events)['input_tokens'])
 
     def test_cache_import_reuses_only_matching_metadata_without_model_calls(self):
         queue = self.queue()
@@ -613,6 +648,64 @@ class JevTests(unittest.TestCase):
         self.assertEqual(json.loads((self.root / 'budget.json').read_text())['jev'],
                          {'calls': 2, 'reserved_spend': '0.02'})
 
+    def test_no_send_restores_only_current_reservation_and_bounds_retry(self):
+        self.policy.update(remaining_calls=2, remaining_spend='0.02')
+        self.prepare()
+        ledger = self.root / 'budget.json'
+        prior = dict(jev=dict(calls=1, reserved_spend='0.01'), sol=dict(calls=1, reserved_spend='0'))
+        m.atomic_json(ledger, prior)
+        observed = []
+
+        def blocked(request, policy, deadline):
+            observed.append(json.loads(ledger.read_text()))
+            return SimpleNamespace(status='blocked', reason='deadline', attempted=False, usage=None,
+                                   layout_digest=request.layout_digest)
+
+        with patch.object(self.boundary, 'judge', side_effect=blocked):
+            record = self.execute()
+            self.assertEqual((record['status'], record['attempts']), ('blocked', 1))
+            self.assertFalse(record['calls'][0]['attempted'])
+            self.assertEqual(record['calls'][0]['reserved_spend'], '0')
+            self.assertEqual(self.execute(), record)
+            self.execute(retry_errors=True)
+            self.assertEqual(self.execute(retry_errors=True)['attempts'], 2)
+        self.assertEqual(observed, [dict(prior, jev=dict(calls=2, reserved_spend='0.02'))] * 2)
+        self.assertEqual(json.loads(ledger.read_text()), prior)
+        self.assertFalse(self.boundary.sent)
+
+    def test_unknown_partial_and_interrupted_dispatch_never_refund(self):
+        self.policy.update(remaining_calls=1, remaining_spend='0.01')
+        for i, outcome in enumerate([None, 'partial', 'sent', 'timeout', 'crash', 'drift']):
+            self.root = self.base / str(i)
+            self.prepare()
+            ledger = self.root / 'budget.json'
+
+            def judge(request, policy, deadline):
+                if outcome == 'crash':
+                    raise KeyboardInterrupt
+                if outcome == 'timeout':
+                    raise TimeoutError('PRIVATE_SENTINEL')
+                if outcome == 'drift':
+                    m.atomic_json(ledger, dict(jev=dict(calls=2, reserved_spend='0.02')))
+                return SimpleNamespace(status='blocked', attempted=None if outcome is None else outcome == 'sent',
+                                       usage={'input_tokens': 4} if outcome == 'partial' else None,
+                                       layout_digest=request.layout_digest)
+
+            with patch.object(self.boundary, 'judge', side_effect=judge) as boundary:
+                if outcome == 'crash':
+                    with self.assertRaises(KeyboardInterrupt):
+                        self.execute()
+                else:
+                    call, = self.execute()['calls']
+                    self.assertIsNot(call.get('attempted'), False)
+                    if outcome == 'partial':
+                        self.assertEqual(call['usage']['input_tokens'], 4)
+                self.execute(retry_errors=True)
+                boundary.assert_called_once()
+            expected = 2 if outcome == 'drift' else 1
+            self.assertEqual(json.loads(ledger.read_text())['jev'],
+                             dict(calls=expected, reserved_spend=f'0.0{expected}'))
+
     def test_budget_exhaustion_between_questions(self):
         self.policy.update(remaining_spend='0.01')
         self.prepare()
@@ -693,7 +786,7 @@ class JevTests(unittest.TestCase):
         self.assertEqual(self.execute()['status'], 'shadow')
         self.preflight.assert_not_called()
 
-    def test_authorized_fallback_and_invalid_replacement(self):
+    def authorize_fallback(self):
         self.calibrate()
         self.boundary.weights['kind'] = {'advisor': .51, 'tool': .49}
         self.policy['sol'] = dict(enabled=True, provider='chatgpt_subscription', disclosure_allowed=True,
@@ -701,16 +794,59 @@ class JevTests(unittest.TestCase):
                                   max_input_tokens=50000, remaining_spend='0', input_rate='0', output_rate='0')
         self.preflight.side_effect = None
         self.preflight.return_value = ('fake', {})
+
+    def test_sol_preflight_and_deadline_do_not_debit_but_dispatch_timeout_does(self):
+        self.authorize_fallback()
+        ledger = self.root / 'budget.json'
+        self.preflight.side_effect = RuntimeError('PRIVATE_SENTINEL')
+        with patch.object(m.subprocess, 'run') as cli:
+            record = self.execute()
+            self.assertEqual(record['status'], 'failed')
+            self.assertNotIn('sol', json.loads(ledger.read_text()))
+            self.assertNotIn('sol', [c['engine'] for c in record['calls']])
+            self.assertEqual(self.execute(), record)
+            self.preflight.side_effect = None
+            with patch.object(m, '_remaining', side_effect=TimeoutError):
+                record = self.execute(retry_errors=True)
+            self.assertEqual(json.loads(ledger.read_text())['sol']['calls'], 0)
+            self.assertEqual(record['attempts'], 2)
+            self.assertNotIn('PRIVATE_SENTINEL', self.private.read_text())
+            cli.assert_not_called()
+
+        self.root = self.base / 'sol-timeout'
+        self.prepare()
+        with patch.object(m.subprocess, 'run', side_effect=m.subprocess.TimeoutExpired('fake', 1)) as cli:
+            record = self.execute()
+            self.assertEqual(record['calls'][-1]['engine'], 'sol')
+            self.assertIsNone(record['calls'][-1]['usage'])
+            self.assertEqual(json.loads((self.root / 'budget.json').read_text())['sol']['calls'], 1)
+            self.execute(retry_errors=True)
+            cli.assert_called_once()
+            self.assertEqual(self.preflight.call_count, 3)
+
+    def test_authorized_fallback_and_invalid_replacement(self):
+        self.authorize_fallback()
         replacement = dict(source_id='one', content_sha=self.source['sha256'], domain_ids=['b'],
                            tasks=[], kind='workflow', admission='deeper_review', rationale='Ambiguous',
                            curation_confidence=.7, dependencies=[], license='unknown',
                            evidence=[dict(source_id='one', quote='Template for compare tasks.')])
+        observed = []
         def fake_cli(command, **kwargs):
+            observed.append(json.loads((self.root / 'budget.json').read_text())['sol'])
             output = Path(command[command.index('--output-last-message') + 1])
             m.atomic_json(output, {'reviews': [replacement]})
-            return m.subprocess.CompletedProcess([], 0, '{"usage":{"headers":"PRIVATE_SENTINEL"}}', 'PRIVATE_SENTINEL')
+            stdout = '\n'.join(json.dumps({'usage': usage}) for usage in [
+                dict(input_tokens=8, output_tokens=4, reasoning_output_tokens=3, reasoning_tokens=3,
+                     duration_ms=10, cached_input_tokens=1, headers='PRIVATE_SENTINEL'),
+                dict(input_tokens=2, output_tokens=3, reasoning_tokens=1, duration_ms=11)])
+            return m.subprocess.CompletedProcess([], 0, stdout, 'PRIVATE_SENTINEL')
         with patch.object(m.subprocess, 'run', side_effect=fake_cli):
             record = self.execute()
+            self.assertEqual(observed, [dict(calls=1, reserved_spend='0')])
+            sol, = [c for c in record['calls'] if c['engine'] == 'sol']
+            self.assertEqual(sol['usage'], dict(input_tokens=10, output_tokens=7, reasoning_output_tokens=4,
+                                                 cached_input_tokens=None, duration_ms=None, first_output_ms=None))
+            self.assertIsNone(sol['cost_usd'])
             self.assertEqual(record['raw']['kind'], 'advisor')
             self.assertEqual(record['final']['kind'], 'workflow')
             self.assertTrue(record['escalation_completed'])
@@ -720,7 +856,9 @@ class JevTests(unittest.TestCase):
             self.root = self.base / 'bad-sol'
             self.prepare()
             replacement['evidence'][0]['quote'] = 'fabricated'
-            self.assertEqual(self.execute()['status'], 'failed')
+            failed = self.execute()
+            self.assertEqual(failed['status'], 'failed')
+            self.assertEqual(failed['calls'][-1]['usage'], sol['usage'])
             self.assertFalse(self.result.exists())
 
     def test_j2_calibrated_pass_and_ambiguity(self):

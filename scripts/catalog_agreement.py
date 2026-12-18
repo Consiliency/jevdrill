@@ -474,17 +474,24 @@ def decisions(pairs, mode):
 
 
 def workload(calls):
-    result = {"calls": len(calls)}
+    # Only an explicit no-send without usage can be excluded. Missing dispatch
+    # information (including legacy Sol calls) still counts against the floor.
+    counted = [
+        call
+        for call in calls
+        if call.get("attempted") is not False or call.get("usage") is not None
+    ]
+    result = {"calls": len(counted), "not_sent": len(calls) - len(counted)}
+    usage = [review._usage(call.get("usage")) for call in counted]
     for field in (*USAGE, "elapsed_seconds", "cost_usd"):
         values = []
-        for call in calls:
-            source = call.get("usage") if field in USAGE else call
+        for source in usage if field in USAGE else counted:
             value = source.get(field) if isinstance(source, dict) else None
             if numeric(value) and (field not in USAGE or type(value) is int):
                 values.append(value)
         result[field] = {
             "known_calls": len(values),
-            "unknown_calls": len(calls) - len(values),
+            "unknown_calls": len(counted) - len(values),
             "known_sum": sum(values) if values else None,
         }
     return result

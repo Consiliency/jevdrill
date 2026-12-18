@@ -84,6 +84,23 @@ the group and checks. Inspect private `predictions/` for partial checks even
 when no final review exists. Resume with `run`. Use a fresh root for a new
 selection, stage, engine, model, taxonomy, layout or calibration.
 
+J2 asks a separate `applies:<key>` question for each conditional check. A
+calibrated negative answer marks that check `not_applicable` and can waive
+its cutoff. The answer to the check itself must still be valid. Missing
+answers or required cutoffs prevent completion. With complete calibration,
+ambiguity, insufficient context or missing required materials take precedence
+and yield `deeper_review`. Otherwise a failed decisive check (such as group
+fit) yields `reject`, other failures yield `deeper_review`, and a pass yields
+`needs_evaluation`. Jev gives reasons only for failed checks.
+
+Both stages keep constraint scores for description only. They have no cutoff
+and cannot trigger escalation. Jev needs a short, exact source span for every
+admission. It looks for task wording on non-rejects and specific rejection
+markers on rejects. J2 rejection also requires wording from a failed check in
+the same span. A missing match leaves the row unresolved. Inspect each cited
+span in context. Even “Do not leave TODO comments” matches a rejection
+marker. Verbatim word overlap cannot establish support for rejection.
+
 ## Before any live run
 
 - Obtain explicit provider and source disclosure consent, including metadata.
@@ -96,18 +113,36 @@ selection, stage, engine, model, taxonomy, layout or calibration.
 - Set a positive timeout and call ceiling, a USD spend ceiling and verified
   decimal strings for per-token `input_rate` and `output_rate`. Only a zero
   output rate is supported. Multiple calls may be needed per source.
-  `budget.json` reserves calls and spend before dispatch, including failed
-  attempts. Reservations accumulate per root, so allocate separate stage budgets.
-- Without matching approved `calibration`, scored predictions stay in
-  `shadow`. Missing ranked probabilities yield `scores_unavailable`. Automatic
-  completion needs reviewed holdout evidence, exact stage/group, model,
-  taxonomy, schema, rubric, beam and layout bindings, curation confidence,
-  choice probability and margin floors and per-score cutoffs. See
-  [the calibration checks](../scripts/catalog_review.py) in `_calibrated`.
-  For uncertain calibrated decisions, Sol fallback requires a separately
-  authorized `sol` policy with provider `chatgpt_subscription`, its own source
-  allowlist, consent and budgets, and verified zero input and output rates.
+- Without a matching approved profile, scored predictions stay in `shadow`.
+  Missing ranked probabilities yield `scores_unavailable`. For uncertain
+  calibrated decisions, Sol fallback requires a separately authorized `sol`
+  policy with provider `chatgpt_subscription`, its own source allowlist,
+  consent, context and budgets, and verified zero input and output rates.
   Leave it absent to keep such escalations unresolved.
+
+### Read the budget and workload together
+
+`budget.json` tracks cumulative reservations by engine within one root.
+Allocate separate budgets across roots. The worker checks consent and limits
+before Sol preflight and reserves before model execution. A failed preflight
+uses no Sol call. A confirmed block before transmission releases the current
+reservation. Jev records such a block as `attempted: false` in the private
+call history. The report counts it under `not_sent` and excludes it from
+call totals. A blocked judgment still counts toward the two row attempts.
+Use `--retry-errors` for an eligible failed or blocked attempt.
+
+The worker keeps the full reservation for uncertain dispatch, crashes,
+timeouts after dispatch and partial usage. This protects the cap when
+actual charges are unknown. A crash before the prediction is saved can leave
+more reservations than recorded calls. The report only covers matched
+predictions, including their cached history. It cannot reconcile a bill.
+
+Sol batch metadata retains one filtered usage entry per reported turn.
+Fallback counts one CLI invocation and sums a token counter only when every
+turn reports it. Cached input and reasoning output are subsets of input and
+output. The report counts `reasoning_output_tokens` and `reasoning_tokens`
+once under `reasoning_tokens`. Conflicts, incomplete totals and subscription
+costs stay unknown. Check `unknown_calls` alongside each `known_sum`.
 
 ## Compare frozen snapshots offline
 
@@ -136,7 +171,42 @@ incompatible and excluded counts. Compare raw Jev, accepted Jev and final
 agreement alongside coverage, unresolved rows, requested/completed Sol
 escalations and unknown usage or cost. Historical admissions cannot supply
 missing per-check pass/fail labels. Avoid corrected publication outcomes.
-Fix the content-hash split and acceptance floors before fitting. Optional
-`--min-support` and `--min-agreement` yield advisory thresholds only. The
-report always sets `approved` to false. Agreement measures consistency with
-prior judgments and establishes neither effectiveness nor savings.
+
+## Evaluate and approve profiles separately
+
+Fix the split and acceptance floors before collecting evidence. The default
+`--holdout-modulus 5` assigns content hashes divisible by five to holdout.
+Supply `--min-support` and `--min-agreement` together to fit advisory rules
+on the remaining hashes. Check each `calibration[].decisions[]` entry's
+`fit` and untouched `holdout` evidence separately, including support for
+both score polarities. Historical J2 reviews lack direct `pass`/`fail` and
+`applicable`/`not_applicable` labels. J2 stays in shadow until those labels
+support calibration and external approval.
+
+Candidate evidence tests individual decisions. It does not replay extraction
+or fallback. `observed_holdout_floors` checks actual matched holdout results
+against the requested support and admission agreement for Jev completions,
+`--min-coverage`, `--max-escalation`, `--max-calls`, `--max-cost-usd` and
+`--max-elapsed-seconds` (summed call time). A missing measurement cannot pass
+its floor. Agreement with prior judgments establishes neither effectiveness
+nor savings.
+
+The report and each `calibration[].candidate` always have `approved: false`.
+Only after a separate external review of the evidence and limits may an
+operator supply an approved copy in the policy's `calibration` object.
+The worker trusts this approval. It does not verify the holdout report.
+
+- Set `version` to `2` and `profiles` to an array of reviewed candidate objects.
+  Each needs `approved: true` and a separately justified `curation_confidence`
+  from 0 to 1. Preserve `domain_ids` and all candidate pins, including stage,
+  group, model revision, provider, beam width and the taxonomy, schema,
+  rubric, checks, context and protocol hashes. Exactly one approved profile
+  must match.
+- Each entry in `rules` has `kind`, ordered `requests` and `limits`. Each
+  request identifies a `key`, `layout_digest` and `long_context` flag. Keep
+  these exact, including every contributing request for a joint path.
+  `choices` uses `min_probability` and `min_margin`, `paths` uses
+  `min_joint_probability`, and `nouls` uses `negative_max` below `positive_min`.
+- Required choice ties or scores below their floors, a tied retained path,
+  no retained path or an ambiguous task score request fallback. Exploratory
+  specialties below the joint path threshold need no choice cutoff.

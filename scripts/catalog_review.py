@@ -307,7 +307,19 @@ def _sol_prompt(batch, queue, attempt):
     return prompt, retry_instruction
 
 
-def review_batch(batch, queue, root, timeout, executable, env):
+def _sol_events(stdout):
+    usage = []
+    for line in (stdout or '').splitlines():
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(event, dict) and isinstance(event.get('usage'), dict):
+            usage.append(_usage(event['usage'], sol=True))
+    return usage
+
+
+def review_batch(batch, queue, root, timeout, executable, env, *, before_dispatch=None):
     started = time.monotonic()
     batch_id = digest(''.join(r['cache_key'] for r in batch))
     attempt = max(row.get('attempts', 1) for row in batch)
@@ -328,24 +340,23 @@ def review_batch(batch, queue, root, timeout, executable, env):
                '--output-last-message', str(output.resolve()), '-']
     with tempfile.TemporaryDirectory(prefix='catalog-review-') as isolated:
         command[command.index('exec') + 1:command.index('exec') + 1] = ['--cd', isolated]
+        call = None
+        if before_dispatch is not None:
+            call, timeout = before_dispatch()
         try:
             result = subprocess.run(command, input=prompt, env=env, capture_output=True, text=True, timeout=timeout)
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as error:
             atomic_json(work / 'metadata.json', dict(batch_id=batch_id, attempt=attempt,
                         model=MODEL, target='host', auth='ChatGPT subscription', reasoning_effort='low',
                         prompt_sha256=digest(prompt), rubric_sha=queue['rubric_sha'],
                         source_hashes={row['source_id']: row['content_sha'] for row in batch},
-                        elapsed_seconds=round(time.monotonic() - started, 3), token_usage=[],
+                        elapsed_seconds=round(time.monotonic() - started, 3), token_usage=_sol_events(error.stdout),
                         cost_usd=None, exit_code=None, failure='timeout', retry_instruction=retry_instruction))
             raise
-    usage = []
-    for line in result.stdout.splitlines():
-        try:
-            event = json.loads(line)
-            if isinstance(event, dict) and isinstance(event.get('usage'), dict):
-                usage = [_usage(event['usage'])]
-        except json.JSONDecodeError:
-            pass
+    usage = _sol_events(result.stdout)
+    if call is not None:
+        # A completed CLI may still return an invalid review.
+        call.update(attempted=True, usage=_sol_totals(usage))
     meta = dict(batch_id=batch_id, attempt=attempt, prompt_sha256=digest(prompt),
                 rubric_sha=queue['rubric_sha'], schema_sha256=digest(json.dumps(schema(queue['taxonomy']), sort_keys=True)),
                 source_hashes={row['source_id']: row['content_sha'] for row in batch},
@@ -599,13 +610,39 @@ def _unit(number):
     return type(number) in (int, float) and 0 <= number <= 1
 
 
-def _usage(value):
+def _usage(value, *, sol=False):
     if not isinstance(value, dict):
         return None
-    # I1 has already called retain_jev_call once. Never add a second usage event.
-    return {key: value.get(key) if type(value.get(key)) is int and 0 <= value[key] <= 2**53 - 1 else None
-            for key in ('duration_ms', 'first_output_ms', 'input_tokens', 'output_tokens',
-                        'cached_input_tokens', 'reasoning_tokens')}
+
+    def counter(key):
+        n = value.get(key)
+        return n if type(n) is int and 0 <= n <= 2**53 - 1 else None
+
+    usage = {key: counter(key) for key in ('duration_ms', 'first_output_ms', 'input_tokens',
+                                           'output_tokens', 'cached_input_tokens')}
+    # Two names for the same subset of output, never additive.
+    counts = {counter(k) for k in ('reasoning_output_tokens', 'reasoning_tokens') if k in value}
+    reasoning = 'reasoning_output_tokens' if sol else 'reasoning_tokens'
+    usage[reasoning] = counts.pop() if len(counts) == 1 else None
+    for subset, total in (('cached_input_tokens', 'input_tokens'), (reasoning, 'output_tokens')):
+        if usage[subset] is not None and usage[total] is not None and usage[subset] > usage[total]:
+            usage[subset] = None
+    return usage
+
+
+def _sol_totals(events):
+    if not events:
+        return None
+    if len(events) == 1:
+        return events[0]
+    # Only complete token counters are additive across turns. Per-turn timing
+    # cannot establish the invocation's latency or time to first output.
+    totals = dict.fromkeys(events[0])
+    for key in ('input_tokens', 'output_tokens', 'cached_input_tokens', 'reasoning_output_tokens'):
+        values = [event[key] for event in events]
+        if None not in values:
+            totals[key] = sum(values)
+    return _usage(totals, sol=True)
 
 
 class _Stop(Exception):
@@ -628,7 +665,7 @@ def _permitted(policy, row):
 
 
 def _budget(root, policy, row, engine, deadline, reserve=None):
-    """Reserve the provider's full upper bound before dispatch, even on a crash."""
+    """Check remaining limits, or book the full bound and return a no-send rollback."""
     sol = engine == 'sol'
     config = policy.get('sol', {}) if sol else policy
     if (policy.get('cloud_allowed') is not True or policy.get('local_only') is not False
@@ -662,6 +699,15 @@ def _budget(root, policy, row, engine, deadline, reserve=None):
             ledger[engine] = dict(calls=spent['calls'] + 1,
                                   reserved_spend=format(_money(spent['reserved_spend']) + amount, 'f'))
             atomic_json(path, ledger)
+
+            def release():
+                # Both stages hold the root lock through dispatch. Never undo
+                # another reservation, even if the on-disk ledger has drifted.
+                if json.loads(path.read_text()) != ledger:
+                    raise _Stop('failed', 'budget_changed')
+                atomic_json(path, {**ledger, engine: spent})
+
+            return release
     return dict(config, remaining_calls=calls, remaining_spend=format(balance, 'f'))
 
 
@@ -695,20 +741,27 @@ def _dispatch(boundary, request, record, root, policy, row, deadline):
         reason = getattr(estimate, 'reason', None)
         raise _Stop('blocked', reason if reason in ('context_overflow', 'spend_budget', 'not_authorized')
                     else 'preview_denied')
-    config = _budget(root, policy, row, 'jev', deadline, estimate.reserved_spend)
+    release = _budget(root, policy, row, 'jev', deadline, estimate.reserved_spend)
     layout = dict(layout_digest=request.layout_digest, long_context=estimate.long_context)
     started = time.monotonic()
     call = dict(engine='jev', usage=None, cost_usd=None, reserved_spend=estimate.reserved_spend, **layout)
     record['calls'].append(call)
     try:
         response = boundary.judge(request, config, deadline)
-        call['attempted'] = response.attempted is True
+        if (response.status == 'blocked' and response.attempted is False
+                and response.usage is None and response.layout_digest == request.layout_digest):
+            release()
+            # Keep this row attempt bounded, but exclude it from provider workload.
+            call.update(attempted=False, reserved_spend='0')
+            raise _Stop('blocked', 'judgment_not_sent')
+        if response.attempted is True:
+            call['attempted'] = True
         call['usage'] = _usage(response.usage)
         if call['usage'] and call['usage']['input_tokens'] is not None:
             call['cost_usd'] = float(_money(config['input_rate']) * call['usage']['input_tokens'])
         if response.status not in ('ok', 'scores_unavailable'):
             raise _Stop('blocked' if response.status == 'blocked' else 'failed', 'judgment_unavailable')
-        if (not response.attempted or response.layout_digest != request.layout_digest
+        if (response.attempted is not True or response.layout_digest != request.layout_digest
                 or response.long_context != estimate.long_context):
             raise _Stop('failed', 'layout_mismatch')
         _decode(record, request.questions, response)
@@ -965,19 +1018,27 @@ def _fallback(root, row, taxonomy, rubric, policy, deadline, record):
     prompt, _ = _sol_prompt(batch, queue, record['attempts'])
     if len(prompt.encode()) + len(json.dumps(schema(taxonomy)).encode()) > config['max_input_tokens']:
         raise _Stop('unresolved', 'fallback_context')
-    _budget(root, policy, row, 'sol', deadline, '0')
+    _budget(root, policy, row, 'sol', deadline)
     started = time.monotonic()
+    executable, env = preflight(deadline)
     call = dict(engine='sol', usage=None, cost_usd=None, reserved_spend='0')
-    record['calls'].append(call)
+
+    def before_dispatch():
+        release = _budget(root, policy, row, 'sol', deadline, '0')
+        try:
+            timeout = _remaining(deadline, 600)
+        except TimeoutError:
+            release()
+            raise
+        record['calls'].append(call)
+        return call, timeout
+
     try:
-        executable, env = preflight(deadline)
         # Keep the CLI output/schema in a private ephemeral directory. Only
         # revalidated evidence and allowlisted measurements survive this call.
         with tempfile.TemporaryDirectory(prefix='catalog-sol-') as work:
-            reviews, metadata = review_batch(batch, queue, Path(work), _remaining(deadline, 600),
-                                             executable, env)
-        if metadata.get('token_usage'):
-            call['usage'] = _usage(metadata['token_usage'][0])
+            reviews, _ = review_batch(batch, queue, Path(work), 600, executable, env,
+                                      before_dispatch=before_dispatch)
         if len(reviews) != 1:
             raise _Stop('failed', 'invalid_fallback')
         review = _validated(reviews[0], row, taxonomy)
