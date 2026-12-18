@@ -68,6 +68,72 @@ if typing.TYPE_CHECKING:
 from baml_bridge import define_function as _define_function
 
 
+class CatalogQuestion(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(
+        arbitrary_types_allowed=True,
+        extra="ignore",
+        populate_by_name=True,
+    )
+    key: str
+    instructions: str
+    options: typing.List[vendor.typesafeai.internal.ChoiceOption]
+
+
+catalog_plan      = _define_function("user.catalog_plan", "async", ["state", "questions"], binding_name="catalog_plan", binding_qualname="catalog_plan", binding_module=__name__)
+catalog_plan.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+catalog_plan_sync = _define_function("user.catalog_plan", "sync",  ["state", "questions"], binding_name="catalog_plan_sync", binding_qualname="catalog_plan_sync", binding_module=__name__)
+catalog_plan_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+
+
+catalog_turn      = _define_function("user.catalog_turn", "async", [], binding_name="catalog_turn", binding_qualname="catalog_turn", binding_module=__name__)
+catalog_turn.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+catalog_turn_sync = _define_function("user.catalog_turn", "sync",  [], binding_name="catalog_turn_sync", binding_qualname="catalog_turn_sync", binding_module=__name__)
+catalog_turn_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+
+
+catalog_request_shape      = _define_function("user.catalog_request_shape", "async", ["state", "questions", "model", "long_context"], binding_name="catalog_request_shape", binding_qualname="catalog_request_shape", binding_module=__name__)
+catalog_request_shape.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, SerializationError, InvalidRequest"""
+catalog_request_shape_sync = _define_function("user.catalog_request_shape", "sync",  ["state", "questions", "model", "long_context"], binding_name="catalog_request_shape_sync", binding_qualname="catalog_request_shape_sync", binding_module=__name__)
+catalog_request_shape_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, SerializationError, InvalidRequest"""
+
+
+class CatalogAnswer(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(
+        arbitrary_types_allowed=True,
+        extra="ignore",
+        populate_by_name=True,
+    )
+    type: str
+    choice: typing.Optional[str] = None
+    noul: typing.Optional[float] = None
+    probabilities: typing.Optional[typing.Dict[str, float]] = None
+
+
+class CatalogResponse(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(
+        arbitrary_types_allowed=True,
+        extra="ignore",
+        populate_by_name=True,
+    )
+    model: typing.Optional[typing.Any] = None
+    answers: typing.Optional[typing.Any] = None
+    usage: typing.Optional[typesafe_patch.internal.Usage] = None
+
+
+ObserveCatalog      = _define_function("user.ObserveCatalog", "async", ["state", "questions", "model", "long_context", "timeout_ms", "on_usage", "mock"], binding_name="ObserveCatalog", binding_qualname="ObserveCatalog", binding_module=__name__)
+ObserveCatalog.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+ObserveCatalog_sync = _define_function("user.ObserveCatalog", "sync",  ["state", "questions", "model", "long_context", "timeout_ms", "on_usage", "mock"], binding_name="ObserveCatalog_sync", binding_qualname="ObserveCatalog_sync", binding_module=__name__)
+ObserveCatalog_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+
+
 class MissingReason(str, enum.Enum):
     unsupported = "unsupported"
     not_reported = "not_reported"
@@ -2436,6 +2502,17 @@ DiscoveryResult: typing.TypeAlias = typing.Union[SelectedGuidance, NoOptionalGui
 
 
 __all__ = [
+    "CatalogQuestion",
+    "catalog_plan",
+    "catalog_plan_sync",
+    "catalog_turn",
+    "catalog_turn_sync",
+    "catalog_request_shape",
+    "catalog_request_shape_sync",
+    "CatalogAnswer",
+    "CatalogResponse",
+    "ObserveCatalog",
+    "ObserveCatalog_sync",
     "MissingReason",
     "KnownMeasurement",
     "UnknownMeasurement",
