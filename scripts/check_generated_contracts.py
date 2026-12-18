@@ -21,6 +21,15 @@ from pydantic import TypeAdapter
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# ABI 43 PackageMetadata.compilation_unit_hash for this program. After path
+# normalization the two pinned compilers differ only in this field. Require
+# the entire reviewed Windows payload, including the interface and dependencies,
+# before translating that one value for comparison. Recheck on source changes.
+WINDOWS_PAYLOAD_SHA256 = "5167da5effcea562bddc8f90c3a0c0ce3f87ff7c0c67ce1f86f2898d397d92b0"
+WINDOWS_UNIT = bytes.fromhex("58fbe33cdfcc5931ac88b17baa8fdab438315d34a1dd9ba7f7c6b91e4d1fc9f4")
+PORTABLE_UNIT = bytes.fromhex("737e38852d74594baa8f1bfcd5d33e1ecd97f670b0f61c2dbb3c578af47c1da9")
+
+
 def normalize_artifact(blob, source_paths):
     # Pinned BAML artifact ABI 43: authenticated Borsh header plus program payload.
     if blob[:8] != b"BAMLART\0" or int.from_bytes(blob[8:12], "little") != 43:
@@ -37,12 +46,17 @@ def normalize_artifact(blob, source_paths):
     metadata = blob[8:12] + header[:-32]
     if hashlib.sha256(metadata + payload).digest() != header[-32:]:
         raise ValueError("BAML artifact checksum mismatch")
+    original = payload
     for source in source_paths:
         portable = source.encode("utf-8")
         native = source.replace("/", "\\").encode("utf-8")
         # Only complete, length-prefixed, explicitly authored source filenames.
         prefix = len(portable).to_bytes(4, "little")
         payload = payload.replace(prefix + native, prefix + portable)
+    if payload != original and hashlib.sha256(payload).hexdigest() == WINDOWS_PAYLOAD_SHA256:
+        if payload.count(WINDOWS_UNIT) != 1:
+            raise ValueError("unexpected BAML compilation unit hash")
+        payload = payload.replace(WINDOWS_UNIT, PORTABLE_UNIT, 1)
     return blob[:20] + header[:-32] + hashlib.sha256(metadata + payload).digest() + payload
 
 
@@ -91,7 +105,8 @@ def prepare_sdk(target):
             raise ValueError("generated manifest checksum mismatch")
         if relative.suffix not in {".py", ".pyi"}:
             continue
-        source = raw.decode("utf-8")
+        # The Windows compiler embeds four Python templates with CRLF endings.
+        source = raw.decode("utf-8").replace("\r\n", "\n")
         if relative.name == "_inlinedbaml.py":
             source = disable_recording(source)
         # The compiler indents empty lines inside docstrings.
@@ -185,7 +200,8 @@ def generate(write=False):
     metadata = json.loads((ROOT / "baml_src/boundary.json").read_text(encoding="utf-8"))
     expected_version = metadata["compiler_version"]
     cli = os.environ.get("BAML_CLI", "baml-cli")
-    env = {**os.environ, "DO_NOT_TRACK": "1", "BAML_PROFILE": "0", "JEVDRILL_BAML_TELEMETRY": "off"}
+    env = {**os.environ, "DO_NOT_TRACK": "1", "BAML_PROFILE": "0",
+           "BAML_TELEMETRY": "off", "JEVDRILL_BAML_TELEMETRY": "off"}
     version = subprocess.run([cli, "--version"], env=env, check=True, capture_output=True, text=True)
     if version.stdout.strip() != f"baml-cli {expected_version}":
         raise ValueError("BAML compiler version mismatch")

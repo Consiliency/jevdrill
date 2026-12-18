@@ -55,6 +55,52 @@ def test_normalization_checks_hash_and_only_declared_paths():
         module.normalize_artifact(b"corrupted" + linux[9:], [path.decode()])
 
 
+def test_unit_hash_translation_requires_the_entire_reviewed_windows_payload(monkeypatch):
+    module = generator()
+    name = "baml_src/jev.baml"
+    prefix = len(name).to_bytes(4, "little")
+    portable = prefix + name.encode()
+    native = prefix + name.replace("/", "\\").encode()
+    reviewed = portable + module.WINDOWS_UNIT + b"instruction"
+    monkeypatch.setattr(module, "WINDOWS_PAYLOAD_SHA256", hashlib.sha256(reviewed).hexdigest())
+
+    def normalized(payload):
+        return module.normalize_artifact(artifact(payload), [name])
+
+    expected = artifact(portable + module.PORTABLE_UNIT + b"instruction")
+    assert normalized(native + module.WINDOWS_UNIT + b"instruction") == expected
+    # A different instruction, a different unit or POSIX input cannot use the exception.
+    changed = portable + module.WINDOWS_UNIT + b"changed"
+    assert normalized(native + module.WINDOWS_UNIT + b"changed") == artifact(changed)
+    assert normalized(native + bytes(32) + b"instruction") != expected
+    assert normalized(reviewed) == artifact(reviewed)
+
+
+def test_windows_template_line_endings_are_normalized_after_hash_validation(tmp_path, monkeypatch):
+    module = generator()
+    monkeypatch.setattr(module, "disable_recording", lambda source: source)
+    source = b"# generated\nclass Example:\r\n    text = 'a\\r\\nb'\r\n"
+    template = tmp_path / "_invocation_types.py"
+    template.write_bytes(source)
+    (tmp_path / "_inlinedbaml.py").write_bytes(b"")
+    manifest = tmp_path / ".baml-generator-output.json"
+    files = [
+        {"relative_path": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        for path in (template, tmp_path / "_inlinedbaml.py")
+    ]
+    manifest.write_text(json.dumps({"files": files}))
+    template.write_bytes(source.replace(b"\r\n", b"\n"))
+    with pytest.raises(ValueError, match="manifest checksum mismatch"):
+        module.prepare_sdk(tmp_path)
+    template.write_bytes(source)
+    module.prepare_sdk(tmp_path)
+    assert template.read_bytes() == source.replace(b"\r\n", b"\n")
+    assert (
+        json.loads(manifest.read_bytes())["files"][0]["sha256"]
+        == hashlib.sha256(template.read_bytes()).hexdigest()
+    )
+
+
 def test_obsolete_schema_fails_closed(tmp_path):
     for name in ("baml.toml", "scripts/check_generated_contracts.py"):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
