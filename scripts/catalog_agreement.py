@@ -1,19 +1,23 @@
-#!/usr/bin/env python3
 """Compare private Jev predictions with original Sol envelopes offline.
 
     python scripts/catalog_agreement.py --stage j1 --predictions NEW --reference OLD
     # Add --min-support N --min-agreement P to fit on non-holdout content only.
 
 The default holdout is content_sha modulo 5 == 0. Set --holdout-modulus BEFORE
-collecting evidence. Each exact production layout is fitted separately. Candidate
+collecting evidence. Fit each decision against its own request layout. Candidate
 thresholds are advisory, never approved. Curation confidence remains unset. Fit
-uses a fixed decile grid, maximizes covered labels subject to the requested
-floors and excludes tied choices. Bands are left inclusive, with 1 in the last
-band. Wilson intervals are descriptive and assume independent observations.
+uses a fixed decile grid for choices and nouls, maximizing coverage subject to
+the requested floors and excluding tied choices. Joint path thresholds maximize
+correct memberships, then minimize false inclusions at observed score boundaries.
+Use a separate operator review for any v2 policy profiles. Each candidate includes
+rules keyed by contributing question IDs, request digests and context modes.
+Bands are left inclusive, with 1 in the last band. Wilson intervals are descriptive
+and assume independent observations.
 Observed floors cover matched holdout rows only. Candidate evidence evaluates
 individual decisions without replaying extraction, authorization or fallback.
 For J2, optional original envelope checks must be keyed pass/fail labels (or
-objects with that status). Missing and ambiguous checks never supply labels.
+objects with that status). Applicability gates need explicit applicable/not_applicable
+labels. Missing and ambiguous checks never supply labels.
 
 For J1, --reference-taxonomy FILE additionally verifies the original rubric hash
 preimage (the queue stores parsed JSON, losing whitespace). For differing taxonomies
@@ -25,13 +29,12 @@ prompts and batch logs are never consulted. Use trusted local snapshot directori
 """
 
 import argparse
-from collections import Counter, defaultdict
-from dataclasses import dataclass
-from decimal import Decimal
 import json
 import math
-from pathlib import Path
 import re
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from pathlib import Path
 
 import catalog_domain_review as domain
 import catalog_review as review
@@ -59,28 +62,13 @@ USAGE = (
     "duration_ms",
     "first_output_ms",
 )
-PINS = (
-    "stage",
-    "group",
-    "model_revision",
-    "taxonomy_sha256",
-    "schema_sha256",
-    "rubric_sha",
-    "beam_width",
-    "layouts",
-)
-# Keep in sync with catalog_review._binding. The cache key covers policy,
-# metadata and protocol. The record checksum also covers dynamic layouts.
+PINS = review.CALIBRATION_PINS
 BINDING = (
-    *PINS[:-1],
+    *PINS,
     "source_id",
     "content_sha",
     "metadata_sha256",
     "calibration_sha256",
-    "checks_sha256",
-    "context_sha256",
-    "protocol_sha256",
-    "provider",
 )
 INVALID = (
     ValueError,
@@ -290,12 +278,7 @@ class Catalog:
                 and 1 <= record["beam_width"] <= 8
             )
             require(isinstance(record["layouts"], list))
-            for layout in record["layouts"]:
-                require(
-                    set(layout) == {"layout_digest", "long_context"}
-                    and sha(layout["layout_digest"])
-                    and type(layout["long_context"]) is bool
-                )
+            review.decision_layouts(record)
             for name in ("choices", "ranked", "nouls", "checks"):
                 require(isinstance(record[name], dict))
             if self.stage == "j2" and record["raw"].get("admission") is None:
@@ -434,7 +417,7 @@ def match(old, new, maps):
 
 def rate(matches, total):
     """Wilson score interval, descriptive under independent Bernoulli sampling."""
-    result = dict(numerator=matches, denominator=total, rate=None, wilson95=None)
+    result = {"numerator": matches, "denominator": total, "rate": None, "wilson95": None}
     if total:
         p, z = matches / total, 1.959963984540054
         center = (matches + z * z / 2) / (total + z * z)
@@ -473,20 +456,20 @@ def decisions(pairs, mode):
                 )
     result = {}
     for key, matrix in confusion.items():
-        result[key] = dict(
-            confusion_reference_then_prediction=matrix,
-            agreement=rate(
+        result[key] = {
+            "confusion_reference_then_prediction": matrix,
+            "agreement": rate(
                 sum(row[label] for label, row in matrix.items()),
                 sum(row.total() for row in matrix.values()),
             ),
-        )
+        }
     for key, c in sets.items():
-        result[key] = dict(
-            rows=c["rows"],
-            outside_crosswalk=c["outside_crosswalk"],
-            precision=rate(c["overlap"], c["predicted"]),
-            recall=rate(c["overlap"], c["reference"]),
-        )
+        result[key] = {
+            "rows": c["rows"],
+            "outside_crosswalk": c["outside_crosswalk"],
+            "precision": rate(c["overlap"], c["predicted"]),
+            "recall": rate(c["overlap"], c["reference"]),
+        }
     return result
 
 
@@ -499,17 +482,21 @@ def workload(calls):
             value = source.get(field) if isinstance(source, dict) else None
             if numeric(value) and (field not in USAGE or type(value) is int):
                 values.append(value)
-        result[field] = dict(
-            known_calls=len(values),
-            unknown_calls=len(calls) - len(values),
-            known_sum=sum(values) if values else None,
-        )
+        result[field] = {
+            "known_calls": len(values),
+            "unknown_calls": len(calls) - len(values),
+            "known_sum": sum(values) if values else None,
+        }
     return result
 
 
 def status(checks, key):
     check = checks.get(key) if isinstance(checks, dict) else None
     value = check.get("status") if isinstance(check, dict) else check
+    if key.startswith("applies:"):
+        return value if value in ("applicable", "not_applicable") else None
+    if status(checks, "applies:" + key) == "not_applicable":
+        return None
     return value if value in BINARY else None
 
 
@@ -520,20 +507,20 @@ def metrics(pairs):
     requested = sum(p["escalation_requested"] for p in rows)
     completed = sum(p["escalation_completed"] for p in rows)
     accepted = sum(p["final_engine"] == "jev" for p in rows)
-    result = dict(
-        matched=n,
-        distinct_content=len({p["content_sha"] for p in rows}),
-        statuses=Counter(p["status"] for p in rows),
-        coverage=rate(accepted, n),
-        final_coverage=rate(accepted + completed, n),
-        unresolved=n - accepted - completed,
-        escalation_requested=rate(requested, n),
-        escalation_completed=rate(completed, requested),
-        workload={
+    result = {
+        "matched": n,
+        "distinct_content": len({p["content_sha"] for p in rows}),
+        "statuses": Counter(p["status"] for p in rows),
+        "coverage": rate(accepted, n),
+        "final_coverage": rate(accepted + completed, n),
+        "unresolved": n - accepted - completed,
+        "escalation_requested": rate(requested, n),
+        "escalation_completed": rate(completed, requested),
+        "workload": {
             "all": workload(calls),
             **{e: workload([c for c in calls if c["engine"] == e]) for e in ("jev", "sol")},
         },
-    )
+    }
     for mode in ("raw", "accepted", "final"):
         result[mode] = decisions(pairs, mode)
     groups = defaultdict(list)
@@ -548,10 +535,10 @@ def metrics(pairs):
         checks = {}
         for key in check_keys(group):
             values = [(status(p.prediction["checks"], key), status(p.checks, key)) for p in items]
-            checks[key] = dict(
-                reference_labels=sum(b is not None for a, b in values),
-                agreement=agreement([a == b for a, b in values if a and b]),
-            )
+            checks[key] = {
+                "reference_labels": sum(b is not None for a, b in values),
+                "agreement": agreement([a == b for a, b in values if a and b]),
+            }
         result["groups"][group] = dict(matched=len(items), checks=checks, **by_group)
     return result
 
@@ -584,8 +571,9 @@ def choice_questions(catalog, truth):
 class Score:
     probability: float
     margin: float | None
-    # Correctness of top choice, or reference polarity for a noul.
+    # Correctness of top choice, reference polarity or path membership.
     label: bool | None
+    boundary_tie: bool = False
 
 
 def ranked_score(p, key, options, answer):
@@ -599,25 +587,47 @@ def ranked_score(p, key, options, answer):
         return None
     winner = p["choices"].get(key)
     if (
-        set(x[0] for x in ranked) != set(options)
+        {x[0] for x in ranked} != set(options)
         or winner != ranked[0][0]
         or abs(math.fsum(x[1] for x in ranked) - 1) > 1e-5
         or sorted(ranked, key=lambda x: (-x[1], x[0] != winner, x[0])) != ranked
     ):
         return None
-    margin = Decimal(str(ranked[0][1])) - Decimal(str(ranked[1][1]))
-    return Score(ranked[0][1], float(margin), winner == answer if answer else None)
+    return Score(ranked[0][1], review.choice_margin(ranked), winner == answer if answer else None)
 
 
 def scores(pair, catalog):
     p, truth = pair.prediction, pair.truth
+    valid_choices = set()
     for key, options, answer in choice_questions(catalog, truth):
         if key in p["choices"] or key in p["ranked"]:
             # Expanded options outside historical scope are not known errors.
-            if key.startswith(("root", "specialty:")) and not key.endswith(":group"):
-                if p["choices"].get(key) not in pair.comparable["domain_ids"]:
-                    answer = None
-            yield "choices", key, ranked_score(p, key, options, answer)
+            if (
+                key.startswith(("root", "specialty:"))
+                and not key.endswith(":group")
+                and p["choices"].get(key) not in pair.comparable["domain_ids"]
+            ):
+                answer = None
+            point = ranked_score(p, key, options, answer)
+            if point:
+                valid_choices.add(key)
+            yield "choices", (key,), point
+
+    # Recompute joint scores from validated component rankings, never from a
+    # filtered raw review or a stored path score. Interrupted beams cannot fit.
+    def replay(specs):
+        require(all(key in valid_choices for key, _, _ in specs))
+
+    if "domain_ids" in p["raw"] and not p.get("scores_missing"):
+        try:
+            paths = review._domains(catalog.data["taxonomy"], p["beam_width"], replay, p)
+        except ValueError, review._Stop:
+            paths = []
+        for path in paths:
+            label = None
+            if truth["domain_ids"] and path.domain_id in pair.comparable["domain_ids"]:
+                label = path.domain_id in truth["domain_ids"]
+            yield "paths", path.keys, Score(path.probability, None, label, path.tied)
     checks = check_keys(p["group"])
     for key in catalog.facets | set(checks):
         if key not in p["nouls"] and key not in checks:
@@ -633,9 +643,13 @@ def scores(pair, catalog):
                 if key in p["nouls"] and value != p["nouls"][key]:
                     value = None
             prior = status(pair.checks, key)
-            if prior:
-                label = prior == "pass"
-        yield "nouls", key, Score(value, None, label) if probability(value) else None
+            if prior and not (
+                isinstance(check, dict)
+                and check.get("status") == "not_applicable"
+                and not key.startswith("applies:")
+            ):
+                label = prior in ("pass", "applicable")
+        yield "nouls", (key,), Score(value, None, label) if probability(value) else None
 
 
 def bands(points, attr):
@@ -665,6 +679,9 @@ def accepts(point, rule):
             and point.margin >= rule["min_margin"]
         ):
             return point.label
+    elif "min_joint_probability" in rule:
+        if not point.boundary_tie and point.probability >= rule["min_joint_probability"]:
+            return point.label
     elif point.probability >= rule["positive_min"]:
         return point.label
     elif point.probability <= rule["negative_max"]:
@@ -673,12 +690,29 @@ def accepts(point, rule):
 
 
 def fit(points, kind, floors):
-    """Fixed decile search. Maximize supported coverage, then correctness."""
+    """Search observed path scores or a fixed decile grid for choices and nouls."""
     if floors.min_support is None or floors.min_agreement is None:
         return None
     labeled = [x for x in points if x.label is not None]
     if len(labeled) < floors.min_support:
         return None
+
+    if kind == "paths":
+        # Sweep complete tie groups. A negative-only slice cannot authorize membership.
+        by_score = defaultdict(list)
+        for point in labeled:
+            if not point.boundary_tie:
+                by_score[point.probability].append(point.label)
+        best = None
+        count = correct = 0
+        for threshold, labels_at_score in sorted(by_score.items(), reverse=True):
+            count += len(labels_at_score)
+            correct += sum(labels_at_score)
+            if correct and count >= floors.min_support and correct / count >= floors.min_agreement:
+                rank = (correct, correct - count, threshold)
+                if best is None or rank > best:
+                    best = rank
+        return {"min_joint_probability": best[2]} if best else None
 
     def supported(values):
         return (
@@ -690,7 +724,7 @@ def fit(points, kind, floors):
     if kind == "choices":
         for prob in grid:
             for margin in grid:
-                rule = dict(min_probability=prob, min_margin=margin)
+                rule = {"min_probability": prob, "min_margin": margin}
                 values = [v for x in labeled if (v := accepts(x, rule)) is not None]
                 if supported(values):
                     candidates.append((len(values), sum(values), rule))
@@ -707,7 +741,7 @@ def fit(points, kind, floors):
                             (
                                 len(low + high),
                                 sum(low + high),
-                                dict(negative_max=negative, positive_min=positive),
+                                {"negative_max": negative, "positive_min": positive},
                             )
                         )
     # Prefer the most conservative thresholds among equivalent observed fits.
@@ -730,17 +764,19 @@ def evidence(points, rule, kind, floors):
     valid = [x for x in points if x is not None]
     labeled = [x for x in valid if x.label is not None]
     accepted = [v for x in labeled if rule and (v := accepts(x, rule)) is not None]
-    result = dict(
-        observed=len(points),
-        valid_scores=len(valid),
-        labeled=len(labeled),
-        probability_bands=bands(valid, "probability"),
-        accepted_agreement=agreement(accepted),
-        labeled_coverage=rate(len(accepted), len(labeled)),
-    )
+    result = {
+        "observed": len(points),
+        "valid_scores": len(valid),
+        "labeled": len(labeled),
+        "probability_bands": bands(valid, "probability"),
+        "accepted_agreement": agreement(accepted),
+        "labeled_coverage": rate(len(accepted), len(labeled)),
+    }
     if kind == "choices":
         result.update(ties=sum(x.margin == 0 for x in valid), margin_bands=bands(valid, "margin"))
-    elif rule:
+    elif kind == "paths":
+        result["boundary_ties"] = sum(x.boundary_tie for x in valid)
+    elif kind == "nouls" and rule:
         result["negative"] = agreement(
             [not x.label for x in labeled if x.probability <= rule["negative_max"]]
         )
@@ -750,7 +786,7 @@ def evidence(points, rule, kind, floors):
     if rule:
         rates = (
             [result["accepted_agreement"]]
-            if kind == "choices"
+            if kind != "nouls"
             else [result["negative"], result["positive"]]
         )
         result["support_and_agreement_met"] = all(
@@ -763,45 +799,54 @@ def evidence(points, rule, kind, floors):
 
 
 def calibration(catalog, split, floors):
-    by_layout = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
-    pins = {}
+    """Pool compatible requests, never entire dynamic row sequences."""
+    partitions = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+    profiles, identities = {}, {}
     for partition, items in split.items():
         for pair in items:
             p = pair.prediction
+            if p["provider"] != "typesafeai":
+                continue
             profile = {name: p[name] for name in PINS}
-            # Never pool runs with different extraction, provider, calibration,
-            # question versions or allowed context settings.
-            scope = {
-                name: p[name]
-                for name in (
-                    "checks_sha256",
-                    "context_sha256",
-                    "protocol_sha256",
-                    "provider",
-                    "calibration_sha256",
-                )
-            }
-            key = digest([profile, scope])
-            pins[key] = profile
-            target = by_layout[key][partition]
-            for kind, name, point in scores(pair, catalog):
-                target[kind, name].append(point)
+            # Separate runs with different incoming policies without requiring
+            # an approved policy to match the hash of its own shadow predecessor.
+            scope = digest([profile, p["calibration_sha256"]])
+            if scope not in profiles:
+                profiles[scope] = {**profile, "domain_ids": sorted(pair.comparable["domain_ids"])}
+            target = partitions[scope][partition]
+            layouts = review.decision_layouts(p)
+            for kind, keys, point in scores(pair, catalog):
+                if not layouts.keys() >= set(keys):
+                    continue
+                identity = {"kind": kind, "requests": [layouts[k] for k in keys]}
+                key = digest(identity)
+                identities[key] = identity
+                target[key].append(point)
     report = []
-    for key, parts in sorted(by_layout.items()):
-        profile = pins[key]
-        candidate = dict(**profile, approved=False, choices={}, nouls={}, curation_confidence=None)
+    for scope, parts in sorted(partitions.items()):
+        candidate = {
+            **profiles[scope],
+            "approved": False,
+            "rules": [],
+            "curation_confidence": None,
+        }
         training, test = parts["fit"], parts["holdout"]
-        decisions = {}
-        for kind, name in sorted(training.keys() | test.keys()):
-            train = training[kind, name]
-            rule = fit([x for x in train if x], kind, floors) if profile["layouts"] else None
+        decisions = []
+        for key in sorted(training.keys() | test.keys()):
+            identity = identities[key]
+            kind = identity["kind"]
+            train = training[key]
+            rule = fit([x for x in train if x], kind, floors)
             if rule:
-                candidate[kind][name] = rule
-            decisions[name] = dict(
-                fit=evidence(train, rule, kind, floors),
-                holdout=evidence(test[kind, name], rule, kind, floors),
+                candidate["rules"].append({**identity, "limits": rule})
+            decisions.append(
+                {
+                    **identity,
+                    "fit": evidence(train, rule, kind, floors),
+                    "holdout": evidence(test[key], rule, kind, floors),
+                }
             )
-        report.append(dict(scope_sha256=key, candidate=candidate, decisions=decisions))
+        report.append({"scope_sha256": scope, "candidate": candidate, "decisions": decisions})
     return report
 
 
@@ -809,13 +854,13 @@ def evaluate(held, args):
     """Assess observed holdout operations only. Unknown totals cannot pass a budget."""
     usage = held["workload"]["all"]
     accepted = held["accepted"]["admission"]["agreement"]
-    actual = dict(
-        min_support=accepted["denominator"],
-        min_agreement=accepted["rate"],
-        min_coverage=held["coverage"]["rate"],
-        max_escalation=held["escalation_requested"]["rate"],
-        max_calls=usage["calls"],
-    )
+    actual = {
+        "min_support": accepted["denominator"],
+        "min_agreement": accepted["rate"],
+        "min_coverage": held["coverage"]["rate"],
+        "max_escalation": held["escalation_requested"]["rate"],
+        "max_calls": usage["calls"],
+    }
     for key in ("cost_usd", "elapsed_seconds"):
         field = usage[key]
         actual["max_" + key] = None if field["unknown_calls"] else (field["known_sum"] or 0)
@@ -825,7 +870,7 @@ def evaluate(held, args):
         met = None
         if limit is not None and measured is not None and held["matched"]:
             met = measured >= limit if key.startswith("min_") else measured <= limit
-        results[key] = dict(limit=limit, observed=measured, met=met)
+        results[key] = {"limit": limit, "observed": measured, "met": met}
     return results
 
 
@@ -852,26 +897,26 @@ def compare(args):
         held = int(pair.prediction["content_sha"], 16) % args.holdout_modulus == 0
         split["holdout" if held else "fit"].append(pair)
     holdout = metrics(split["holdout"])
-    return dict(
-        stage=args.stage,
-        approved=False,
-        validation="offline descriptive evidence only",
-        reference_taxonomy_preimage_checked=args.stage == "j2" or bool(args.reference_taxonomy),
-        reference_sha256=old.tax_sha,
-        predictions_sha256=new.tax_sha,
-        crosswalk="explicit" if args.crosswalk else "identity",
-        identities=sum(counts.values()),
-        matching=counts,
-        split=dict(
-            method="int(content_sha, 16) % modulus == 0 selects holdout",
-            modulus=args.holdout_modulus,
-        ),
-        all_matched=metrics(pairs),
-        fit=metrics(split["fit"]),
-        holdout=holdout,
-        observed_holdout_floors=evaluate(holdout, args),
-        calibration=calibration(new, split, args),
-    )
+    return {
+        "stage": args.stage,
+        "approved": False,
+        "validation": "offline descriptive evidence only",
+        "reference_taxonomy_preimage_checked": args.stage == "j2" or bool(args.reference_taxonomy),
+        "reference_sha256": old.tax_sha,
+        "predictions_sha256": new.tax_sha,
+        "crosswalk": "explicit" if args.crosswalk else "identity",
+        "identities": sum(counts.values()),
+        "matching": counts,
+        "split": {
+            "method": "int(content_sha, 16) % modulus == 0 selects holdout",
+            "modulus": args.holdout_modulus,
+        },
+        "all_matched": metrics(pairs),
+        "fit": metrics(split["fit"]),
+        "holdout": holdout,
+        "observed_holdout_floors": evaluate(holdout, args),
+        "calibration": calibration(new, split, args),
+    }
 
 
 def parser():
@@ -885,7 +930,9 @@ def parser():
     cli.add_argument("--crosswalk", type=Path)
     cli.add_argument("--holdout-modulus", type=int, default=5)
     cli.add_argument(
-        "--min-support", type=int, help="minimum accepted labels per choice or per noul polarity"
+        "--min-support",
+        type=int,
+        help="minimum accepted labels per choice, joint path slice or noul polarity",
     )
     cli.add_argument(
         "--min-agreement", type=float, help="fit target and observed Jev-only admission floor"
