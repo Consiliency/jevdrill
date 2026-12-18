@@ -6,6 +6,11 @@ on:
   pull_request:
   push:
     branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 jobs:
@@ -20,6 +25,7 @@ jobs:
         run: rm -f evidence/EXPERIMENT/discovery-offline.json evidence/EXPERIMENT/calibration-offline.json
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
+          enable-cache: true
           version: '0.13.11'
           require-checksums: true
       - run: uv sync --locked
