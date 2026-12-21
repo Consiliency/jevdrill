@@ -509,10 +509,11 @@ def test_development_missing_usage_stays_unknown(development):
     del observed["body"]["usage"]
     receipt = runner.run(record)
     assert receipt["host_status"] == "completed"
-    metric = next(
-        m for m in receipt["candidates"][0]["measurements"] if m["metric_id"] == "raw_token_cost"
-    )
-    assert metric["measurement_value"] == {"kind": "unknown", "reason": "not_reported"}
+    assert len(observed["requests"]) == len(receipt["candidates"]) == 2
+    for candidate in receipt["candidates"]:
+        metrics = {m["metric_id"]: m["measurement_value"] for m in candidate["measurements"]}
+        for metric in ("input_tokens", "output_tokens", "raw_token_cost"):
+            assert metrics[metric] == {"kind": "unknown", "reason": "not_reported"}
 
 
 @pytest.mark.parametrize(
