@@ -503,16 +503,51 @@ def test_development_unverified_profiles_fail_before_dispatch(development, field
     assert observed["requests"] == []
 
 
-def test_development_missing_usage_stays_unknown(development):
+@pytest.mark.parametrize(
+    "usage,input_tokens,output_tokens",
+    [
+        (None, None, None),
+        ({"prompt_tokens": 100}, 100, None),
+        ({"completion_tokens": 10}, None, 10),
+    ],
+)
+def test_development_missing_usage_stays_unknown(development, usage, input_tokens, output_tokens):
     _, runner, _, _, _, _, observed = development
     record = dispatch(development)
-    del observed["body"]["usage"]
+    if usage is None:
+        del observed["body"]["usage"]
+    else:
+        observed["body"]["usage"] = usage
     receipt = runner.run(record)
     assert receipt["host_status"] == "completed"
-    metric = next(
-        m for m in receipt["candidates"][0]["measurements"] if m["metric_id"] == "raw_token_cost"
-    )
-    assert metric["measurement_value"] == {"kind": "unknown", "reason": "not_reported"}
+    assert len(observed["requests"]) == len(receipt["candidates"]) == 2
+    unknown = {"kind": "unknown", "reason": "not_reported"}
+    for candidate in receipt["candidates"]:
+        metrics = {m["metric_id"]: m["measurement_value"] for m in candidate["measurements"]}
+        for metric, count in (("input_tokens", input_tokens), ("output_tokens", output_tokens)):
+            assert metrics[metric] == (
+                unknown if count is None else {"kind": "known", "value": count, "unit": "tokens"}
+            )
+        assert metrics["raw_token_cost"] == unknown
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        {"prompt_tokens": -1},
+        {"prompt_tokens": 1001},
+        {"completion_tokens": -1},
+        {"completion_tokens": 33},
+    ],
+)
+def test_development_out_of_bound_partial_usage_fails_without_retry(development, usage):
+    _, runner, _, _, _, _, observed = development
+    record = dispatch(development)
+    observed["body"]["usage"] = usage
+    receipt = runner.run(record)
+    assert receipt["host_status"] == "failed"
+    assert runner.run(record) == receipt
+    assert len(observed["requests"]) == 1
 
 
 def test_development_killed_worker_recovers_without_another_call(development, tmp_path):

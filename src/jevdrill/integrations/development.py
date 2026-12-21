@@ -1197,19 +1197,20 @@ class DevelopmentRunner:
         output = turn.terminal_text_sync()
         if key in (output or ""):
             raise ContractError("development_output_contains_credential")
-        raw_cost = None
-        if usage is not None:
-            if (
-                usage.input_tokens is None
-                or usage.output_tokens is None
-                or not 0 <= usage.input_tokens <= profile.input_limit
-                or not 0 <= usage.output_tokens <= profile.output_limit
-            ):
+        input_tokens = usage.input_tokens if usage else None
+        output_tokens = usage.output_tokens if usage else None
+        for count, limit in (
+            (input_tokens, profile.input_limit),
+            (output_tokens, profile.output_limit),
+        ):
+            if count is not None and not 0 <= count <= limit:
                 raise ContractError("development_usage_exceeds_bound")
+        raw_cost = None
+        if input_tokens is not None and output_tokens is not None:
             raw_cost = float(
                 (
-                    usage.input_tokens * Decimal(profile.input_rate)
-                    + usage.output_tokens * Decimal(profile.output_rate)
+                    input_tokens * Decimal(profile.input_rate)
+                    + output_tokens * Decimal(profile.output_rate)
                 )
                 / 1_000_000
             )
@@ -1218,14 +1219,14 @@ class DevelopmentRunner:
             ("completion_time_ms", elapsed, "ms", "direct", "monotonic_call_duration"),
             (
                 "input_tokens",
-                usage.input_tokens if usage else None,
+                input_tokens,
                 "tokens",
                 "provider",
                 "provider_usage",
             ),
             (
                 "output_tokens",
-                usage.output_tokens if usage else None,
+                output_tokens,
                 "tokens",
                 "provider",
                 "provider_usage",
