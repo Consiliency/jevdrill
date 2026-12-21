@@ -1,5 +1,6 @@
 from collections import namedtuple
 import importlib.util
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -143,6 +144,27 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(len(metadata), 1)
         self.assertFalse((self.root / 'results').exists())
 
+    def test_cli_rejects_policy_for_default_and_explicit_sol_before_work(self):
+        policy = self.base / 'local.json'
+        policy.write_text('{"local_only": true}')
+        args = ['--policy', str(policy), '--root', str(self.root)]
+        for engine in ([], ['--engine', 'sol']):
+            for command in ('prepare', 'run', 'recover', 'summarize'):
+                argv = ['catalog_review.py', command, *engine, *args]
+                with (
+                    self.subTest(engine=engine, command=command),
+                    patch.object(m, command, return_value={}) as operation,
+                    patch.object(m, 'preflight') as preflight,
+                    patch('sys.argv', argv),
+                    patch('sys.stderr', new_callable=io.StringIO) as stderr,
+                ):
+                    with self.assertRaises(SystemExit) as error:
+                        m.main()
+                    self.assertEqual(error.exception.code, 2)
+                    self.assertIn('--policy requires --engine jev', stderr.getvalue())
+                    operation.assert_not_called()
+                    preflight.assert_not_called()
+
     def test_cli_timeout_records_elapsed_and_unknown_cost(self):
         queue = self.queue()
         partial = b'{"usage":{"output_tokens":9,"headers":"PRIVATE_SENTINEL"}}\n{"usage":'
@@ -187,6 +209,20 @@ class ReviewTests(unittest.TestCase):
         self.assertIsNone(invalid['reasoning_tokens'])
         events = m._sol_events('{"usage":{"input_tokens":9007199254740991}}\n{"usage":{"input_tokens":1}}')
         self.assertIsNone(m._sol_totals(events)['input_tokens'])
+
+    def test_completed_turns_without_usable_usage_prevent_known_totals(self):
+        for missing in ({}, {'usage': None}, {'usage': [7]}, {'usage': 'PRIVATE_SENTINEL'}):
+            with self.subTest(missing=missing):
+                stdout = '\n'.join(map(json.dumps, [
+                    {'type': 'turn.completed', 'usage': {'input_tokens': 7}},
+                    {'type': 'turn.completed', **missing},
+                    {'type': 'item.completed'},
+                ]))
+                events = m._sol_events(stdout)
+                self.assertEqual(len(events), 2)
+                self.assertEqual(events[0]['input_tokens'], 7)
+                self.assertTrue(all(value is None for value in events[1].values()))
+                self.assertIsNone(m._sol_totals(events)['input_tokens'])
 
     def test_cache_import_reuses_only_matching_metadata_without_model_calls(self):
         queue = self.queue()
@@ -815,10 +851,31 @@ class JevTests(unittest.TestCase):
 
         self.root = self.base / 'sol-timeout'
         self.prepare()
-        with patch.object(m.subprocess, 'run', side_effect=m.subprocess.TimeoutExpired('fake', 1)) as cli:
+        partial = (
+            b'{"type":"turn.completed","usage":{"input_tokens":7,"reasoning_tokens":2,'
+            b'"headers":"PRIVATE_SENTINEL"}}\n'
+            b'{"type":"turn.completed","usage":null,"text":"PRIVATE_SENTINEL"}\n'
+            b'{"type":"turn.completed","usage":{"input_tokens":99},"text":"PRIVATE_SENTINEL'
+        )
+        timeout = m.subprocess.TimeoutExpired('fake', 1, output=partial, stderr=b'PRIVATE_SENTINEL')
+        with patch.object(m.subprocess, 'run', side_effect=timeout) as cli:
             record = self.execute()
-            self.assertEqual(record['calls'][-1]['engine'], 'sol')
-            self.assertIsNone(record['calls'][-1]['usage'])
+            self.assertEqual(record['status'], 'failed')
+            self.assertFalse(record['escalation_completed'])
+            sol = record['calls'][-1]
+            self.assertEqual(sol['engine'], 'sol')
+            self.assertTrue(sol['attempted'])
+            self.assertFalse(sol['usage_complete'])
+            self.assertIsNone(sol['usage'])
+            self.assertIsNone(sol['cost_usd'])
+            self.assertEqual(sol['token_usage'], [
+                dict(input_tokens=7, reasoning_output_tokens=2, output_tokens=None,
+                     cached_input_tokens=None, duration_ms=None, first_output_ms=None),
+                dict(input_tokens=None, reasoning_output_tokens=None, output_tokens=None,
+                     cached_input_tokens=None, duration_ms=None, first_output_ms=None),
+            ])
+            self.assertNotIn('PRIVATE_SENTINEL', self.private.read_text())
+            self.assertFalse((self.root / 'batches').exists())
             self.assertEqual(json.loads((self.root / 'budget.json').read_text())['sol']['calls'], 1)
             self.execute(retry_errors=True)
             cli.assert_called_once()

@@ -314,8 +314,13 @@ def _sol_events(stdout):
             event = json.loads(line)
         except (ValueError, RecursionError):
             continue
-        if isinstance(event, dict) and isinstance(event.get('usage'), dict):
-            usage.append(_usage(event['usage'], sol=True))
+        if not isinstance(event, dict):
+            continue
+        counters = event.get('usage')
+        if isinstance(counters, dict):
+            usage.append(_usage(counters, sol=True))
+        elif event.get('type') == 'turn.completed':
+            usage.append(_usage({}, sol=True))
     return usage
 
 
@@ -346,11 +351,14 @@ def review_batch(batch, queue, root, timeout, executable, env, *, before_dispatc
         try:
             result = subprocess.run(command, input=prompt, env=env, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired as error:
+            usage = _sol_events(error.stdout)
+            if call is not None:
+                call.update(attempted=True, usage_complete=False, token_usage=usage)
             atomic_json(work / 'metadata.json', dict(batch_id=batch_id, attempt=attempt,
                         model=MODEL, target='host', auth='ChatGPT subscription', reasoning_effort='low',
                         prompt_sha256=digest(prompt), rubric_sha=queue['rubric_sha'],
                         source_hashes={row['source_id']: row['content_sha'] for row in batch},
-                        elapsed_seconds=round(time.monotonic() - started, 3), token_usage=_sol_events(error.stdout),
+                        elapsed_seconds=round(time.monotonic() - started, 3), token_usage=usage,
                         cost_usd=None, exit_code=None, failure='timeout', retry_instruction=retry_instruction))
             raise
     usage = _sol_events(result.stdout)
@@ -1332,6 +1340,8 @@ def main():
     parser.add_argument('--timeout', type=int)
     parser.add_argument('--retry-errors', action='store_true')
     args = parser.parse_args()
+    if args.policy is not None and args.engine != 'jev':
+        parser.error('--policy requires --engine jev')
     MODEL = args.model
     if args.engine == 'jev':
         if not args.policy or not args.root or (args.command == 'prepare' and not args.taxonomy):

@@ -10,7 +10,8 @@ taxonomy and Sol review snapshots needed to measure historical agreement.
 Use a POSIX host with `fcntl` (Linux or macOS). From the repository root, use
 the project's already installed Python 3.14 environment. Keep each experiment
 private and outside the checkout. Always specify `--engine jev` on both review
-scripts because the default engine is Sol.
+scripts because the default engine is Sol. J1 accepts `--policy` only with
+`--engine jev`. Standalone Sol runs without a policy file.
 
 This synthetic example permits **zero provider or Sol CLI calls**. It needs no
 credentials. Run the blocks in the same shell.
@@ -138,8 +139,11 @@ more reservations than recorded calls. The report only covers matched
 predictions, including their cached history. It cannot reconcile a bill.
 
 Sol batch metadata retains one filtered usage entry per reported turn.
+Completed turns with missing or invalid usage contribute unknown counters.
 Fallback counts one CLI invocation and sums a token counter only when every
-turn reports it. Cached input and reasoning output are subsets of input and
+turn reports it. If the CLI times out, its private call record retains filtered
+per-turn observations with `usage_complete: false` and unknown invocation
+totals and cost. Cached input and reasoning output are subsets of input and
 output. The report counts `reasoning_output_tokens` and `reasoning_tokens`
 once under `reasoning_tokens`. Conflicts, incomplete totals and subscription
 costs stay unknown. Check `unknown_calls` alongside each `known_sum`.
@@ -180,8 +184,10 @@ Supply `--min-support` and `--min-agreement` together to fit advisory rules
 on the remaining hashes. Check each `calibration[].decisions[]` entry's
 `fit` and untouched `holdout` evidence separately, including support for
 both score polarities. Historical J2 reviews lack direct `pass`/`fail` and
-`applicable`/`not_applicable` labels. J2 stays in shadow until those labels
-support calibration and external approval.
+`applicable`/`not_applicable` labels. J2 needs a pool of compatible,
+independently labeled selections for fit and holdout. Two selections per
+group cannot provide both polarities in each split. J2 stays in shadow until
+the labels support calibration and external approval.
 
 Candidate evidence tests individual decisions. It does not replay extraction
 or fallback. `observed_holdout_floors` checks actual matched holdout results
