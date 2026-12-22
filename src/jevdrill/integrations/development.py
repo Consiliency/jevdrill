@@ -1199,9 +1199,12 @@ class DevelopmentRunner:
             raise ContractError("development_output_contains_credential")
         input_tokens = usage.input_tokens if usage else None
         output_tokens = usage.output_tokens if usage else None
+        cached_input_tokens = usage.cached_input_tokens if usage else None
+        cached_limit = input_tokens if input_tokens is not None else profile.input_limit
         for count, limit in (
             (input_tokens, profile.input_limit),
             (output_tokens, profile.output_limit),
+            (cached_input_tokens, cached_limit),
         ):
             if count is not None and not 0 <= count <= limit:
                 raise ContractError("development_usage_exceeds_bound")
@@ -1233,7 +1236,7 @@ class DevelopmentRunner:
             ),
             (
                 "cached_input_tokens",
-                usage.cached_input_tokens if usage else None,
+                cached_input_tokens,
                 "tokens",
                 "provider",
                 "provider_usage",

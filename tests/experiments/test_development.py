@@ -517,13 +517,17 @@ def test_development_missing_usage_stays_unknown(development):
 
 
 @pytest.mark.parametrize(
-    "usage,input_tokens,output_tokens",
+    "usage,input_tokens,output_tokens,cached_input_tokens",
     [
-        ({"prompt_tokens": 100}, 100, None),
-        ({"completion_tokens": 10}, None, 10),
+        ({"prompt_tokens": 100}, 100, None, None),
+        ({"completion_tokens": 10}, None, 10, None),
+        ({"prompt_tokens_details": {"cached_tokens": 1000}}, None, None, 1000),
+        ({"prompt_tokens": 100, "prompt_tokens_details": {"cached_tokens": 100}}, 100, None, 100),
     ],
 )
-def test_development_preserves_partial_usage(development, usage, input_tokens, output_tokens):
+def test_development_preserves_partial_usage(
+    development, usage, input_tokens, output_tokens, cached_input_tokens
+):
     _, runner, _, _, _, _, observed = development
     record = dispatch(development)
     observed["body"]["usage"] = usage
@@ -533,7 +537,11 @@ def test_development_preserves_partial_usage(development, usage, input_tokens, o
     unknown = {"kind": "unknown", "reason": "not_reported"}
     for candidate in receipt["candidates"]:
         metrics = {m["metric_id"]: m["measurement_value"] for m in candidate["measurements"]}
-        for metric, count in (("input_tokens", input_tokens), ("output_tokens", output_tokens)):
+        for metric, count in (
+            ("input_tokens", input_tokens),
+            ("output_tokens", output_tokens),
+            ("cached_input_tokens", cached_input_tokens),
+        ):
             assert metrics[metric] == (
                 unknown if count is None else {"kind": "known", "value": count, "unit": "tokens"}
             )
@@ -547,6 +555,10 @@ def test_development_preserves_partial_usage(development, usage, input_tokens, o
         {"prompt_tokens": 1001},
         {"completion_tokens": -1},
         {"completion_tokens": 33},
+        {"prompt_tokens_details": {"cached_tokens": -1}},
+        {"prompt_tokens_details": {"cached_tokens": 1001}},
+        {"prompt_tokens": 0, "prompt_tokens_details": {"cached_tokens": 1}},
+        {"prompt_tokens": 100, "prompt_tokens_details": {"cached_tokens": 101}},
     ],
 )
 def test_development_out_of_bound_partial_usage_fails_without_retry(development, usage):
