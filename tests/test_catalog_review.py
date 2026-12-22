@@ -210,6 +210,18 @@ class ReviewTests(unittest.TestCase):
         events = m._sol_events('{"usage":{"input_tokens":9007199254740991}}\n{"usage":{"input_tokens":1}}')
         self.assertIsNone(m._sol_totals(events)['input_tokens'])
 
+    def test_transport_drift_invalidates_both_protocols(self):
+        read = Path.read_text
+        for name in ('baml_src/catalog.baml', 'src/baml_sdk/__init__.py', 'src/baml_sdk/_inlinedbaml.py'):
+            target = Path(m.__file__).resolve().parents[1] / name
+            def changed(path, *args, **kwargs):
+                return read(path, *args, **kwargs) + (' changed' if path == target else '')
+            with self.subTest(name=name), patch.object(Path, 'read_text', changed):
+                other = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(other)
+                self.assertNotEqual(m.PROTOCOL_SHA, other.PROTOCOL_SHA)
+                self.assertNotEqual(m.J2_PROTOCOL_SHA, other.J2_PROTOCOL_SHA)
+
     def test_completed_turns_without_usable_usage_prevent_known_totals(self):
         for missing in ({}, {'usage': None}, {'usage': [7]}, {'usage': 'PRIVATE_SENTINEL'}):
             with self.subTest(missing=missing):
@@ -880,6 +892,28 @@ class JevTests(unittest.TestCase):
             self.execute(retry_errors=True)
             cli.assert_called_once()
             self.assertEqual(self.preflight.call_count, 3)
+
+    def test_failed_sol_exit_preserves_turns_without_claiming_totals(self):
+        self.authorize_fallback()
+        for failed_event in (False, True):
+            self.root = self.base / str(failed_event)
+            self.prepare()
+            events = [{'type': 'turn.completed', 'usage': {'input_tokens': 7}},
+                      {'type': 'turn.started'}]
+            if failed_event:
+                events.append({'type': 'turn.failed', 'error': 'PRIVATE_SENTINEL'})
+            result = m.subprocess.CompletedProcess([], 1, '\n'.join(map(json.dumps, events)), 'PRIVATE_SENTINEL')
+            with self.subTest(failed_event=failed_event), patch.object(m.subprocess, 'run', return_value=result):
+                record = self.execute()
+                self.assertEqual(record['status'], 'failed')
+                sol, = [call for call in record['calls'] if call['engine'] == 'sol']
+                self.assertTrue(sol['attempted'])
+                self.assertFalse(sol['usage_complete'])
+                self.assertIsNone(sol['usage'])
+                self.assertIsNone(sol['cost_usd'])
+                self.assertEqual([u['input_tokens'] for u in sol['token_usage']],
+                                 [7, None] if failed_event else [7])
+                self.assertNotIn('PRIVATE_SENTINEL', self.private.read_text())
 
     def test_authorized_fallback_and_invalid_replacement(self):
         self.authorize_fallback()

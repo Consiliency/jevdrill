@@ -139,14 +139,18 @@ more reservations than recorded calls. The report only covers matched
 predictions, including their cached history. It cannot reconcile a bill.
 
 Sol batch metadata retains one filtered usage entry per reported turn.
-Completed turns with missing or invalid usage contribute unknown counters.
+Completed or failed turns with missing or invalid usage contribute unknown counters.
 Fallback counts one CLI invocation and sums a token counter only when every
-turn reports it. If the CLI times out, its private call record retains filtered
-per-turn observations with `usage_complete: false` and unknown invocation
-totals and cost. Cached input and reasoning output are subsets of input and
+turn reports it. If the CLI times out or exits unsuccessfully, its private
+call record retains filtered per-turn observations with `usage_complete: false`
+and unknown invocation totals and cost. Cached input and reasoning output are subsets of input and
 output. The report counts `reasoning_output_tokens` and `reasoning_tokens`
 once under `reasoning_tokens`. Conflicts, incomplete totals and subscription
 costs stay unknown. Check `unknown_calls` alongside each `known_sum`.
+
+J1 and J2 bind cached predictions and calibration profiles to the BAML
+instructions, generated SDK entry points and embedded program. After a change
+to these inputs, prepare a fresh queue and recalibrate before using it.
 
 ## Compare frozen snapshots offline
 

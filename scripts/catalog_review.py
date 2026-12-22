@@ -319,7 +319,7 @@ def _sol_events(stdout):
         counters = event.get('usage')
         if isinstance(counters, dict):
             usage.append(_usage(counters, sol=True))
-        elif event.get('type') == 'turn.completed':
+        elif event.get('type') in ('turn.completed', 'turn.failed'):
             usage.append(_usage({}, sol=True))
     return usage
 
@@ -363,8 +363,11 @@ def review_batch(batch, queue, root, timeout, executable, env, *, before_dispatc
             raise
     usage = _sol_events(result.stdout)
     if call is not None:
-        # A completed CLI may still return an invalid review.
-        call.update(attempted=True, usage=_sol_totals(usage))
+        if result.returncode:
+            call.update(attempted=True, usage_complete=False, token_usage=usage)
+        else:
+            # A completed CLI may still return an invalid review.
+            call.update(attempted=True, usage=_sol_totals(usage))
     meta = dict(batch_id=batch_id, attempt=attempt, prompt_sha256=digest(prompt),
                 rubric_sha=queue['rubric_sha'], schema_sha256=digest(json.dumps(schema(queue['taxonomy']), sort_keys=True)),
                 source_hashes={row['source_id']: row['content_sha'] for row in batch},
@@ -566,9 +569,12 @@ def _binding(row, taxonomy, rubric_sha, policy, stage, group, checks):
 
 # Invalidate any cached layout when question construction, context selection,
 # extraction, or the local transport changes, even on a fully offline resume.
-PROTOCOL_SHA = digest(''.join(path.read_text() for path in
-                             (Path(__file__), Path(__file__).with_name('catalog_jev.py'))
-                             if path.exists()))
+_ROOT = Path(__file__).resolve().parents[1]
+PROTOCOL_SHA = _sha({name: digest((_ROOT / name).read_text()) for name in (
+    'scripts/catalog_review.py', 'scripts/catalog_jev.py', 'baml_src/catalog.baml',
+    'baml_src/jev.baml', 'baml_src/ns_typesafe_patch/ns_internal/jev.baml',
+    'src/baml_sdk/__init__.py', 'src/baml_sdk/_inlinedbaml.py',
+) if (_ROOT / name).is_file()})
 
 
 J2_PROTOCOL_SHA = digest(PROTOCOL_SHA + Path(__file__).with_name('catalog_domain_review.py').read_text())
