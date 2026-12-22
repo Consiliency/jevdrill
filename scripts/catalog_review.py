@@ -349,7 +349,7 @@ def review_batch(batch, queue, root, timeout, executable, env, *, before_dispatc
         if before_dispatch is not None:
             call, timeout = before_dispatch()
         try:
-            result = subprocess.run(command, input=prompt, env=env, capture_output=True, text=True, timeout=timeout)
+            result = subprocess.run(command, input=prompt.encode(), env=env, capture_output=True, timeout=timeout)
         except subprocess.TimeoutExpired as error:
             usage = _sol_events(error.stdout)
             if call is not None:

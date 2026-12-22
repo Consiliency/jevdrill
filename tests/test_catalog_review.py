@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -914,6 +915,26 @@ class JevTests(unittest.TestCase):
                 self.assertEqual([u['input_tokens'] for u in sol['token_usage']],
                                  [7, None] if failed_event else [7])
                 self.assertNotIn('PRIVATE_SENTINEL', self.private.read_text())
+
+    def test_failed_sol_retains_usage_before_truncated_utf8(self):
+        self.authorize_fallback()
+        run = m.subprocess.run
+        partial = b'{"type":"turn.completed","usage":{"input_tokens":7}}\n{"message":"\xe2'
+
+        def interrupted(command, **kwargs):
+            self.assertEqual(command[0], 'fake')
+            script = f'import sys; sys.stdout.buffer.write({partial!r}); sys.exit(1)'
+            return run([sys.executable, '-c', script], **kwargs)
+
+        with patch.object(m.subprocess, 'run', side_effect=interrupted):
+            record = self.execute()
+        self.assertEqual(record['status'], 'failed')
+        sol, = [call for call in record['calls'] if call['engine'] == 'sol']
+        self.assertEqual([u['input_tokens'] for u in sol['token_usage']], [7])
+        self.assertTrue(sol['attempted'])
+        self.assertFalse(sol['usage_complete'])
+        self.assertIsNone(sol['usage'])
+        self.assertIsNone(sol['cost_usd'])
 
     def test_authorized_fallback_and_invalid_replacement(self):
         self.authorize_fallback()
