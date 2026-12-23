@@ -29,10 +29,51 @@ if typing.TYPE_CHECKING:
     from ... import baml
     from ...baml import UNSET as UNSET
 
-from baml_bridge import BamlPyHandle as _BamlPyHandle
+from ..._invocation_types import BamlOptions as _BamlOptions
+
+from baml_bridge import BamlOpaque as _BamlOpaque
 
 
 class Request(pydantic.BaseModel):
+    method: str
+    url: str
+    headers: typing.Dict[str, str]
+    body: str
+    timeout: typing.Optional[baml.time.Duration] = None
+    connect_timeout: typing.Optional[baml.time.Duration] = None
+    @staticmethod
+    async def from_url(url: str, *, _baml: _BamlOptions | None = None) -> Request:
+        """A request for `url` with no method, headers or body. Set the method with
+        `set_method` before sending: a request with no method is rejected with
+        `InvalidArgument`."""
+    @staticmethod
+    def from_url_sync(url: str, *, _baml: _BamlOptions | None = None) -> Request:
+        """A request for `url` with no method, headers or body. Set the method with
+        `set_method` before sending: a request with no method is rejected with
+        `InvalidArgument`."""
+    async def set_method(self, method: str, *, _baml: _BamlOptions | None = None) -> Request:
+        """Sets the HTTP method, e.g. `"GET"` or `"POST"`. Mutates and returns `self`."""
+    def set_method_sync(self, method: str, *, _baml: _BamlOptions | None = None) -> Request:
+        """Sets the HTTP method, e.g. `"GET"` or `"POST"`. Mutates and returns `self`."""
+    async def set_headers(self, headers: typing.Dict[str, str], *, _baml: _BamlOptions | None = None) -> Request:
+        """Replaces all headers with `headers`. Mutates and returns `self`."""
+    def set_headers_sync(self, headers: typing.Dict[str, str], *, _baml: _BamlOptions | None = None) -> Request:
+        """Replaces all headers with `headers`. Mutates and returns `self`."""
+    async def set_body(self, body: str, *, _baml: _BamlOptions | None = None) -> Request:
+        """Sets the request body. Mutates and returns `self`."""
+    def set_body_sync(self, body: str, *, _baml: _BamlOptions | None = None) -> Request:
+        """Sets the request body. Mutates and returns `self`."""
+    async def set_timeout(self, timeout: typing.Optional[baml.time.Duration], *, _baml: _BamlOptions | None = None) -> Request:
+        """Sets the end-to-end limit (see `timeout`). Mutates and returns `self`."""
+    def set_timeout_sync(self, timeout: typing.Optional[baml.time.Duration], *, _baml: _BamlOptions | None = None) -> Request:
+        """Sets the end-to-end limit (see `timeout`). Mutates and returns `self`."""
+    async def set_connect_timeout(self, connect_timeout: typing.Optional[baml.time.Duration], *, _baml: _BamlOptions | None = None) -> Request:
+        """Sets the connection limit (see `connect_timeout`). Mutates and returns `self`."""
+    def set_connect_timeout_sync(self, connect_timeout: typing.Optional[baml.time.Duration], *, _baml: _BamlOptions | None = None) -> Request:
+        """Sets the connection limit (see `connect_timeout`). Mutates and returns `self`."""
+
+
+class ServerRequest(pydantic.BaseModel):
     method: str
     url: str
     headers: typing.Dict[str, str]
@@ -43,21 +84,21 @@ class Response(pydantic.BaseModel):
     status_code: int
     headers: typing.Dict[str, str]
     url: str
-    field_body: _BamlPyHandle = pydantic.Field(alias="_body")
+    field_body: _ResponseBody = pydantic.Field(alias="_body")
     @staticmethod
-    def new(status_code: int, headers: typing.Dict[str, str], body: bytes) -> Response:
+    async def new(status_code: int, headers: typing.Dict[str, str], body: bytes, *, _baml: _BamlOptions | None = None) -> Response:
         """Builds a response, typically to return from a `baml.http.Server` handler.
-        
+
         `body` is sent verbatim as the response body. `headers` should include a
         `Content-Type` if the client needs one; `Content-Length` is set for you."""
     @staticmethod
-    async def new_async(status_code: int, headers: typing.Dict[str, str], body: bytes) -> Response:
+    def new_sync(status_code: int, headers: typing.Dict[str, str], body: bytes, *, _baml: _BamlOptions | None = None) -> Response:
         """Builds a response, typically to return from a `baml.http.Server` handler.
-        
+
         `body` is sent verbatim as the response body. `headers` should include a
         `Content-Type` if the client needs one; `Content-Length` is set for you."""
     @staticmethod
-    def new_streaming(status_code: int, headers: typing.Dict[str, str]) -> Response:
+    async def new_streaming(status_code: int, headers: typing.Dict[str, str], *, _baml: _BamlOptions | None = None) -> Response:
         """Builds a *streaming* response to return from an `http.Server` handler: the
         status line and `headers` are sent immediately, then the body is written
         incrementally with successive `write` calls and ended with `end`. The
@@ -65,7 +106,7 @@ class Response(pydantic.BaseModel):
         flushed to the client as its own chunk — a slow producer streams in real
         time (e.g. for Server-Sent Events). Do not set `Content-Length`; it is
         omitted for a streamed body.
-        
+
         Because hyper only reads the response body *after* the handler returns, the
         writes must run after the handler hands the response back — typically from a
         `spawn`ed task that captures it, mirroring hyper's channel-backed body:
@@ -79,7 +120,7 @@ class Response(pydantic.BaseModel):
         resp
         ```"""
     @staticmethod
-    async def new_streaming_async(status_code: int, headers: typing.Dict[str, str]) -> Response:
+    def new_streaming_sync(status_code: int, headers: typing.Dict[str, str], *, _baml: _BamlOptions | None = None) -> Response:
         """Builds a *streaming* response to return from an `http.Server` handler: the
         status line and `headers` are sent immediately, then the body is written
         incrementally with successive `write` calls and ended with `end`. The
@@ -87,7 +128,7 @@ class Response(pydantic.BaseModel):
         flushed to the client as its own chunk — a slow producer streams in real
         time (e.g. for Server-Sent Events). Do not set `Content-Length`; it is
         omitted for a streamed body.
-        
+
         Because hyper only reads the response body *after* the handler returns, the
         writes must run after the handler hands the response back — typically from a
         `spawn`ed task that captures it, mirroring hyper's channel-backed body:
@@ -100,73 +141,100 @@ class Response(pydantic.BaseModel):
         };
         resp
         ```"""
-    def text(self) -> str:
+    async def text(self, *, _baml: _BamlOptions | None = None) -> str:
         """Returns the response body as a string. Live client responses are decoded
         lossily as UTF-8, replacing malformed bytes with U+FFFD. Buffered `Bytes`
         responses use strict UTF-8 decoding.
         Throws `Timeout` if the request deadline elapses while reading the body,
         or `Io` if the body was unavailable or buffered bytes were not valid UTF-8.
-        
+
         Raises:
             Io, Timeout"""
-    async def text_async(self) -> str:
+    def text_sync(self, *, _baml: _BamlOptions | None = None) -> str:
         """Returns the response body as a string. Live client responses are decoded
         lossily as UTF-8, replacing malformed bytes with U+FFFD. Buffered `Bytes`
         responses use strict UTF-8 decoding.
         Throws `Timeout` if the request deadline elapses while reading the body,
         or `Io` if the body was unavailable or buffered bytes were not valid UTF-8.
-        
+
         Raises:
             Io, Timeout"""
-    def bytes(self) -> bytes:
+    async def bytes(self, *, _baml: _BamlOptions | None = None) -> bytes:
         """Returns the response body as raw bytes.
         Throws `Timeout` if the request deadline elapses while reading the body,
         or `Io` if the body was unavailable.
-        
+
         Raises:
             Io, Timeout"""
-    async def bytes_async(self) -> bytes:
+    def bytes_sync(self, *, _baml: _BamlOptions | None = None) -> bytes:
         """Returns the response body as raw bytes.
         Throws `Timeout` if the request deadline elapses while reading the body,
         or `Io` if the body was unavailable.
-        
+
         Raises:
             Io, Timeout"""
-    def ok(self) -> bool:
+    async def ok(self, *, _baml: _BamlOptions | None = None) -> bool:
         """Returns `true` if `status_code` is in the 200–299 range."""
-    async def ok_async(self) -> bool:
+    def ok_sync(self, *, _baml: _BamlOptions | None = None) -> bool:
         """Returns `true` if `status_code` is in the 200–299 range."""
-    def write(self, data: bytes) -> None:
+    async def write(self, data: bytes, *, _baml: _BamlOptions | None = None) -> None:
         """Writes one chunk to a streaming response body (see `new_streaming`),
         flushing it to the client. Applies backpressure: `write` suspends until the
         previous chunk has been accepted by the connection. Raises `Io` if the
         response was not created with `new_streaming`, if it has been `end`ed, or
         if the client has hung up.
-        
+
         Raises:
             Io"""
-    async def write_async(self, data: bytes) -> None:
+    def write_sync(self, data: bytes, *, _baml: _BamlOptions | None = None) -> None:
         """Writes one chunk to a streaming response body (see `new_streaming`),
         flushing it to the client. Applies backpressure: `write` suspends until the
         previous chunk has been accepted by the connection. Raises `Io` if the
         response was not created with `new_streaming`, if it has been `end`ed, or
         if the client has hung up.
-        
+
         Raises:
             Io"""
-    def end(self) -> None:
+    async def end(self, *, _baml: _BamlOptions | None = None) -> None:
         """Ends a streaming response body (see `new_streaming`), signaling
         end-of-stream to the client so the chunked response completes. Subsequent
         `write` calls raise `Io`. A no-op on an already-ended response.
-        
+
         Raises:
             Io"""
-    async def end_async(self) -> None:
+    def end_sync(self, *, _baml: _BamlOptions | None = None) -> None:
         """Ends a streaming response body (see `new_streaming`), signaling
         end-of-stream to the client so the chunked response completes. Subsequent
         `write` calls raise `Io`. A no-op on an already-ended response.
-        
+
         Raises:
+            Io"""
+
+
+class _ResponseBody(_BamlOpaque):
+    async def text(self, *, _baml: _BamlOptions | None = None) -> str:
+        """Raises:
+            Io, Timeout"""
+    def text_sync(self, *, _baml: _BamlOptions | None = None) -> str:
+        """Raises:
+            Io, Timeout"""
+    async def bytes(self, *, _baml: _BamlOptions | None = None) -> bytes:
+        """Raises:
+            Io, Timeout"""
+    def bytes_sync(self, *, _baml: _BamlOptions | None = None) -> bytes:
+        """Raises:
+            Io, Timeout"""
+    async def write(self, data: bytes, *, _baml: _BamlOptions | None = None) -> None:
+        """Raises:
+            Io"""
+    def write_sync(self, data: bytes, *, _baml: _BamlOptions | None = None) -> None:
+        """Raises:
+            Io"""
+    async def end(self, *, _baml: _BamlOptions | None = None) -> None:
+        """Raises:
+            Io"""
+    def end_sync(self, *, _baml: _BamlOptions | None = None) -> None:
+        """Raises:
             Io"""
 
 
@@ -174,186 +242,247 @@ class SseStream(pydantic.BaseModel):
     url: str
     status_code: int
     headers: typing.Dict[str, str]
-    field_handle: _BamlPyHandle = pydantic.Field(alias="_handle")
-    def next(self) -> typing.Optional[str]:
+    field_state: _SseState = pydantic.Field(alias="_state")
+    async def next(self, *, _baml: _BamlOptions | None = None) -> typing.Optional[str]:
         """Only returns `null` if the stream is done/closed.
         Otherwise, waits until a new event is available.
-        
+
         Raises:
             Io, Timeout"""
-    async def next_async(self) -> typing.Optional[str]:
+    def next_sync(self, *, _baml: _BamlOptions | None = None) -> typing.Optional[str]:
         """Only returns `null` if the stream is done/closed.
         Otherwise, waits until a new event is available.
-        
+
         Raises:
             Io, Timeout"""
-    def close(self) -> None:
+    async def close(self, *, _baml: _BamlOptions | None = None) -> None:
         """Closes the SSE stream and releases the underlying connection."""
-    async def close_async(self) -> None:
+    def close_sync(self, *, _baml: _BamlOptions | None = None) -> None:
         """Closes the SSE stream and releases the underlying connection."""
 
 
-def _timeout_nanos(timeout: typing.Optional[baml.time.Duration]) -> int:
-    """(internal) Converts an optional timeout into the nanosecond count carried across the
-    sys-op boundary. `null` (no deadline) becomes `0n`, which the native layer
-    treats as unbounded. Modeled on Rust's `Option<Duration>`."""
-async def _timeout_nanos_async(timeout: typing.Optional[baml.time.Duration]) -> int:
-    """(internal) Converts an optional timeout into the nanosecond count carried across the
-    sys-op boundary. `null` (no deadline) becomes `0n`, which the native layer
-    treats as unbounded. Modeled on Rust's `Option<Duration>`."""
+class _SseState(_BamlOpaque):
+    async def next(self, *, _baml: _BamlOptions | None = None) -> typing.Optional[str]:
+        """Raises:
+            Io, Timeout"""
+    def next_sync(self, *, _baml: _BamlOptions | None = None) -> typing.Optional[str]:
+        """Raises:
+            Io, Timeout"""
+    async def close(self, *, _baml: _BamlOptions | None = None) -> None: ...
+    def close_sync(self, *, _baml: _BamlOptions | None = None) -> None: ...
 
 
-def fetch(url: str, *, timeout: typing.Union[baml.time.Duration, None, UNSET] = None) -> Response:
+async def _timeout_nanos(timeout: typing.Optional[baml.time.Duration], default: baml.time.Duration, *, _baml: _BamlOptions | None = None) -> int:
+    """(internal) The limit a request runs under, as the nanosecond count carried
+    across the sys-op boundary: `timeout`, else `default` when it is null. The
+    native layer treats zero or negative as no limit."""
+def _timeout_nanos_sync(timeout: typing.Optional[baml.time.Duration], default: baml.time.Duration, *, _baml: _BamlOptions | None = None) -> int:
+    """(internal) The limit a request runs under, as the nanosecond count carried
+    across the sys-op boundary: `timeout`, else `default` when it is null. The
+    native layer treats zero or negative as no limit."""
+
+
+async def _default_timeout(*, _baml: _BamlOptions | None = None) -> baml.time.Duration:
+    """(internal) The end-to-end limit used when neither the `timeout` argument nor
+    `Request.timeout` is set."""
+def _default_timeout_sync(*, _baml: _BamlOptions | None = None) -> baml.time.Duration:
+    """(internal) The end-to-end limit used when neither the `timeout` argument nor
+    `Request.timeout` is set."""
+
+
+async def _default_connect_timeout(*, _baml: _BamlOptions | None = None) -> baml.time.Duration:
+    """(internal) The connection limit used when `Request.connect_timeout` is not set."""
+def _default_connect_timeout_sync(*, _baml: _BamlOptions | None = None) -> baml.time.Duration:
+    """(internal) The connection limit used when `Request.connect_timeout` is not set."""
+
+
+async def fetch(url: str, *, timeout: typing.Union[baml.time.Duration, None, UNSET] = None, _baml: _BamlOptions | None = None) -> Response:
     """Sends a GET request to `url` and returns the response.
-    
-    `timeout` is the total deadline for the request (connection + response
-    headers + body). `null` (the default) imposes no deadline. On expiry this
-    throws `baml.errors.Timeout`.
-    
+
+    `timeout` is the end-to-end limit for the request: connecting, waiting for
+    response headers and reading the body. `null` (the default) is 5 minutes; a
+    zero or negative duration is no limit. Connecting is also limited to 10
+    seconds; use `send` with a `Request` to change that. On expiry this throws
+    `baml.errors.Timeout`, whose `timeout_type` is `"timeout"` or
+    `"connect_timeout"`.
+
     Raises:
         Io, Timeout"""
-async def fetch_async(url: str, *, timeout: typing.Union[baml.time.Duration, None, UNSET] = None) -> Response:
+def fetch_sync(url: str, *, timeout: typing.Union[baml.time.Duration, None, UNSET] = None, _baml: _BamlOptions | None = None) -> Response:
     """Sends a GET request to `url` and returns the response.
-    
-    `timeout` is the total deadline for the request (connection + response
-    headers + body). `null` (the default) imposes no deadline. On expiry this
-    throws `baml.errors.Timeout`.
-    
+
+    `timeout` is the end-to-end limit for the request: connecting, waiting for
+    response headers and reading the body. `null` (the default) is 5 minutes; a
+    zero or negative duration is no limit. Connecting is also limited to 10
+    seconds; use `send` with a `Request` to change that. On expiry this throws
+    `baml.errors.Timeout`, whose `timeout_type` is `"timeout"` or
+    `"connect_timeout"`.
+
     Raises:
         Io, Timeout"""
 
 
-def _fetch(url: str, timeout_nanos: int) -> Response:
+async def _fetch(url: str, timeout_nanos: int, connect_timeout_nanos: int, *, _baml: _BamlOptions | None = None) -> Response:
     """Raises:
         Io, Timeout"""
-async def _fetch_async(url: str, timeout_nanos: int) -> Response:
+def _fetch_sync(url: str, timeout_nanos: int, connect_timeout_nanos: int, *, _baml: _BamlOptions | None = None) -> Response:
     """Raises:
         Io, Timeout"""
 
 
-def send(request: Request, *, timeout: typing.Union[baml.time.Duration, None, UNSET] = None) -> Response:
+async def send(request: Request, *, timeout: typing.Union[baml.time.Duration, None, UNSET] = None, _baml: _BamlOptions | None = None) -> Response:
     """Sends an HTTP request and returns the response.
-    
-    `timeout` is the total deadline for the request, as in `fetch`. `null` (the
-    default) imposes no deadline.
-    
+
+    The request runs under `request.timeout` (end to end, 5 minutes when null)
+    and `request.connect_timeout` (10 seconds when null). The `timeout`
+    argument, when given, overrides `request.timeout`. A zero or negative
+    duration is no limit.
+
     # Throws
-    
+
     - `InvalidArgument` if `request.method` is not a valid HTTP method.
     - `Io` if the request cannot be sent or the response cannot be read.
-    - `Timeout` if `timeout` elapses first.
-    
+    - `Timeout` if a limit elapses first. Its `timeout_type` is `"timeout"` or
+      `"connect_timeout"`, the name of the field that set the limit.
+
     Raises:
         Io, Timeout, InvalidArgument"""
-async def send_async(request: Request, *, timeout: typing.Union[baml.time.Duration, None, UNSET] = None) -> Response:
+def send_sync(request: Request, *, timeout: typing.Union[baml.time.Duration, None, UNSET] = None, _baml: _BamlOptions | None = None) -> Response:
     """Sends an HTTP request and returns the response.
-    
-    `timeout` is the total deadline for the request, as in `fetch`. `null` (the
-    default) imposes no deadline.
-    
+
+    The request runs under `request.timeout` (end to end, 5 minutes when null)
+    and `request.connect_timeout` (10 seconds when null). The `timeout`
+    argument, when given, overrides `request.timeout`. A zero or negative
+    duration is no limit.
+
     # Throws
-    
+
     - `InvalidArgument` if `request.method` is not a valid HTTP method.
     - `Io` if the request cannot be sent or the response cannot be read.
-    - `Timeout` if `timeout` elapses first.
-    
+    - `Timeout` if a limit elapses first. Its `timeout_type` is `"timeout"` or
+      `"connect_timeout"`, the name of the field that set the limit.
+
     Raises:
         Io, Timeout, InvalidArgument"""
 
 
-def _send(request: Request, timeout_nanos: int) -> Response:
+async def _send(request: Request, timeout_nanos: int, connect_timeout_nanos: int, *, _baml: _BamlOptions | None = None) -> Response:
     """Raises:
         Io, Timeout, InvalidArgument"""
-async def _send_async(request: Request, timeout_nanos: int) -> Response:
+def _send_sync(request: Request, timeout_nanos: int, connect_timeout_nanos: int, *, _baml: _BamlOptions | None = None) -> Response:
     """Raises:
         Io, Timeout, InvalidArgument"""
 
 
-def fetch_sse(request: Request, *, timeout: typing.Union[baml.time.Duration, None, UNSET] = None, first_event_timeout: typing.Union[baml.time.Duration, None, UNSET] = None) -> SseStream:
+async def send_sse(request: Request, *, timeout: typing.Union[baml.time.Duration, None, UNSET] = None, _baml: _BamlOptions | None = None) -> SseStream:
     """Sends an HTTP request and returns a Server-Sent Events stream for streaming responses.
-    
-    On native transports, `timeout` covers the request and streaming body.
-    `first_event_timeout` starts after open and ends on the first parsed event.
-    Null/non-positive is unbounded; browser/Wasm does not enforce these fields.
-    
+
+    The limits are the ones `send` applies: `request.timeout` (overridden by the
+    `timeout` argument) covers opening the stream and reading all of it, and
+    `request.connect_timeout` covers connecting. `SseStream.next()` throws
+    `Timeout` once the end-to-end limit elapses. Browser/Wasm does not enforce
+    these limits.
+
     # Throws
-    
+
     - `InvalidArgument` if `request.method` is not a valid HTTP method.
     - `Io` if the request cannot be sent or the stream cannot be opened.
-    - `Timeout` if `timeout` or `first_event_timeout` elapses first.
-    
+    - `Timeout` if a limit elapses first.
+
     Raises:
         Io, Timeout, InvalidArgument"""
-async def fetch_sse_async(request: Request, *, timeout: typing.Union[baml.time.Duration, None, UNSET] = None, first_event_timeout: typing.Union[baml.time.Duration, None, UNSET] = None) -> SseStream:
+def send_sse_sync(request: Request, *, timeout: typing.Union[baml.time.Duration, None, UNSET] = None, _baml: _BamlOptions | None = None) -> SseStream:
     """Sends an HTTP request and returns a Server-Sent Events stream for streaming responses.
-    
-    On native transports, `timeout` covers the request and streaming body.
-    `first_event_timeout` starts after open and ends on the first parsed event.
-    Null/non-positive is unbounded; browser/Wasm does not enforce these fields.
-    
+
+    The limits are the ones `send` applies: `request.timeout` (overridden by the
+    `timeout` argument) covers opening the stream and reading all of it, and
+    `request.connect_timeout` covers connecting. `SseStream.next()` throws
+    `Timeout` once the end-to-end limit elapses. Browser/Wasm does not enforce
+    these limits.
+
     # Throws
-    
+
     - `InvalidArgument` if `request.method` is not a valid HTTP method.
     - `Io` if the request cannot be sent or the stream cannot be opened.
-    - `Timeout` if `timeout` or `first_event_timeout` elapses first.
-    
+    - `Timeout` if a limit elapses first.
+
     Raises:
         Io, Timeout, InvalidArgument"""
 
 
-def _fetch_sse(request: Request, timeout_nanos: int, first_event_timeout_nanos: int) -> SseStream:
+async def _send_sse(request: Request, timeout_nanos: int, connect_timeout_nanos: int, *, _baml: _BamlOptions | None = None) -> SseStream:
     """Raises:
         Io, Timeout, InvalidArgument"""
-async def _fetch_sse_async(request: Request, timeout_nanos: int, first_event_timeout_nanos: int) -> SseStream:
+def _send_sse_sync(request: Request, timeout_nanos: int, connect_timeout_nanos: int, *, _baml: _BamlOptions | None = None) -> SseStream:
     """Raises:
         Io, Timeout, InvalidArgument"""
 
 
 class Server(pydantic.BaseModel):
-    addr: str
-    field_state: _BamlPyHandle = pydantic.Field(alias="_state")
+    field_addr: str = pydantic.Field(alias="_addr")
+    field_state: _ServerState = pydantic.Field(alias="_state")
     @staticmethod
-    def bind(addr: str) -> Server:
+    async def bind(addr: str, *, _baml: _BamlOptions | None = None) -> Server:
         """Binds a TCP listener on `addr` and returns a `Server` ready to `serve`.
         `":0"` (e.g. `"127.0.0.1:0"`) asks the OS for an ephemeral port; the chosen
-        address is available as `.addr`. The socket starts queuing incoming
+        address is available as `addr()`. The socket starts queuing incoming
         connections immediately, so a client may connect before `serve` is called.
-        
+
         # Parameters
         - `addr`: The address to bind. E.g. `"127.0.0.1:8080"` or `"127.0.0.1:0"`.
-        
+
         Raises:
             Io"""
     @staticmethod
-    async def bind_async(addr: str) -> Server:
+    def bind_sync(addr: str, *, _baml: _BamlOptions | None = None) -> Server:
         """Binds a TCP listener on `addr` and returns a `Server` ready to `serve`.
         `":0"` (e.g. `"127.0.0.1:0"`) asks the OS for an ephemeral port; the chosen
-        address is available as `.addr`. The socket starts queuing incoming
+        address is available as `addr()`. The socket starts queuing incoming
         connections immediately, so a client may connect before `serve` is called.
-        
+
         # Parameters
         - `addr`: The address to bind. E.g. `"127.0.0.1:8080"` or `"127.0.0.1:0"`.
-        
+
         Raises:
             Io"""
-    def serve(self, handler: typing.Callable[[Request], Response], *, websocket: typing.Union[typing.Callable[[Request], typing.Union[Response, WsAccept]], UNSET] = UNSET, tls_config: typing.Union[TlsConfig, None, UNSET] = None, allow_http1: typing.Union[bool, UNSET] = True, allow_http2: typing.Union[bool, UNSET] = True, max_body_size: typing.Union[int, UNSET] = 104857600, max_connections: typing.Union[int, UNSET] = 1024, header_read_timeout: typing.Union[baml.time.Duration, UNSET] = UNSET) -> None:
+    @staticmethod
+    async def _serve_(state: _ServerState, handler: typing.Callable[[ServerRequest], typing.Union[Response, typing.Coroutine[typing.Any, typing.Any, Response]]], websocket: typing.Callable[[ServerRequest], typing.Union[typing.Union[Response, WsAccept], typing.Coroutine[typing.Any, typing.Any, typing.Union[Response, WsAccept]]]], tls_keys: typing.Optional[_TlsKeys], allow_tls1_2: bool, tls_handshake_timeout_nanos: int, allow_http1: bool, allow_http2: bool, max_body_size: int, max_connections: int, header_read_timeout_nanos: int, *, _baml: _BamlOptions | None = None) -> None:
+        """(internal) `tls_keys` is null for a plaintext server; `allow_tls1_2`
+        and `tls_handshake_timeout_nanos` apply only with it.
+
+        Raises:
+            Io"""
+    @staticmethod
+    def _serve__sync(state: _ServerState, handler: typing.Callable[[ServerRequest], typing.Union[Response, typing.Coroutine[typing.Any, typing.Any, Response]]], websocket: typing.Callable[[ServerRequest], typing.Union[typing.Union[Response, WsAccept], typing.Coroutine[typing.Any, typing.Any, typing.Union[Response, WsAccept]]]], tls_keys: typing.Optional[_TlsKeys], allow_tls1_2: bool, tls_handshake_timeout_nanos: int, allow_http1: bool, allow_http2: bool, max_body_size: int, max_connections: int, header_read_timeout_nanos: int, *, _baml: _BamlOptions | None = None) -> None:
+        """(internal) `tls_keys` is null for a plaintext server; `allow_tls1_2`
+        and `tls_handshake_timeout_nanos` apply only with it.
+
+        Raises:
+            Io"""
+    async def addr(self, *, _baml: _BamlOptions | None = None) -> str:
+        """The resolved local address the listener is bound to, e.g.
+        `"127.0.0.1:54321"`. Use it to discover the port after binding `":0"`."""
+    def addr_sync(self, *, _baml: _BamlOptions | None = None) -> str:
+        """The resolved local address the listener is bound to, e.g.
+        `"127.0.0.1:54321"`. Use it to discover the port after binding `":0"`."""
+    async def serve(self, handler: typing.Callable[[ServerRequest], typing.Union[Response, typing.Coroutine[typing.Any, typing.Any, Response]]], *, websocket: typing.Union[typing.Callable[[ServerRequest], typing.Union[typing.Union[Response, WsAccept], typing.Coroutine[typing.Any, typing.Any, typing.Union[Response, WsAccept]]]], UNSET] = UNSET, tls_config: typing.Union[TlsConfig, None, UNSET] = None, allow_http1: typing.Union[bool, UNSET] = True, allow_http2: typing.Union[bool, UNSET] = True, max_body_size: typing.Union[int, UNSET] = 104857600, max_connections: typing.Union[int, UNSET] = 1024, header_read_timeout: typing.Union[baml.time.Duration, UNSET] = UNSET, _baml: _BamlOptions | None = None) -> None:
         """Serves requests with `handler`, blocking the current thread until it is
         cancelled. To run it in the background, use `spawn { server.serve(...) }`.
-        
+
         Each incoming request is dispatched on its own BAML thread, so requests are
         handled concurrently (including multiplexed HTTP/2 streams on one
         connection). Each request is isolated: if the `handler` panics or its
         response can't be written (e.g. a client that hung up early), only that
         request fails — the client receives a `500` and the server keeps serving.
-        
+
         A `Server` serves one handler at a time: calling `serve` while it is already
         serving raises `Io`. Once a serve ends (its thread is cancelled), the same
         `Server` may be served again — with a different `handler`, `tls_config`, or
         protocol set if desired. The bound port is held until the `Server` itself is
         dropped, not when a serve ends.
-        
+
         # Parameters
-        - `handler`: Turns each incoming `Request` into a `Response`.
+        - `handler`: Turns each incoming `ServerRequest` into a `Response`.
         - `websocket`: Handles WebSocket upgrade requests (see `WsAccept`). Returning a
           `Response` refuses the upgrade and serves that response; returning a `WsAccept`
           completes the handshake and runs it with the connected socket. The default
@@ -371,43 +500,43 @@ class Server(pydantic.BaseModel):
         - `header_read_timeout`: How long a client has to send the complete request
           headers before the connection is closed (default 30s) — a Slowloris defense.
           A non-positive duration disables it. (HTTP/1 only; HTTP/2 frames its headers.)
-        
+
         # WebSockets
         A request is dispatched to `websocket` instead of `handler` only when it is a
         complete RFC 6455 handshake — an HTTP/1.1 `GET` carrying `Connection: Upgrade`,
         `Upgrade: websocket`, and `Sec-WebSocket-Version: 13`. Anything short of that,
         including WebSocket over HTTP/2 (RFC 8441 extended CONNECT, unsupported here),
         is an ordinary request and goes to `handler`.
-        
+
         The handshake response is built by the server, so a `WsAccept` cannot add
         headers to it: `Sec-WebSocket-Protocol` subprotocols and extensions are not
         negotiated.
-        
+
         # Panics
         - Calling `serve` on an unsupported platform (e.g. in the browser) will panic.
         - If the serving thread is cancelled, `serve` ends with a
           `baml.panics.Cancelled` panic and any in-flight connections are dropped.
-        
+
         Raises:
             Io"""
-    async def serve_async(self, handler: typing.Callable[[Request], Response], *, websocket: typing.Union[typing.Callable[[Request], typing.Union[Response, WsAccept]], UNSET] = UNSET, tls_config: typing.Union[TlsConfig, None, UNSET] = None, allow_http1: typing.Union[bool, UNSET] = True, allow_http2: typing.Union[bool, UNSET] = True, max_body_size: typing.Union[int, UNSET] = 104857600, max_connections: typing.Union[int, UNSET] = 1024, header_read_timeout: typing.Union[baml.time.Duration, UNSET] = UNSET) -> None:
+    def serve_sync(self, handler: typing.Callable[[ServerRequest], typing.Union[Response, typing.Coroutine[typing.Any, typing.Any, Response]]], *, websocket: typing.Union[typing.Callable[[ServerRequest], typing.Union[typing.Union[Response, WsAccept], typing.Coroutine[typing.Any, typing.Any, typing.Union[Response, WsAccept]]]], UNSET] = UNSET, tls_config: typing.Union[TlsConfig, None, UNSET] = None, allow_http1: typing.Union[bool, UNSET] = True, allow_http2: typing.Union[bool, UNSET] = True, max_body_size: typing.Union[int, UNSET] = 104857600, max_connections: typing.Union[int, UNSET] = 1024, header_read_timeout: typing.Union[baml.time.Duration, UNSET] = UNSET, _baml: _BamlOptions | None = None) -> None:
         """Serves requests with `handler`, blocking the current thread until it is
         cancelled. To run it in the background, use `spawn { server.serve(...) }`.
-        
+
         Each incoming request is dispatched on its own BAML thread, so requests are
         handled concurrently (including multiplexed HTTP/2 streams on one
         connection). Each request is isolated: if the `handler` panics or its
         response can't be written (e.g. a client that hung up early), only that
         request fails — the client receives a `500` and the server keeps serving.
-        
+
         A `Server` serves one handler at a time: calling `serve` while it is already
         serving raises `Io`. Once a serve ends (its thread is cancelled), the same
         `Server` may be served again — with a different `handler`, `tls_config`, or
         protocol set if desired. The bound port is held until the `Server` itself is
         dropped, not when a serve ends.
-        
+
         # Parameters
-        - `handler`: Turns each incoming `Request` into a `Response`.
+        - `handler`: Turns each incoming `ServerRequest` into a `Response`.
         - `websocket`: Handles WebSocket upgrade requests (see `WsAccept`). Returning a
           `Response` refuses the upgrade and serves that response; returning a `WsAccept`
           completes the handshake and runs it with the connected socket. The default
@@ -425,44 +554,38 @@ class Server(pydantic.BaseModel):
         - `header_read_timeout`: How long a client has to send the complete request
           headers before the connection is closed (default 30s) — a Slowloris defense.
           A non-positive duration disables it. (HTTP/1 only; HTTP/2 frames its headers.)
-        
+
         # WebSockets
         A request is dispatched to `websocket` instead of `handler` only when it is a
         complete RFC 6455 handshake — an HTTP/1.1 `GET` carrying `Connection: Upgrade`,
         `Upgrade: websocket`, and `Sec-WebSocket-Version: 13`. Anything short of that,
         including WebSocket over HTTP/2 (RFC 8441 extended CONNECT, unsupported here),
         is an ordinary request and goes to `handler`.
-        
+
         The handshake response is built by the server, so a `WsAccept` cannot add
         headers to it: `Sec-WebSocket-Protocol` subprotocols and extensions are not
         negotiated.
-        
+
         # Panics
         - Calling `serve` on an unsupported platform (e.g. in the browser) will panic.
         - If the serving thread is cancelled, `serve` ends with a
           `baml.panics.Cancelled` panic and any in-flight connections are dropped.
-        
+
         Raises:
             Io"""
-    def _serve_(self, handler: typing.Callable[[Request], Response], websocket: typing.Callable[[Request], typing.Union[Response, WsAccept]], tls_config: typing.Optional[TlsConfig], allow_http1: bool, allow_http2: bool, max_body_size: int, max_connections: int, header_read_timeout_nanos: int) -> None:
-        """Raises:
-            Io"""
-    async def _serve__async(self, handler: typing.Callable[[Request], Response], websocket: typing.Callable[[Request], typing.Union[Response, WsAccept]], tls_config: typing.Optional[TlsConfig], allow_http1: bool, allow_http2: bool, max_body_size: int, max_connections: int, header_read_timeout_nanos: int) -> None:
-        """Raises:
-            Io"""
 
 
-def reject_websocket(req: Request) -> Response:
+async def reject_websocket(req: ServerRequest, *, _baml: _BamlOptions | None = None) -> Response:
     """The `websocket` handler `serve` uses when none is supplied: refuse every
     upgrade, leaving the server HTTP-only.
-    
+
     RFC 6455 §4.1 fails the client handshake on any status other than `101`; the
     status here says specifically that this server implements no WebSocket
     endpoint, rather than blaming the request."""
-async def reject_websocket_async(req: Request) -> Response:
+def reject_websocket_sync(req: ServerRequest, *, _baml: _BamlOptions | None = None) -> Response:
     """The `websocket` handler `serve` uses when none is supplied: refuse every
     upgrade, leaving the server HTTP-only.
-    
+
     RFC 6455 §4.1 fails the client handshake on any status other than `101`; the
     status here says specifically that this server implements no WebSocket
     endpoint, rather than blaming the request."""
@@ -470,61 +593,69 @@ async def reject_websocket_async(req: Request) -> Response:
 
 class TlsConfig(pydantic.BaseModel):
     allow_tls1_2: bool
-    field_certificate: _BamlPyHandle = pydantic.Field(alias="_certificate")
-    field_private_key: _BamlPyHandle = pydantic.Field(alias="_private_key")
+    field_keys: _TlsKeys = pydantic.Field(alias="_keys")
     field_handshake_timeout_nanos: int = pydantic.Field(alias="_handshake_timeout_nanos")
     @staticmethod
-    def new(cert_pem: bytes, key_pem: bytes, *, allow_tls1_2: typing.Union[bool, UNSET] = True, handshake_timeout: typing.Union[baml.time.Duration, UNSET] = UNSET) -> TlsConfig:
+    async def new(cert_pem: bytes, key_pem: bytes, *, allow_tls1_2: typing.Union[bool, UNSET] = True, handshake_timeout: typing.Union[baml.time.Duration, UNSET] = UNSET, _baml: _BamlOptions | None = None) -> TlsConfig:
         """Parses a PEM-encoded certificate chain and private key into a TLS configuration.
-        
+
         # Parameters
         - `cert_pem`: PEM-encoded certificate chain (leaf certificate first).
         - `key_pem`: PEM-encoded private key (PKCS#8, PKCS#1/RSA, or SEC1/EC).
         - `handshake_timeout`: How long a TLS handshake may take before the
           connection is dropped (default 10s), bounding a client that opens a
           socket then stalls mid-handshake. A non-positive duration disables it.
-        
+
         Raises:
             Io"""
     @staticmethod
-    async def new_async(cert_pem: bytes, key_pem: bytes, *, allow_tls1_2: typing.Union[bool, UNSET] = True, handshake_timeout: typing.Union[baml.time.Duration, UNSET] = UNSET) -> TlsConfig:
+    def new_sync(cert_pem: bytes, key_pem: bytes, *, allow_tls1_2: typing.Union[bool, UNSET] = True, handshake_timeout: typing.Union[baml.time.Duration, UNSET] = UNSET, _baml: _BamlOptions | None = None) -> TlsConfig:
         """Parses a PEM-encoded certificate chain and private key into a TLS configuration.
-        
+
         # Parameters
         - `cert_pem`: PEM-encoded certificate chain (leaf certificate first).
         - `key_pem`: PEM-encoded private key (PKCS#8, PKCS#1/RSA, or SEC1/EC).
         - `handshake_timeout`: How long a TLS handshake may take before the
           connection is dropped (default 10s), bounding a client that opens a
           socket then stalls mid-handshake. A non-positive duration disables it.
-        
+
         Raises:
             Io"""
     @staticmethod
-    def _new_(cert_pem: bytes, key_pem: bytes, allow_tls1_2: bool, handshake_timeout_nanos: int) -> TlsConfig:
+    async def _new_(cert_pem: bytes, key_pem: bytes, allow_tls1_2: bool, handshake_timeout_nanos: int, *, _baml: _BamlOptions | None = None) -> TlsConfig:
         """Raises:
             Io"""
     @staticmethod
-    async def _new__async(cert_pem: bytes, key_pem: bytes, allow_tls1_2: bool, handshake_timeout_nanos: int) -> TlsConfig:
+    def _new__sync(cert_pem: bytes, key_pem: bytes, allow_tls1_2: bool, handshake_timeout_nanos: int, *, _baml: _BamlOptions | None = None) -> TlsConfig:
         """Raises:
             Io"""
 
 
-WsAccept: typing.TypeAlias = typing.Callable[[baml.ws.WebSocket], None]
+class _ServerState(_BamlOpaque):
+    ...
+
+
+class _TlsKeys(_BamlOpaque):
+    ...
+
+
+WsAccept: typing.TypeAlias = typing.Callable[[baml.ws.WebSocket], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]
 
 
 __all__ = [
     "Request",
+    "ServerRequest",
     "Response",
     "SseStream",
     "fetch",
-    "fetch_async",
+    "fetch_sync",
     "send",
-    "send_async",
-    "fetch_sse",
-    "fetch_sse_async",
+    "send_sync",
+    "send_sse",
+    "send_sse_sync",
     "Server",
     "reject_websocket",
-    "reject_websocket_async",
+    "reject_websocket_sync",
     "TlsConfig",
     "WsAccept",
 ]

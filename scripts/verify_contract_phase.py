@@ -1,16 +1,16 @@
 """Run local CONTRACT checks and reduce real platform manifests; fail closed."""
 import argparse
-from datetime import datetime, timezone
 import hashlib
 import importlib.metadata
 import json
 import os
-from pathlib import Path
 import platform
 import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from datetime import UTC, datetime
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MATRIX = {("Linux", "3.14"), ("Darwin", "3.14"), ("Windows", "3.14")}
@@ -22,7 +22,7 @@ CHECKS = {
 
 def input_digest(root):
     paths = set()
-    for pattern in ("src/**/*.py", "src/**/*.pyi", "src/**/*.json", "baml_src/*",
+    for pattern in ("src/**/*.py", "src/**/*.pyi", "src/**/*.json", "baml_src/**/*",
                     "schemas/*.json", "tests/**/*.py", "tests/contracts/fixtures/*.json",
                     "scripts/*.py", "scripts/*.mjs", "docs/vocabulary.*", "pyproject.toml",
                     "uv.lock", "package*.json", "baml.toml", ".python-version",
@@ -45,7 +45,7 @@ def reduce_manifests(manifests, expected_digest):
         seen.add(identity)
         if row.get("input_digest") != expected_digest:
             errors.append("stale input digest")
-        if row.get("bridge_version") != "0.20.1" or row.get("compiler_version") != "baml-cli 0.20.1":
+        if row.get("bridge_version") != "0.28.0" or row.get("compiler_version") != "baml-cli 0.28.0":
             errors.append("tool pin mismatch")
         if row.get("schema_version") != 1 or row.get("execution_kind") != "native":
             errors.append("unsupported evidence")
@@ -101,6 +101,7 @@ def collect(root):
                      "skipped": sum(int(s.get("skipped", 0)) for s in suites)}
     try:
         compiler = subprocess.run([os.environ.get("BAML_CLI", "baml-cli"), "--version"],
+                                  env={**os.environ, "DO_NOT_TRACK": "1", "BAML_PROFILE": "0"},
                                   capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         compiler = "unavailable"
@@ -108,7 +109,7 @@ def collect(root):
             "architecture": platform.machine(), "python_minor": f"{sys.version_info.major}.{sys.version_info.minor}",
             "python_version": platform.python_version(), "bridge_version": importlib.metadata.version("baml-bridge"),
             "compiler_version": compiler, "runner_identity": os.environ.get("GITHUB_RUN_ID", platform.node()),
-            "timestamp": datetime.now(timezone.utc).isoformat(), "input_digest": input_digest(root),
+            "timestamp": datetime.now(UTC).isoformat(), "input_digest": input_digest(root),
             "checks": checks, "tests": tests}
 
 

@@ -21,17 +21,14 @@
 
 from __future__ import annotations
 
-import typing
-import typing_extensions
-import pydantic
+from typing import TYPE_CHECKING, TypedDict
+
+if TYPE_CHECKING:
+    from .vendor import trace
+    from .baml.spawn import CancelToken
 
 
-class Type(pydantic.BaseModel):
-    field_ty: typing.Any = pydantic.Field(alias="_ty")
-    def element_type(self) -> typing.Any: ...
-    async def element_type_async(self) -> typing.Any: ...
-
-
-__all__ = [
-    "Type",
-]
+class BamlOptions(TypedDict, total=False):
+    trace: trace.Options | trace.ReservedSpan | None
+    cancel: CancelToken | None
+    timeout_ms: int | None

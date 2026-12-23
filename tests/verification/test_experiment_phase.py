@@ -227,7 +227,7 @@ def runtime_directory(directory):
         "versions": {
             "docker_client": "29.1.5",
             "docker_server": "29.1.5",
-            "baml_bridge": "0.20.1",
+            "baml_bridge": "0.28.0",
             "jevdrill": "0.1.0",
         },
         "runner_identity": RUN["run_id"],

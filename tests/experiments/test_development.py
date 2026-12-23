@@ -509,10 +509,66 @@ def test_development_missing_usage_stays_unknown(development):
     del observed["body"]["usage"]
     receipt = runner.run(record)
     assert receipt["host_status"] == "completed"
-    metric = next(
-        m for m in receipt["candidates"][0]["measurements"] if m["metric_id"] == "raw_token_cost"
-    )
-    assert metric["measurement_value"] == {"kind": "unknown", "reason": "not_reported"}
+    assert len(observed["requests"]) == len(receipt["candidates"]) == 2
+    for candidate in receipt["candidates"]:
+        metrics = {m["metric_id"]: m["measurement_value"] for m in candidate["measurements"]}
+        for metric in ("input_tokens", "output_tokens", "raw_token_cost"):
+            assert metrics[metric] == {"kind": "unknown", "reason": "not_reported"}
+
+
+@pytest.mark.parametrize(
+    "usage,input_tokens,output_tokens,cached_input_tokens",
+    [
+        ({"prompt_tokens": 100}, 100, None, None),
+        ({"completion_tokens": 10}, None, 10, None),
+        ({"prompt_tokens_details": {"cached_tokens": 1000}}, None, None, 1000),
+        ({"prompt_tokens": 100, "prompt_tokens_details": {"cached_tokens": 100}}, 100, None, 100),
+    ],
+)
+def test_development_preserves_partial_usage(
+    development, usage, input_tokens, output_tokens, cached_input_tokens
+):
+    _, runner, _, _, _, _, observed = development
+    record = dispatch(development)
+    observed["body"]["usage"] = usage
+    receipt = runner.run(record)
+    assert receipt["host_status"] == "completed"
+    assert len(observed["requests"]) == len(receipt["candidates"]) == 2
+    unknown = {"kind": "unknown", "reason": "not_reported"}
+    for candidate in receipt["candidates"]:
+        metrics = {m["metric_id"]: m["measurement_value"] for m in candidate["measurements"]}
+        for metric, count in (
+            ("input_tokens", input_tokens),
+            ("output_tokens", output_tokens),
+            ("cached_input_tokens", cached_input_tokens),
+        ):
+            assert metrics[metric] == (
+                unknown if count is None else {"kind": "known", "value": count, "unit": "tokens"}
+            )
+        assert metrics["raw_token_cost"] == unknown
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        {"prompt_tokens": -1},
+        {"prompt_tokens": 1001},
+        {"completion_tokens": -1},
+        {"completion_tokens": 33},
+        {"prompt_tokens_details": {"cached_tokens": -1}},
+        {"prompt_tokens_details": {"cached_tokens": 1001}},
+        {"prompt_tokens": 0, "prompt_tokens_details": {"cached_tokens": 1}},
+        {"prompt_tokens": 100, "prompt_tokens_details": {"cached_tokens": 101}},
+    ],
+)
+def test_development_out_of_bound_partial_usage_fails_without_retry(development, usage):
+    _, runner, _, _, _, _, observed = development
+    record = dispatch(development)
+    observed["body"]["usage"] = usage
+    receipt = runner.run(record)
+    assert receipt["host_status"] == "failed"
+    assert runner.run(record) == receipt
+    assert len(observed["requests"]) == 1
 
 
 def test_development_killed_worker_recovers_without_another_call(development, tmp_path):

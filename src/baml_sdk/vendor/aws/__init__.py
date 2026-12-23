@@ -45,16 +45,21 @@ class BedrockClient(pydantic.BaseModel):
     """
     One model turn against the Amazon Bedrock Converse
     API (`POST /model/{modelId}/converse`).
-    
+
     The wire format, the URL and the response parse are pure BAML
     (`aws.internal`, ns_internal/bedrock.baml); only the SigV4 signature is
     Rust, because the stdlib has no HMAC-SHA256 (`aws.internal.sign_request`,
     ns_internal/auth.baml).
-    
+
     Credentials and region are NEVER read at construction time. `new()` is pure,
     so declaring a client is always safe; the AWS provider chain (environment,
     shared config/credentials files, `credential_process`, SSO cache, container
     endpoint, EC2 IMDS) runs when a request is signed.
+
+    Every credential and endpoint option is a literal or `env.NAME`, read when
+    a request is built. A variable that is unset, or any blank value, counts as
+    not set. Prefer `env.NAME` for the secret options, so the client value never
+    holds them.
 
     Attributes:
         model: A foundation-model id (`anthropic.claude-3-5-haiku-20241022-v1:0`), a
@@ -70,17 +75,22 @@ class BedrockClient(pydantic.BaseModel):
             signing still scopes to the resolved region).
         profile: Named profile in the shared config/credentials files. `null` uses
             `AWS_PROFILE`, else `default`.
-        access_key_id: Explicit static credentials. Both `access_key_id` and
-            `secret_access_key` must be set to short-circuit the provider chain; a
-            lone key id falls through rather than signing with half an identity.
+        access_key_id: Explicit static credentials, which replace the provider chain. They are
+            all-or-nothing: when any of `access_key_id`, `secret_access_key` and
+            `session_token` reads a value, the key pair must both read one, or the
+            request fails naming what is missing rather than signing as another
+            identity. When none reads a value (`env.NAME` options whose variables
+            are all unset, as on a host with an instance role), the provider chain
+            runs.
         secret_access_key
-        session_token: Session token for temporary (STS/SSO) credentials.
+        session_token: Session token for temporary (STS/SSO) credentials. Long-lived keys
+            have none, so one that reads nothing is left out.
         endpoint_url: Replaces `https://bedrock-runtime.<region>.amazonaws.com` — a VPC
             endpoint, a LocalStack instance, or a test server. A trailing slash is
             tolerated. Setting it bypasses region resolution for the URL.
-            
+
             A literal string, or `env.NAME` (a late-bound `baml.env.Ref` read at
-            request time) so a `client Name = ...` declaration — evaluated during
+            request time) so a `const Name = ...` binding — evaluated during
             `$init`, which cannot run io sysops — stays pure while a deployment
             still points the client somewhere else.
         max_tokens: Maximum tokens to generate. Wire type is a 32-bit int.
@@ -90,14 +100,14 @@ class BedrockClient(pydantic.BaseModel):
         tool_choice: `toolConfig.toolChoice`: `"auto"`, `"any"` (alias `"required"`), or a
             tool name to force. `null` omits the field, which is the API default
             and the only shape every Bedrock model family accepts.
-            
+
             NOTE on replayed tool results: `toolResult.status` ("success"/"error")
             is only supported by Amazon Nova and Anthropic Claude 3/4, so it is sent
             only when `model` names one of those families. Other families still get
             the result text, which carries the tool's error message.
         cache_system_prompt: Append a `cachePoint` after the system content, making the system
-            prompt reusable across calls. Per-message checkpoints come from the
-            `cache_point` key of `ai.PromptMessage.metadata` instead.
+            prompt reusable across calls. A checkpoint anywhere else is written in
+            the prompt, as `${cache()}`.
         cache_tools: Append a `cachePoint` after the tool list, making the tool definitions
             reusable across calls.
         additional_model_request_fields: `additionalModelRequestFields`: model-specific parameters Converse has
@@ -112,9 +122,10 @@ class BedrockClient(pydantic.BaseModel):
             the signature. Names are lowercased; a name the client already sets is
             replaced, not duplicated.
         query_params: Extra query parameters, appended (and percent-encoded) BEFORE signing.
-        capture_wire: Record request/response bodies on the LLMCall wire records delivered
+        capture_wire: Record request/response bodies on the ModelCall wire records delivered
             through on_event. Status, headers, and timing are always recorded; this
             flag only gates the bodies.
+        timeout
     """
     model_config = pydantic.ConfigDict(
         arbitrary_types_allowed=True,
@@ -122,11 +133,11 @@ class BedrockClient(pydantic.BaseModel):
         populate_by_name=True,
     )
     model: str
-    region: typing.Optional[str] = None
-    profile: typing.Optional[str] = None
-    access_key_id: typing.Optional[str] = None
-    secret_access_key: typing.Optional[str] = None
-    session_token: typing.Optional[str] = None
+    region: typing.Optional[ai.Credential] = None
+    profile: typing.Optional[ai.Credential] = None
+    access_key_id: typing.Optional[ai.Credential] = None
+    secret_access_key: typing.Optional[ai.Credential] = None
+    session_token: typing.Optional[ai.Credential] = None
     endpoint_url: typing.Optional[ai.Credential] = None
     max_tokens: typing.Optional[int] = None
     temperature: typing.Optional[float] = None
@@ -140,10 +151,11 @@ class BedrockClient(pydantic.BaseModel):
     headers: typing.Optional[typing.Dict[str, str]] = None
     query_params: typing.Optional[typing.Dict[str, str]] = None
     capture_wire: bool
-    new       = staticmethod(_define_function("aws.BedrockClient.new", "sync",  ["model"], ["region", "profile", "access_key_id", "secret_access_key", "session_token", "endpoint_url", "max_tokens", "temperature", "top_p", "stop_sequences", "tool_choice", "cache_system_prompt", "cache_tools", "additional_model_request_fields", "request_body", "headers", "query_params", "capture_wire"], binding_name="new", binding_qualname="BedrockClient.new", binding_module=__name__))
-    new_async = staticmethod(_define_function("aws.BedrockClient.new", "async", ["model"], ["region", "profile", "access_key_id", "secret_access_key", "session_token", "endpoint_url", "max_tokens", "temperature", "top_p", "stop_sequences", "tool_choice", "cache_system_prompt", "cache_tools", "additional_model_request_fields", "request_body", "headers", "query_params", "capture_wire"], binding_name="new_async", binding_qualname="BedrockClient.new_async", binding_module=__name__))
-    resolved_endpoint_url       = _define_function("aws.BedrockClient.resolved_endpoint_url", "sync",  ["self"], binding_name="resolved_endpoint_url", binding_qualname="BedrockClient.resolved_endpoint_url", binding_module=__name__)
-    resolved_endpoint_url_async = _define_function("aws.BedrockClient.resolved_endpoint_url", "async", ["self"], binding_name="resolved_endpoint_url_async", binding_qualname="BedrockClient.resolved_endpoint_url_async", binding_module=__name__)
+    timeout: typing.Union[baml.time.Duration, ai.LlmTimeoutOptions, None] = None
+    new      = staticmethod(_define_function("aws.BedrockClient.new", "async", ["model"], ["region", "profile", "access_key_id", "secret_access_key", "session_token", "endpoint_url", "max_tokens", "temperature", "top_p", "stop_sequences", "tool_choice", "cache_system_prompt", "cache_tools", "additional_model_request_fields", "request_body", "headers", "query_params", "capture_wire", "timeout"], binding_name="new", binding_qualname="BedrockClient.new", binding_module=__name__))
+    new_sync = staticmethod(_define_function("aws.BedrockClient.new", "sync",  ["model"], ["region", "profile", "access_key_id", "secret_access_key", "session_token", "endpoint_url", "max_tokens", "temperature", "top_p", "stop_sequences", "tool_choice", "cache_system_prompt", "cache_tools", "additional_model_request_fields", "request_body", "headers", "query_params", "capture_wire", "timeout"], binding_name="new_sync", binding_qualname="BedrockClient.new_sync", binding_module=__name__))
+    resolved_endpoint_url      = _define_function("aws.BedrockClient.resolved_endpoint_url", "async", ["self"], binding_name="resolved_endpoint_url", binding_qualname="BedrockClient.resolved_endpoint_url", binding_module=__name__)
+    resolved_endpoint_url_sync = _define_function("aws.BedrockClient.resolved_endpoint_url", "sync",  ["self"], binding_name="resolved_endpoint_url_sync", binding_qualname="BedrockClient.resolved_endpoint_url_sync", binding_module=__name__)
 
 
 __all__ = [

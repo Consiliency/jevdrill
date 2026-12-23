@@ -28,80 +28,9 @@ import pydantic
 if typing.TYPE_CHECKING:
     from ... import JevUsageObservation
     from ... import ai
-    from ... import baml
-    from ... import typesafe_patch
+    from ... import vendor
 
-
-class ChoiceOption(pydantic.BaseModel):
-    key: str
-    description: typing.Optional[str] = None
-    value: typing.Any
-
-
-class Leaf(pydantic.BaseModel):
-    id: str
-    ty: typing.Any
-    instructions: str
-    options: typing.List[ChoiceOption]
-
-
-class Plan(pydantic.BaseModel):
-    task_state: str
-    leaves: typing.List[Leaf]
-
-
-def reject(detail: str) -> ai.errors.InvalidRequest: ...
-async def reject_async(detail: str) -> ai.errors.InvalidRequest: ...
-
-
-def options(ty: typing.Any) -> typing.List[ChoiceOption]:
-    """Raises:
-        InvalidArgument, DecodeError, ParseError, InvalidRequest"""
-async def options_async(ty: typing.Any) -> typing.List[ChoiceOption]:
-    """Raises:
-        InvalidArgument, DecodeError, ParseError, InvalidRequest"""
-
-
-def accepts_null(ty: typing.Any) -> bool: ...
-async def accepts_null_async(ty: typing.Any) -> bool: ...
-
-
-def collect(ty: typing.Any, ids: typing.List[str], labels: typing.List[str], description: typing.Optional[str], aliased: bool, prefix: typing.List[ai.content.Block], ancestors: typing.List[typing.Any]) -> typing.List[Leaf]:
-    """Raises:
-        InvalidArgument, DecodeError, ParseError, InvalidRequest"""
-async def collect_async(ty: typing.Any, ids: typing.List[str], labels: typing.List[str], description: typing.Optional[str], aliased: bool, prefix: typing.List[ai.content.Block], ancestors: typing.List[typing.Any]) -> typing.List[Leaf]:
-    """Raises:
-        InvalidArgument, DecodeError, ParseError, InvalidRequest"""
-
-
-def text_blocks(blocks: typing.List[ai.content.Block]) -> str:
-    """Raises:
-        InvalidRequest"""
-async def text_blocks_async(blocks: typing.List[ai.content.Block]) -> str:
-    """Raises:
-        InvalidRequest"""
-
-
-def plan(input: ai.ModelTurnInput) -> Plan:
-    """Raises:
-        InvalidArgument, DecodeError, ParseError, InvalidRequest, PromptRenderError"""
-async def plan_async(input: ai.ModelTurnInput) -> Plan:
-    """Raises:
-        InvalidArgument, DecodeError, ParseError, InvalidRequest, PromptRenderError"""
-
-
-def request(c: typesafe_patch.Client, input: ai.ModelTurnInput, p: Plan, preview: bool) -> baml.http.Request:
-    """Raises:
-        Io, ParseError, InvalidRequest"""
-async def request_async(c: typesafe_patch.Client, input: ai.ModelTurnInput, p: Plan, preview: bool) -> baml.http.Request:
-    """Raises:
-        Io, ParseError, InvalidRequest"""
-
-
-class Answer(pydantic.BaseModel):
-    type: str
-    noul: typing.Optional[float] = None
-    choice: typing.Optional[str] = None
+from ..._invocation_types import BamlOptions as _BamlOptions
 
 
 class Usage(pydantic.BaseModel):
@@ -114,83 +43,29 @@ class Response(pydantic.BaseModel):
     usage: typing.Optional[Usage] = None
 
 
-def failed(detail: str) -> ai.errors.ParseFailed: ...
-async def failed_async(detail: str) -> ai.errors.ParseFailed: ...
-
-
-def decode(leaf: Leaf, answer: Answer) -> typing.Any:
-    """Raises:
-        ParseFailed"""
-async def decode_async(leaf: Leaf, answer: Answer) -> typing.Any:
-    """Raises:
-        ParseFailed"""
-
-
-def assemble(ty: typing.Any, path: typing.List[str], values: typing.Dict[str, typing.Any]) -> typing.Any:
-    """Raises:
-        DecodeError, ParseError, SerializationError, ParseFailed"""
-async def assemble_async(ty: typing.Any, path: typing.List[str], values: typing.Dict[str, typing.Any]) -> typing.Any:
-    """Raises:
-        DecodeError, ParseError, SerializationError, ParseFailed"""
-
-
-def observe(c: typesafe_patch.Client, input: ai.ModelTurnInput, on_usage: typing.Optional[typing.Callable[[JevUsageObservation], None]]) -> ai.ModelTurn:
+async def observe(c: vendor.typesafeai.Client, input: ai.ModelTurnInput, on_usage: typing.Optional[typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> ai.ModelTurn:
     """Raises:
         InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
-async def observe_async(c: typesafe_patch.Client, input: ai.ModelTurnInput, on_usage: typing.Optional[typing.Callable[[JevUsageObservation], None]]) -> ai.ModelTurn:
+def observe_sync(c: vendor.typesafeai.Client, input: ai.ModelTurnInput, on_usage: typing.Optional[typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> ai.ModelTurn:
     """Raises:
         InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
 
 
-def counter(value: typing.Any) -> typing.Optional[int]: ...
-async def counter_async(value: typing.Any) -> typing.Optional[int]: ...
+async def counter(value: typing.Any, *, _baml: _BamlOptions | None = None) -> typing.Optional[int]: ...
+def counter_sync(value: typing.Any, *, _baml: _BamlOptions | None = None) -> typing.Optional[int]: ...
 
 
-def complete_usage(value: JevUsageObservation) -> typing.Optional[ai.events.Usage]: ...
-async def complete_usage_async(value: JevUsageObservation) -> typing.Optional[ai.events.Usage]: ...
-
-
-def invoke(c: typesafe_patch.Client, input: ai.ModelTurnInput) -> ai.ModelTurn:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
-async def invoke_async(c: typesafe_patch.Client, input: ai.ModelTurnInput) -> ai.ModelTurn:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+async def complete_usage(value: JevUsageObservation, *, _baml: _BamlOptions | None = None) -> typing.Optional[ai.events.Usage]: ...
+def complete_usage_sync(value: JevUsageObservation, *, _baml: _BamlOptions | None = None) -> typing.Optional[ai.events.Usage]: ...
 
 
 __all__ = [
-    "ChoiceOption",
-    "Leaf",
-    "Plan",
-    "reject",
-    "reject_async",
-    "options",
-    "options_async",
-    "accepts_null",
-    "accepts_null_async",
-    "collect",
-    "collect_async",
-    "text_blocks",
-    "text_blocks_async",
-    "plan",
-    "plan_async",
-    "request",
-    "request_async",
-    "Answer",
     "Usage",
     "Response",
-    "failed",
-    "failed_async",
-    "decode",
-    "decode_async",
-    "assemble",
-    "assemble_async",
     "observe",
-    "observe_async",
+    "observe_sync",
     "counter",
-    "counter_async",
+    "counter_sync",
     "complete_usage",
-    "complete_usage_async",
-    "invoke",
-    "invoke_async",
+    "complete_usage_sync",
 ]

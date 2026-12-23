@@ -28,17 +28,17 @@ spec.loader.exec_module(installer)
 WINDOWS = platform.system() == "Windows"
 EXECUTABLE = "baml-cli.exe" if WINDOWS else "baml-cli"
 MACHINE = {"AMD64": "x86_64", "arm64": "aarch64"}.get(platform.machine(), platform.machine())
-NAME = f"baml-language-0.20.1-{MACHINE}-" + {
+NAME = f"baml-language-0.28.0-{MACHINE}-" + {
     "Linux": "unknown-linux-gnu.tar.gz",
     "Darwin": "apple-darwin.tar.gz",
     "Windows": "pc-windows-msvc.zip",
 }.get(platform.system(), "unsupported")
-ADDRESS = "https://github.com/boundaryml/baml/releases/download/baml-language-0.20.1/" + NAME
+ADDRESS = "https://github.com/boundaryml/baml/releases/download/baml-language-0.28.0/" + NAME
 
 
 def build_archive(content):
     buffer = io.BytesIO()
-    member = "baml-language-0.20.1/bin/" + EXECUTABLE
+    member = "baml-language-0.28.0/bin/" + EXECUTABLE
     if WINDOWS:
         with zipfile.ZipFile(buffer, "w") as file:
             file.writestr(member, content)
@@ -147,7 +147,7 @@ def assert_installed(result, tmp_path):
     assert result == {
         "path": str(executable.resolve()),
         "archive_sha256": hashlib.sha256(ARCHIVE).hexdigest(),
-        "version": "0.20.1",
+        "version": "0.28.0",
     }
     assert (tmp_path / "github.env").read_text().splitlines() == [
         f"BAML_CLI={executable.resolve()}",
@@ -231,9 +231,9 @@ def test_archive_without_a_pinned_value_is_refused_before_any_request(
 
 def test_pinned_values_are_the_three_hosted_archives():
     assert set(PINS) == {
-        "baml-language-0.20.1-aarch64-apple-darwin.tar.gz",
-        "baml-language-0.20.1-x86_64-pc-windows-msvc.zip",
-        "baml-language-0.20.1-x86_64-unknown-linux-gnu.tar.gz",
+        "baml-language-0.28.0-aarch64-apple-darwin.tar.gz",
+        "baml-language-0.28.0-x86_64-pc-windows-msvc.zip",
+        "baml-language-0.28.0-x86_64-unknown-linux-gnu.tar.gz",
     }
     assert all(re.fullmatch("[0-9a-f]{64}", value) for value in PINS.values())
 

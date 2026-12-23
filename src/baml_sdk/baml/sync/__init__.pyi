@@ -23,13 +23,26 @@ from __future__ import annotations
 
 import typing
 import typing_extensions
-import pydantic
+
+from ..._invocation_types import BamlOptions as _BamlOptions
+
+from baml_bridge import BamlOpaque as _BamlOpaque
 
 
-class Type(pydantic.BaseModel):
-    field_ty: typing.Any = pydantic.Field(alias="_ty")
+class Ticket(_BamlOpaque):
+    ...
+
+
+class Semaphore(_BamlOpaque):
+    ...
+
+
+class Permit(_BamlOpaque):
+    ...
 
 
 __all__ = [
-    "Type",
+    "Ticket",
+    "Semaphore",
+    "Permit",
 ]

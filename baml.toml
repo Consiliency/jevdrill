@@ -4,3 +4,13 @@ name = "jevdrill"
 [generator.python]
 output_type = "python/pydantic"
 naming_convention = "preserve-case"
+
+[boundary]
+upload_source = false
+
+[bridge]
+http_bodies = false
+
+# The generator checks this binding, then embeds a fixed off policy before import.
+[bridge.env_var_names]
+BAML_TELEMETRY = "JEVDRILL_BAML_TELEMETRY"
