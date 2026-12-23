@@ -914,8 +914,8 @@ class Application:
                             },
                             sort_keys=True,
                         )
-                        bounds = JevAdapter(policy)
-                        public = bounds.bounded_candidates(task_text, public)
+                        batch_validator = JevAdapter(policy)
+                        public = batch_validator.bounded_candidates(task_text, public)
                         if not public:
                             raise ContractError("required judgment context exceeds budget")
                         selected_ids = {row["candidate_id"] for row in public}
@@ -924,7 +924,7 @@ class Application:
                         if offered_ids != selected_ids:
                             # A smaller batch must not mask a duplicate or an exceeded ceiling.
                             if self.judgments is None:
-                                bounds.check_batch(task_text, public)
+                                batch_validator.check_batch(task_text, public)
                             public = tuple(
                                 row for row in public if row["candidate_id"] in offered_ids
                             )
