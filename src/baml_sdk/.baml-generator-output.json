@@ -7,15 +7,15 @@
     },
     {
       "relative_path": "__init__.py",
-      "sha256": "8bede20fa8774067234984de5fc7fa01e5d5d6356caac9d08fe1e16af97711db"
+      "sha256": "877eb375b4fe81da427e484067ab9b1bce462e6c7bcbcd6c952aac55262e10bd"
     },
     {
       "relative_path": "__init__.pyi",
-      "sha256": "09a353977e2ffd31a038399059412408639cc2ac1bde11db41551c7a7facec4e"
+      "sha256": "fd2536366fdfa28f52da04d6c9e5d2c3213e1098e653eb1bc80a87cf4c4518b5"
     },
     {
       "relative_path": "_baml_sources.py",
-      "sha256": "cdda06a0e6a9e95af60ca8335917a3d522f863e540408ea60b180875cf17661d"
+      "sha256": "20b286297b5a6845b7a25092897e49e271d9943ab3542992b3c4a3baaec8022b"
     },
     {
       "relative_path": "_function_registry.py",
@@ -23,7 +23,7 @@
     },
     {
       "relative_path": "_inlinedbaml.py",
-      "sha256": "0708bf955b165cca896f554ba64b0752ab527398eb90b712c880a292cd40d3cc"
+      "sha256": "9d2dbb3be723e61b7b00b67fa18206071c079fbcd9799c131acc5802f027b1ed"
     },
     {
       "relative_path": "_invocation_types.py",
@@ -35,7 +35,7 @@
     },
     {
       "relative_path": "_typemap.py",
-      "sha256": "e9c9b7f310cac31f99797ede87244192a64b61103428f37ccaa333e2850536cb"
+      "sha256": "721a0c243ea122d08e6a45d37948b1a6dfc2304c8923a560ac47862270105301"
     },
     {
       "relative_path": "ai/__init__.py",

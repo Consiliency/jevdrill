@@ -50,6 +50,57 @@ if typing.TYPE_CHECKING:
 from ._invocation_types import BamlOptions as _BamlOptions
 
 
+class CatalogQuestion(pydantic.BaseModel):
+    key: str
+    instructions: str
+    options: typing.List[vendor.typesafeai.internal.ChoiceOption]
+
+
+async def catalog_plan(state: str, questions: typing.List[CatalogQuestion], *, _baml: _BamlOptions | None = None) -> vendor.typesafeai.internal.Plan:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+def catalog_plan_sync(state: str, questions: typing.List[CatalogQuestion], *, _baml: _BamlOptions | None = None) -> vendor.typesafeai.internal.Plan:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+
+
+async def catalog_turn(*, _baml: _BamlOptions | None = None) -> ai.ModelTurnInput:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+def catalog_turn_sync(*, _baml: _BamlOptions | None = None) -> ai.ModelTurnInput:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+
+
+async def catalog_request_shape(state: str, questions: typing.List[CatalogQuestion], model: str, long_context: bool, *, _baml: _BamlOptions | None = None) -> str:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, SerializationError, InvalidRequest"""
+def catalog_request_shape_sync(state: str, questions: typing.List[CatalogQuestion], model: str, long_context: bool, *, _baml: _BamlOptions | None = None) -> str:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, SerializationError, InvalidRequest"""
+
+
+class CatalogAnswer(pydantic.BaseModel):
+    type: str
+    choice: typing.Optional[str] = None
+    noul: typing.Optional[float] = None
+    probabilities: typing.Optional[typing.Dict[str, float]] = None
+
+
+class CatalogResponse(pydantic.BaseModel):
+    model: typing.Optional[typing.Any] = None
+    answers: typing.Optional[typing.Any] = None
+    usage: typing.Optional[typesafe_patch.internal.Usage] = None
+
+
+async def ObserveCatalog(state: str, questions: typing.List[CatalogQuestion], model: str, long_context: bool, timeout_ms: int, on_usage: typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], mock: bool, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, CatalogAnswer]:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+def ObserveCatalog_sync(state: str, questions: typing.List[CatalogQuestion], model: str, long_context: bool, timeout_ms: int, on_usage: typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], mock: bool, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, CatalogAnswer]:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+
+
 class MissingReason(str, enum.Enum):
     unsupported = "unsupported"
     not_reported = "not_reported"
@@ -1724,6 +1775,17 @@ DiscoveryResult: typing.TypeAlias = typing.Union[SelectedGuidance, NoOptionalGui
 
 
 __all__ = [
+    "CatalogQuestion",
+    "catalog_plan",
+    "catalog_plan_sync",
+    "catalog_turn",
+    "catalog_turn_sync",
+    "catalog_request_shape",
+    "catalog_request_shape_sync",
+    "CatalogAnswer",
+    "CatalogResponse",
+    "ObserveCatalog",
+    "ObserveCatalog_sync",
     "MissingReason",
     "KnownMeasurement",
     "UnknownMeasurement",
