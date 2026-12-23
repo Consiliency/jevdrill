@@ -6,6 +6,7 @@ strings per token in the same currency as remaining_spend. Context caps are
 conservative rendered UTF-8 byte bounds, not measured token counts.
 """
 
+import filecmp
 import hashlib
 import json
 import math
@@ -13,12 +14,14 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal, localcontext
+from pathlib import Path
 from time import monotonic
 from typing import Literal, cast
 
 from baml_bridge.errors import BamlError
 
 import baml_sdk as sdk
+from baml_sdk import _inlinedbaml
 from baml_sdk.vendor.typesafeai.internal import ChoiceOption
 from jevdrill.telemetry import retain_jev_call
 
@@ -140,7 +143,7 @@ def _amount(value: object) -> Decimal:
 def _fits(policy: Policy, total: int, longest: int, long: bool) -> bool:
     prefix = "long_context_" if long else ""
     limit = _positive(policy.get(prefix + "max_input_tokens"))
-    single = _positive(policy.get(prefix + "max_state_question_tokens", limit))
+    single = _positive(policy.get(prefix + "max_state_question_tokens", None if long else limit))
     return total <= min(limit, 262_000 if long else 64_000) and longest <= min(
         single, 262_000 if long else 32_000
     )
@@ -165,6 +168,15 @@ def preview(request: Request, policy: Policy | None) -> Judgment:
     calls = policy.get("remaining_calls")
     if type(calls) is not int or calls <= 0:
         return replace(blocked, reason="call_budget")
+    # The cache and calibration pins cover the checkout, including the embedded program.
+    checkout = Path(__file__).resolve().parents[1] / "src" / "baml_sdk"
+    try:
+        if not filecmp.cmp(
+            sdk.__file__, checkout / "__init__.py", shallow=False
+        ) or not filecmp.cmp(_inlinedbaml.__file__, checkout / "_inlinedbaml.py", shallow=False):
+            return replace(blocked, reason="sdk_mismatch")
+    except OSError:
+        return replace(blocked, reason="sdk_mismatch")
     try:
         if request != build_request(request.state, request.questions):
             return replace(blocked, reason="invalid_layout")
@@ -175,6 +187,9 @@ def preview(request: Request, policy: Policy | None) -> Judgment:
             rendered["state"] != request.state
             or rendered["model"] != model
             or list(rendered["questions"]) != [q.key for q in questions]
+            or any(
+                rendered["questions"][q.key]["instructions"] != q.instructions for q in questions
+            )
             or any(
                 list(rendered["questions"][q.key].get("criteria", {}).items()) != list(q.options)
                 for q in request.questions

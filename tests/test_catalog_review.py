@@ -455,6 +455,7 @@ class JevTests(unittest.TestCase):
         self.calibrate()
         for i, (roots, leaves, expected) in enumerate([
             ({'a': .6, 'b': .4}, {'a.x': .6, 'a': .4}, ['b', 'a.x']),
+            ({'a': .625, 'b': .375}, {'a.x': .6, 'a': .4}, None),
             ({'a': 1}, {'a.x': .6, 'a': .4}, ['a.x']),
             ({'a': 1}, {'a.x': .4, 'a': .6}, ['a']),
             ({'a': 1}, {'a.x': .5, 'a': .5}, None),
@@ -675,7 +676,8 @@ class JevTests(unittest.TestCase):
                 self.assertEqual(self.execute()['status'], 'blocked')
         self.assertFalse(self.boundary.sent)
         self.preflight.assert_not_called()
-        self.policy.update(max_input_tokens=1, allow_long_context=True, long_context_max_input_tokens=50000)
+        self.policy.update(max_input_tokens=1, allow_long_context=True, long_context_max_input_tokens=50000,
+                           long_context_max_state_question_tokens=50000)
         self.prepare()
         self.assertTrue(all(layout['long_context'] for layout in self.execute()['layouts']))
 
@@ -803,6 +805,25 @@ class JevTests(unittest.TestCase):
             self.assertEqual(self.execute()['status'], 'failed')
             self.assertNotIn('PRIVATE_SENTINEL', self.private.read_text())
             self.assertFalse(self.result.exists())
+
+    def test_completed_identity_wins_over_new_earlier_duplicate(self):
+        self.calibrate()
+        record = self.execute()
+        donor = self.root
+        self.boundary.sent.clear()
+        duplicate = dict(self.source, id='aaa', path='other.md')
+        m.atomic_json(self.manifest, {'records': [duplicate, self.source]})
+        for root, donors in [(self.base / 'receiver', [donor]), (donor, [])]:
+            with self.subTest(root=root):
+                m.prepare_jev(self.manifest, self.tax_path, root, self.policy, cache_sources=donors)
+                first, prior = json.loads((root / 'queue.json').read_text())['rows']
+                self.assertEqual(prior['status'], 'complete')
+                self.assertEqual(first['reason'], 'content_duplicate')
+                self.assertEqual(first['canonical_source_id'], prior['source_id'])
+                self.assertFalse(first['pilot'])
+                m.run_jev(root, self.policy, boundary=self.boundary)
+                self.assertEqual(json.loads((root / 'predictions' / self.key).read_text()), record)
+                self.assertFalse(self.boundary.sent)
 
     def test_donor_reuse_and_metadata_model_context_calibration_drift(self):
         self.calibrate()

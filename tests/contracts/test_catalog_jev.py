@@ -13,6 +13,7 @@ from unittest.mock import Mock
 import pytest
 
 import baml_sdk as sdk
+from baml_sdk import _inlinedbaml
 
 ROOT = Path(__file__).parents[2]
 spec = importlib.util.spec_from_file_location("catalog_jev", ROOT / "scripts/catalog_jev.py")
@@ -126,13 +127,38 @@ def test_local_only_and_expired_deadline_need_no_render_or_lookup(monkeypatch):
     render.assert_not_called()
 
 
+@pytest.mark.parametrize("module", [sdk, _inlinedbaml])
+def test_mismatched_sdk_is_blocked_before_render_or_dispatch(monkeypatch, tmp_path, module):
+    other = tmp_path / "different.py"
+    other.write_text("# different SDK revision")
+    monkeypatch.setattr(module, "__file__", str(other))
+    render, dispatch = Mock(), Mock()
+    monkeypatch.setattr(sdk, "catalog_request_shape_sync", render)
+    result = jev.judge(REQUEST, POLICY, time.monotonic() + 1, transport=dispatch)
+    assert result.status == "blocked" and not result.attempted
+    render.assert_not_called()
+    dispatch.assert_not_called()
+
+
+def test_preview_rejects_different_rendered_instructions(monkeypatch):
+    body = json.loads(sdk.catalog_request_shape_sync(STATE, jev._questions(REQUEST), MODEL, False))
+    body["questions"][CHOICE.key]["instructions"] = "old instructions"
+    monkeypatch.setattr(sdk, "catalog_request_shape_sync", Mock(return_value=json.dumps(body)))
+    assert jev.preview(REQUEST, POLICY).reason == "invalid_layout"
+
+
 def test_context_checks_aggregate_and_longest_with_provider_and_operator_caps():
     large = jev.build_request("λ" * 16_000, [NOUL])
     many = jev.build_request(STATE, [jev.Question(str(i), "x" * 22_000) for i in range(3)])
     policy = POLICY | {"max_input_tokens": 500_000, "long_context_max_input_tokens": 500_000}
     for request in (large, many):
         assert jev.preview(request, policy).reason == "context_overflow"
-        long = policy | {"allow_long_context": True}
+        missing = policy | {"allow_long_context": True}
+        dispatch = Mock()
+        result = jev.judge(request, missing, time.monotonic() + 1, transport=dispatch)
+        assert result.status == "blocked" and not result.attempted
+        dispatch.assert_not_called()
+        long = missing | {"long_context_max_state_question_tokens": 500_000}
         assert jev.preview(request, long).long_context
         assert (
             jev.preview(request, long | {"long_context_max_state_question_tokens": 500}).status
@@ -256,7 +282,11 @@ def _call(provider, capfd, policy=POLICY, deadline=2, request=REQUEST):
 
 @pytest.mark.parametrize("long", [False, True])
 def test_generated_ordered_request_scores_and_usage(provider, capfd, long):
-    policy = POLICY | {"allow_long_context": True, "long_context_max_input_tokens": 80_000}
+    policy = POLICY | {
+        "allow_long_context": True,
+        "long_context_max_input_tokens": 80_000,
+        "long_context_max_state_question_tokens": 80_000,
+    }
     if long:
         policy["max_state_question_tokens"] = 50
     result = _call(provider, capfd, policy)

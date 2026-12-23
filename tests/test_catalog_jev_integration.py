@@ -26,7 +26,8 @@ POLICY = dict(
     enabled=True, provider="typesafeai", model_revision=MODEL, disclosure_allowed=True,
     allowed_sources={"one": DIGEST}, cloud_allowed=True, local_only=False, remaining_calls=6,
     remaining_spend="1", input_rate=RATE, output_rate="0", max_input_tokens=3000,
-    allow_long_context=True, long_context_max_input_tokens=64000, timeout_seconds=15,
+    allow_long_context=True, long_context_max_input_tokens=64000,
+    long_context_max_state_question_tokens=64000, timeout_seconds=15,
 )
 
 

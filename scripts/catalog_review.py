@@ -860,7 +860,9 @@ def _domains(taxonomy, width, ask, record):
         leaves = _frontier('specialty:' + key, 'Select a specialty under ' + key + '.',
                            options, width, ask, record, root_only=key)
         paths.extend(_combine(root, leaf) for leaf in leaves)
-    return _best(paths, width)
+    retained = _best(paths, width)
+    counts = Counter(p.probability for p in retained if p.probability is not None)
+    return [p._replace(tied=True) if counts[p.probability] > 1 else p for p in retained]
 
 
 def decision_layouts(record):
@@ -1241,10 +1243,7 @@ def prepare_jev(manifest, taxonomy, root, policy, pilot_size=100, cache_sources=
     rows = _source_rows(manifest, tax, rubric_sha, strict=True)
     if len({r['source_id'] for r in rows}) != len(rows):
         raise ValueError('duplicate source ID')
-    deduplicate_content(rows)
     exclude_empty(rows)
-    pilots = diverse([r for r in rows if r['status'] == 'pending'], pilot_size)
-    order = {r['source_id']: i for i, r in enumerate(pilots)}
     with lock(root):
         if (root / 'selection.json').exists():
             raise ValueError('use separate roots for each review stage')
@@ -1253,7 +1252,6 @@ def prepare_jev(manifest, taxonomy, root, policy, pilot_size=100, cache_sources=
             if prior.get('engine') != 'jev':
                 raise ValueError('use separate roots for each engine')
         for row in rows:
-            row.update(pilot=row['source_id'] in order, pilot_rank=order.get(row['source_id']))
             binding = _binding(row, tax, rubric_sha, policy, 'j1', None, ())
             key = row['cache_key'] = _sha(binding)
             if row['status'] == 'excluded':
@@ -1270,6 +1268,11 @@ def prepare_jev(manifest, taxonomy, root, policy, pilot_size=100, cache_sources=
             else:
                 if (root / 'results' / (key + '.json')).exists():
                     raise ValueError('missing private prediction')
+        deduplicate_content(rows)
+        pilots = diverse([r for r in rows if r['status'] != 'excluded'], pilot_size)
+        order = {r['source_id']: i for i, r in enumerate(pilots)}
+        for row in rows:
+            row.update(pilot=row['source_id'] in order, pilot_rank=order.get(row['source_id']))
         queue = dict(engine='jev', model=policy['model_revision'], rubric_sha=rubric_sha, rubric=RUBRIC,
                      taxonomy=tax, taxonomy_sha256=_sha(tax), rows=rows)
         atomic_json(root / 'queue.json', queue)
