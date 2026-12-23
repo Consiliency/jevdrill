@@ -911,8 +911,6 @@ class Application:
                         public = bounds.bounded_candidates(task_text, public)
                         if not public:
                             raise ContractError("required judgment context exceeds budget")
-                        if self.judgments is None:
-                            bounds.check_budget(task_text, public)
                         # Filter after the caps: a freed slot must not admit a candidate
                         # that was not offered before.
                         selected_ids = {row["candidate_id"] for row in public}
@@ -923,7 +921,13 @@ class Application:
                             and not fixed_exclusion_reasons(request, row, row["cost"])
                         ]
                         offered_ids = {row["candidate_id"] for row in offered}
-                        public = tuple(row for row in public if row["candidate_id"] in offered_ids)
+                        if offered_ids != selected_ids:
+                            # A smaller batch must not mask a duplicate or an exceeded ceiling.
+                            if self.judgments is None:
+                                bounds.check_batch(task_text, public)
+                            public = tuple(
+                                row for row in public if row["candidate_id"] in offered_ids
+                            )
                         if public:
                             result = judge.judge(task_text, public, deadline - 0.05)
                             judgment_record = parse_contract(
@@ -932,8 +936,7 @@ class Application:
                             if (
                                 judgment_record["candidate_digest"]
                                 != canonical_digest(list(public))
-                                or set(judgment_record["judgments"])
-                                != {row["candidate_id"] for row in offered}
+                                or set(judgment_record["judgments"]) != offered_ids
                                 or judgment_record["function_revision"]
                                 != policy["function_revision"]
                                 or judgment_record["model_revision"] != policy["model_revision"]

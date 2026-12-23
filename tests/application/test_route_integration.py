@@ -708,6 +708,27 @@ def test_capacity_freed_by_an_excluded_row_is_not_refilled(tmp_path, bound):
     assert excluded_reasons(result)["c"] == ["quality_unknown_or_insufficient"]
 
 
+def test_exclusion_does_not_hide_duplicate_judgment_candidates(
+    tmp_path, discovery_inputs, monkeypatch
+):
+    value = offers({"max_candidates": 3, "max_calls": 3}, a=EXCLUDED)
+    value["catalog"] = discovery_inputs["catalog"]
+    resource = value["catalog"]["resources"][0]
+    option = {
+        key: resource[key] for key in ("resource_id", "revision", "content_hash", "admission")
+    } | {
+        "role": "optional",
+        "authority": "synthetic",
+        "task_id": value["request"]["task_id"],
+        "token_count": None,
+    }
+    value["inventory"]["candidates"][0]["guidance_options"] = [option, option]
+    monkeypatch.setattr("jevdrill.integrations.jev.JudgeCandidate", lambda *a, **kw: pytest.fail())
+    result = Application(SQLiteStorage(tmp_path / "route.db")).route(value)
+    assert result["status"] == "routing_failed"
+    assert result["error_code"] == "judgment failed without verified fallback"
+
+
 @pytest.mark.parametrize("default", [False, True])
 def test_spend_ceiling_still_covers_the_unfiltered_batch(tmp_path, monkeypatch, default):
     calls = []

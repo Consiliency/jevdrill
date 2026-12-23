@@ -103,11 +103,15 @@ class JevAdapter:
                 remaining -= tokens
         return tuple(selected)
 
-    def check_budget(self, task: str, candidates: tuple[Mapping[str, Any], ...]) -> None:
-        """Refuse a batch whose input bound or estimated spend exceeds the policy."""
+    def check_batch(self, task: str, candidates: tuple[Mapping[str, Any], ...]) -> None:
+        """Validate candidate identities and budgets before dispatch."""
         policy = self.policy
         if policy is None:
             raise ContractError("judgment not authorized")
+        if len(candidates) > min(policy["max_calls"], policy["max_candidates"]):
+            raise ContractError("judgment call budget exceeded")
+        if len({row["candidate_id"] for row in candidates}) != len(candidates):
+            raise ContractError("duplicate judgment candidate")
         wires = [
             candidate_request_shape(task, json.dumps(dict(row), sort_keys=True))
             for row in candidates
@@ -147,12 +151,7 @@ class JevAdapter:
             or policy["token_counter_revision"] != "utf8-bytes-upper-bound-v1"
         ):
             raise ContractError("unsupported judgment model or token counter revision")
-        if len(candidates) > min(policy["max_calls"], policy["max_candidates"]):
-            raise ContractError("judgment call budget exceeded")
-        offered = [row["candidate_id"] for row in candidates]
-        if len(set(offered)) != len(offered):
-            raise ContractError("duplicate judgment candidate")
-        self.check_budget(task, candidates)
+        self.check_batch(task, candidates)
         results: dict[str, bool] = {}
         measurements: dict[str, list[dict[str, Any]]] = {}
 
