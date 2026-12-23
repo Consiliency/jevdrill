@@ -108,6 +108,79 @@ def decision_details(
     return details
 
 
+def fixed_exclusion_reasons(
+    request: Mapping[str, Any], row: Mapping[str, Any], estimate: AttemptCost
+) -> list[str]:
+    """Hard-constraint failures of one prepared row that no quality judgment can change."""
+    constraints = request["hard_constraints"]
+    objective = request["optimization_objective"]
+    cap = constraints["spending_ceiling"]
+    reasons = list(row.get("exclusion_reasons", []))
+    execution_limits = row.get("execution_token_limits")
+    requested_limits = constraints.get("execution_token_limits")
+    if requested_limits is not None and (
+        execution_limits is None
+        or any(execution_limits[key] > requested_limits[key] for key in requested_limits)
+    ):
+        reasons.append("execution_token_limits")
+    rates = row.get("rates")
+    bound = (
+        estimate_attempt_cost(
+            execution_limits["input_tokens"],
+            execution_limits["output_tokens"],
+            rates["input_rate"],
+            rates["output_rate"],
+            rates["currency"],
+            rates["revision"],
+        )
+        if execution_limits is not None and rates is not None
+        else AttemptCost(None, None, None, "USD", "unknown")
+    )
+    if not row.get("available", False):
+        reasons.append("unavailable")
+    if constraints["local_only"] and not row["local"]:
+        reasons.append("local_only")
+    if constraints["allowed_providers"] and row["provider"] not in constraints["allowed_providers"]:
+        reasons.append("provider_not_allowed")
+    requirements = {value["requirement_id"] for value in objective["acceptance_requirements"]}
+    if not requirements <= set(row.get("satisfied_requirements", [])):
+        reasons.append("acceptance_unproven")
+    if row.get("completion_time_ms") is None:
+        reasons.append("completion_time_unknown")
+    if (
+        row.get("completion_time_limit_ms") is not None
+        and row["completion_time_ms"] is not None
+        and row["completion_time_ms"] > row["completion_time_limit_ms"]
+    ):
+        reasons.append("completion_time_limit")
+    if cap is not None and (
+        bound.raw is None or bound.currency != cap["currency"] or bound.raw > Decimal(cap["amount"])
+    ):
+        reasons.append("cost_cap")
+    if objective["routing_cost_basis"] == "adjusted" and estimate.adjusted is None:
+        reasons.append("adjustment_unknown")
+    if row.get("native_effort", {}).get("kind") == "unsupported":
+        reasons.append("unsupported_effort")
+    retry = request["retry_context"]
+    if retry and (
+        retry["remaining_attempts"] <= 0
+        or retry["remaining_time_ms"] <= 0
+        or retry["failure_class"] not in row.get("addresses_failures", [])
+    ):
+        reasons.append("retry_does_not_address_failure")
+    if (
+        retry
+        and retry["remaining_spend"] is not None
+        and (
+            bound.raw is None
+            or bound.currency != retry["remaining_spend"]["currency"]
+            or bound.raw > Decimal(retry["remaining_spend"]["amount"])
+        )
+    ):
+        reasons.append("retry_spend")
+    return reasons
+
+
 def select_plan(
     request: Mapping[str, Any],
     candidates: Sequence[Mapping[str, Any]],
@@ -118,83 +191,14 @@ def select_plan(
         request = dict(request) | {
             "versions": dict(request["versions"], policy_revision=policy["policy_revision"])
         }
-    constraints = request["hard_constraints"]
     objective = request["optimization_objective"]
     exclusions: list[dict[str, Any]] = []
     feasible: list[Mapping[str, Any]] = []
-    cap = constraints["spending_ceiling"]
     for row in candidates:
-        reasons = list(row.get("exclusion_reasons", []))
         estimate = row.get("cost", cost) or AttemptCost(None, None, None, "USD", "unknown")
-        execution_limits = row.get("execution_token_limits")
-        requested_limits = constraints.get("execution_token_limits")
-        if requested_limits is not None and (
-            execution_limits is None
-            or any(execution_limits[key] > requested_limits[key] for key in requested_limits)
-        ):
-            reasons.append("execution_token_limits")
-        rates = row.get("rates")
-        bound = (
-            estimate_attempt_cost(
-                execution_limits["input_tokens"],
-                execution_limits["output_tokens"],
-                rates["input_rate"],
-                rates["output_rate"],
-                rates["currency"],
-                rates["revision"],
-            )
-            if execution_limits is not None and rates is not None
-            else AttemptCost(None, None, None, "USD", "unknown")
-        )
-        if not row.get("available", False):
-            reasons.append("unavailable")
-        if constraints["local_only"] and not row["local"]:
-            reasons.append("local_only")
-        if (
-            constraints["allowed_providers"]
-            and row["provider"] not in constraints["allowed_providers"]
-        ):
-            reasons.append("provider_not_allowed")
+        reasons = fixed_exclusion_reasons(request, row, estimate)
         if row.get("quality_sufficient") is not True:
             reasons.append("quality_unknown_or_insufficient")
-        requirements = {value["requirement_id"] for value in objective["acceptance_requirements"]}
-        if not requirements <= set(row.get("satisfied_requirements", [])):
-            reasons.append("acceptance_unproven")
-        if row.get("completion_time_ms") is None:
-            reasons.append("completion_time_unknown")
-        if (
-            row.get("completion_time_limit_ms") is not None
-            and row["completion_time_ms"] is not None
-            and row["completion_time_ms"] > row["completion_time_limit_ms"]
-        ):
-            reasons.append("completion_time_limit")
-        if cap is not None and (
-            bound.raw is None
-            or bound.currency != cap["currency"]
-            or bound.raw > Decimal(cap["amount"])
-        ):
-            reasons.append("cost_cap")
-        if objective["routing_cost_basis"] == "adjusted" and estimate.adjusted is None:
-            reasons.append("adjustment_unknown")
-        if row.get("native_effort", {}).get("kind") == "unsupported":
-            reasons.append("unsupported_effort")
-        retry = request["retry_context"]
-        if retry and (
-            retry["remaining_attempts"] <= 0
-            or retry["remaining_time_ms"] <= 0
-            or retry["failure_class"] not in row.get("addresses_failures", [])
-        ):
-            reasons.append("retry_does_not_address_failure")
-        if (
-            retry
-            and retry["remaining_spend"] is not None
-            and (
-                bound.raw is None
-                or bound.currency != retry["remaining_spend"]["currency"]
-                or bound.raw > Decimal(retry["remaining_spend"]["amount"])
-            )
-        ):
-            reasons.append("retry_spend")
         if reasons:
             exclusions.append(
                 {"candidate_id": row["candidate_id"], "reasons": sorted(set(reasons))}
