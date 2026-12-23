@@ -811,19 +811,46 @@ class JevTests(unittest.TestCase):
         record = self.execute()
         donor = self.root
         self.boundary.sent.clear()
+        self.root = self.base / 'blocked'
+        with patch.dict(self.policy, local_only=True):
+            self.prepare()
+            blocked = self.execute()
+        self.assertEqual((blocked['status'], blocked['attempts'], blocked['calls']), ('blocked', 0, []))
+        self.assertEqual(blocked['cache_key'], record['cache_key'])
+        self.prepare([self.base / 'empty'])
+        self.assertEqual(json.loads(self.private.read_text()), blocked)
         duplicate = dict(self.source, id='aaa', path='other.md')
         m.atomic_json(self.manifest, {'records': [duplicate, self.source]})
-        for root, donors in [(self.base / 'receiver', [donor]), (donor, [])]:
+        local = dict(self.policy, local_only=True)
+        authorized = dict(self.policy, allowed_sources={k: self.source['sha256'] for k in ('one', 'aaa')})
+        for root, donors in [(self.base / 'receiver', [donor]), (donor, []),
+                             (self.base / 'multiple', [self.root, donor]), (self.root, [donor])]:
             with self.subTest(root=root):
-                m.prepare_jev(self.manifest, self.tax_path, root, self.policy, cache_sources=donors)
+                m.prepare_jev(self.manifest, self.tax_path, root, local, cache_sources=donors)
                 first, prior = json.loads((root / 'queue.json').read_text())['rows']
                 self.assertEqual(prior['status'], 'complete')
+                self.assertEqual(first['status'], 'excluded')
                 self.assertEqual(first['reason'], 'content_duplicate')
                 self.assertEqual(first['canonical_source_id'], prior['source_id'])
                 self.assertFalse(first['pilot'])
-                m.run_jev(root, self.policy, boundary=self.boundary)
+                m.run_jev(root, local, boundary=self.boundary)
+                m.run_jev(root, authorized, boundary=self.boundary)
                 self.assertEqual(json.loads((root / 'predictions' / self.key).read_text()), record)
                 self.assertFalse(self.boundary.sent)
+        self.preflight.assert_not_called()
+
+    def test_completed_donor_does_not_replace_attempted_local_block(self):
+        self.calibrate()
+        donor = self.root
+        self.assertEqual(self.execute()['status'], 'complete')
+        self.root = self.base / 'partial'
+        self.policy.update(remaining_calls=1)
+        self.prepare()
+        partial = self.execute()
+        self.assertEqual((partial['status'], partial['attempts'], len(partial['calls'])),
+                         ('blocked', 1, 1))
+        self.prepare([donor])
+        self.assertEqual(json.loads(self.private.read_text()), partial)
 
     def test_donor_reuse_and_metadata_model_context_calibration_drift(self):
         self.calibrate()

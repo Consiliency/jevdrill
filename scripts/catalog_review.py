@@ -1257,17 +1257,25 @@ def prepare_jev(manifest, taxonomy, root, policy, pilot_size=100, cache_sources=
             if row['status'] == 'excluded':
                 continue
             path = root / 'predictions' / (key + '.json')
+            selected = None
             for donor in (root, *cache_sources):
                 candidate = donor / 'predictions' / (key + '.json')
-                if candidate.exists():
-                    record = _load_prediction(candidate, binding, row, tax)
-                    if donor != root:
-                        atomic_json(path, record)
-                    _publish_final(root, row, record)
+                if not candidate.exists():
+                    continue
+                record = _load_prediction(candidate, binding, row, tax)
+                # Only a completed match may displace a block with no work to preserve.
+                if selected is not None and record['status'] != 'complete':
+                    continue
+                selected = donor, record
+                if record['status'] != 'blocked' or record['attempts'] or record['calls']:
                     break
-            else:
-                if (root / 'results' / (key + '.json')).exists():
-                    raise ValueError('missing private prediction')
+            if selected is not None:
+                donor, record = selected
+                if donor != root:
+                    atomic_json(path, record)
+                _publish_final(root, row, record)
+            elif (root / 'results' / (key + '.json')).exists():
+                raise ValueError('missing private prediction')
         deduplicate_content(rows)
         pilots = diverse([r for r in rows if r['status'] != 'excluded'], pilot_size)
         order = {r['source_id']: i for i, r in enumerate(pilots)}
