@@ -807,6 +807,18 @@ def test_policy_guards_apply_when_every_offered_row_is_excluded(tmp_path, guard)
     assert judge.sent == []
 
 
+def test_invalid_execution_limit_does_not_trigger_judgment_fallback(tmp_path):
+    value = offers(
+        a={"execution_token_limits": {"input_tokens": 100.0, "output_tokens": 100}},
+        d={"quality_sufficient": True, "default": True},
+    )
+    judge = RecordingJudge()
+    result = Application(SQLiteStorage(tmp_path / "route.db"), judgments=judge).route(value)
+    assert result["status"] == "routing_failed"
+    assert result["error_code"] == "invalid token bound"
+    assert judge.sent == []
+
+
 def test_judge_failure_still_uses_the_verified_default(tmp_path):
     value = offers(a=EXCLUDED, b={}, d={"quality_sufficient": True, "default": True})
     judge = RecordingJudge(error=ContractError("synthetic failure"))

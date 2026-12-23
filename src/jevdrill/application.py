@@ -882,6 +882,13 @@ class Application:
                         }
                         for row in offered
                     )
+                    # Validate inventory outside the judge's failure handler. Keep the
+                    # original projection for the bounds so freed slots stay unused.
+                    offered = [
+                        row
+                        for row in offered
+                        if not fixed_exclusion_reasons(request, row, row["cost"])
+                    ]
                     judge = self.judgments or JevAdapter(policy, observe)
                     try:
                         if (
@@ -911,15 +918,8 @@ class Application:
                         public = bounds.bounded_candidates(task_text, public)
                         if not public:
                             raise ContractError("required judgment context exceeds budget")
-                        # Filter after the caps: a freed slot must not admit a candidate
-                        # that was not offered before.
                         selected_ids = {row["candidate_id"] for row in public}
-                        offered = [
-                            row
-                            for row in offered
-                            if row["candidate_id"] in selected_ids
-                            and not fixed_exclusion_reasons(request, row, row["cost"])
-                        ]
+                        offered = [row for row in offered if row["candidate_id"] in selected_ids]
                         offered_ids = {row["candidate_id"] for row in offered}
                         if offered_ids != selected_ids:
                             # A smaller batch must not mask a duplicate or an exceeded ceiling.
