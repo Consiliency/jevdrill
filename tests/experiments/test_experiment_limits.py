@@ -57,6 +57,41 @@ RUNTIME_FAULTS = {
     "engine_not_linux": "development_resources_unavailable",
     "probe_fails": "development_container_unavailable",
 }
+# What a `docker info` that exits 0 prints when its JSON is not an engine's: no object, or a count
+# that is not a whole number. Each reads `development_runtime_unavailable`.
+MALFORMED_ENGINES = {
+    "null": None,
+    "boolean": True,
+    "number": 2,
+    "string": "linux",
+    "array": [ENGINE],
+    "empty_array": [],
+} | {
+    f"{name}_{label}": ENGINE | {name: value}
+    for name in ("NCPU", "MemTotal")
+    for label, value in {
+        "null": None,
+        "true": True,
+        "false": False,
+        "string": str(4 * GIB),
+        "array": [4 * GIB],
+        "object": {"value": 4 * GIB},
+        "fraction": 4 * GIB + 0.5,
+        "nan": float("nan"),
+        "infinity": float("inf"),
+        "minus_infinity": float("-inf"),
+    }.items()
+}
+# Well-formed engines that are not enough: these keep `development_resources_unavailable`.
+INSUFFICIENT_ENGINES = {
+    "empty": {},
+    "no_os": {name: ENGINE[name] for name in ("NCPU", "MemTotal")},
+    "no_cpus": {name: ENGINE[name] for name in ("OSType", "MemTotal")},
+    "no_memory": {name: ENGINE[name] for name in ("OSType", "NCPU")},
+    "one_cpu": ENGINE | {"NCPU": 1},
+    "a_byte_short": ENGINE | {"MemTotal": 2 * GIB - 1},
+    "not_linux_and_malformed": {"OSType": "windows", "NCPU": "2", "MemTotal": None},
+}
 # What the container probe returns when it does not complete in time or at all
 # (`integrations/experiments.py`). `PROBE_REASONS` holds the reason `_runtime` gives for each.
 PROBE_REFUSALS = {
@@ -541,6 +576,58 @@ def test_prepare_refused_without_a_container_runtime(development, monkeypatch, f
     faults.clear()
     platform.platform = "linux"
     assert runner.prepare(experiment, deadline)["context_available"] is True
+    assert observed["requests"] == [] and others == []
+
+
+@pytest.mark.parametrize(
+    ("printed", "reason"),
+    [
+        pytest.param(engine, reason, id=name)
+        for engines, reason in (
+            (MALFORMED_ENGINES, "development_runtime_unavailable"),
+            (INSUFFICIENT_ENGINES, "development_resources_unavailable"),
+        )
+        for name, engine in engines.items()
+    ],
+)
+def test_docker_info_that_is_malformed_or_insufficient_is_refused_before_the_probe(
+    development, monkeypatch, printed, reason
+):
+    """Consiliency/jevdrill#200: JSON from `docker info` that describes no engine is a refusal, not
+    an exception, and an engine that is too small keeps its own reason. Neither is probed."""
+    service, runner, request, proposal, _, now, observed = development
+    assert type(runner.container) is Container and runner.base_url.startswith("http://127.0.0.1:")
+    del runner._runtime  # The fixture's replacement; the product's own check runs below.
+    experiment = proposal["proposal"]["experiment"]
+    deadline = now[0] + experiment["limits"]["max_duration_ms"]
+    engine, calls, probes, others = [printed], [], [], []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if command != DOCKER_INFO:
+            pytest.fail("a process other than `docker info` was started")
+        return SimpleNamespace(returncode=0, stdout=json.dumps(engine[0]).encode())
+
+    def popen(*args, **kwargs):
+        others.append(args)
+        pytest.fail("a process other than `docker info` was started")
+
+    def probe(source, inputs, *args, **kwargs):
+        probes.append(inputs)
+        return {"status": "completed", "answers": [1]}
+
+    monkeypatch.setattr(development_module, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(development_module, "subprocess", processes(run, popen))
+    runner.container.evaluate = probe
+    with pytest.raises(ContractError, match=f"^{reason}$"):
+        runner.prepare(experiment, deadline)
+    assert_denied(service, request, reason)
+    assert calls == [DOCKER_INFO] * 2 and probes == []
+    assert observed["requests"] == [] and others == []
+    # With a sound engine the same admission is recorded: nothing else refused it.
+    engine[0] = ENGINE
+    assert service.execute(request)["status"] == "recorded"
+    assert calls == [DOCKER_INFO] * 3 and probes == [[[1]]]
     assert observed["requests"] == [] and others == []
 
 
