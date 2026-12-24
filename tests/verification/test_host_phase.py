@@ -2790,6 +2790,84 @@ def test_the_taskkill_fallback_reads_nothing_from_a_pipe(monkeypatch):
     assert kwargs["stdout"] == kwargs["stderr"] == subprocess.DEVNULL
 
 
+# Consiliency/jevdrill#174: every form of a path the witness can hold is redacted.
+WINDOWS_HOME = "D:\\a\\planted-account"
+LINKED_HOME = str(Path("/linked/planted-account"))
+RESOLVED_HOME = str(Path("/private/linked/planted-account"))
+
+
+@pytest.mark.parametrize(
+    ("home", "text", "expected"),
+    [
+        (WINDOWS_HOME, f"at {WINDOWS_HOME}\\x", "at <home>\\x"),
+        (WINDOWS_HOME, f"at {WINDOWS_HOME + chr(92) + 'x'!r}", "at '<home>\\\\x'"),
+        (WINDOWS_HOME, repr(repr(WINDOWS_HOME))[2:-2], "<home>"),
+        (LINKED_HOME, f"at {LINKED_HOME}/x", "at <home>/x"),
+        (LINKED_HOME, f"at {RESOLVED_HOME}/x", "at <home>/x"),
+        (LINKED_HOME, f"at {RESOLVED_HOME!r}", "at '<home>'"),
+        (LINKED_HOME, f"at {Path(RESOLVED_HOME).as_posix()}/x", "at <home>/x"),
+        (LINKED_HOME, "bind /tmp/jd8-a_9zq81x/s", "bind <macos-case>/s"),
+        (LINKED_HOME, "bind /private/tmp/jd8-a_9zq81x/s", "bind <macos-case>/s"),
+    ],
+    ids=[
+        "windows",
+        "windows_repr",
+        "windows_repr_of_repr",
+        "as_given",
+        "resolved",
+        "resolved_repr",
+        "resolved_posix",
+        "macos_case",
+        "macos_case_resolved",
+    ],
+)
+def test_every_path_form_in_the_witness_is_redacted(
+    collection, tmp_path, monkeypatch, home, text, expected
+):
+    """The collector's own witness, read back from its receipt: a value, a list item and a key.
+
+    `realpath` is stood in for where a link is needed: making one needs a privilege on Windows, and
+    nothing in this file may skip."""
+    companion_root, _ = collection
+    real_realpath = runner.os.path.realpath
+
+    def realpath(path, **kwargs):
+        return RESOLVED_HOME if str(path) == LINKED_HOME else real_realpath(path, **kwargs)
+
+    monkeypatch.setattr(runner.os.path, "realpath", realpath)
+    monkeypatch.setenv("HOME", home)
+    monkeypatch.setenv("USERPROFILE", home)
+    children = Children(tmp_path)
+
+    def run(args, **kwargs):
+        if reports(args, "host.xml"):
+            witness = {"value": text, "list": [{"nested": text}], "keys": {text: 1}, "count": 2}
+            Path(kwargs["env"]["JEVDRILL_EVALUATION_OUTPUT"]).write_text(json.dumps(witness))
+        return children(args, **kwargs)
+
+    monkeypatch.setattr(runner.subprocess, "run", run)
+    receipt_value = runner.collect(ROOT, companion_root)
+    assert receipt_value["witnesses"] == {
+        "value": expected,
+        "list": [{"nested": expected}],
+        "keys": {expected: 1},
+        "count": 2,
+    }
+    assert receipt_value["witness_sha256"] == runner.digest_value(receipt_value["witnesses"])
+
+
+def test_a_path_inside_another_takes_the_inner_ones_name(tmp_path):
+    """The longest form is replaced first, and a form two locations share takes the first's name."""
+    inner = tmp_path / "inner"
+    prefixes = runner.redaction_prefixes(
+        (inner, "<inner>"), (None, "<absent>"), (tmp_path, "<outer>"), (tmp_path, "<again>")
+    )
+    assert runner._redacted([f"{inner}|{tmp_path}|{inner}"], prefixes) == [
+        "<inner>|<outer>|<inner>"
+    ]
+    assert {name for _, name in prefixes} == {"<inner>", "<outer>"}
+
+
 def test_final_b_a_path_with_dot_segments_is_not_a_test_id(evidence):
     """(b) `tests/../example.py::test_sample`, added with its digest refreshed, is rejected."""
     manifests, reference = evidence

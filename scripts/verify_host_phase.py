@@ -1169,12 +1169,39 @@ def checkout_state(root, env, expected_config=None):
     }
 
 
+# The macOS launch case's private directory (research/evaluation/host/test_bridge_probe.py), which
+# is always made under /tmp, whatever temporary directory the collection uses.
+_MACOS_CASE_DIRECTORY = re.compile(r"(?:/private)?/tmp/jd8-\w+")
+
+
+def redaction_prefixes(*locations):
+    """Each location's text forms with the name that replaces them, the longest form first.
+
+    A location is given as (path or None, name). Its forms are the path as given and with its
+    links resolved, with this platform's separators and with forward slashes, and each of these
+    with its backslashes doubled, as `repr` prints a Windows path, and doubled again, as a
+    traceback prints text that already holds one. A form two locations share takes the first's name.
+    """
+    forms: dict[str, str] = {}
+    for location, name in locations:
+        if not location:
+            continue
+        for path in (Path(location), Path(os.path.realpath(location))):
+            for text in (str(path), path.as_posix()):
+                for escapes in (1, 2, 4):
+                    forms.setdefault(text.replace("\\", "\\" * escapes), name)
+    return sorted(forms.items(), key=lambda item: -len(item[0]))
+
+
 def _redacted(value, prefixes):
+    """`value` with every path form in `prefixes`, and the macOS case's directory, replaced in
+    each text it holds, dictionary keys included."""
     if isinstance(value, dict):
-        return {key: _redacted(item, prefixes) for key, item in value.items()}
+        return {_redacted(key, prefixes): _redacted(item, prefixes) for key, item in value.items()}
     if isinstance(value, list):
         return [_redacted(item, prefixes) for item in value]
     if isinstance(value, str):
+        value = _MACOS_CASE_DIRECTORY.sub("<macos-case>", value)
         for prefix, name in prefixes:
             value = value.replace(prefix, name)
     return value
@@ -1647,21 +1674,13 @@ def collect(root, companion_root):
             witness = json.loads(witness_path.read_text(encoding="utf-8"))
         except OSError, ValueError:
             witness = None
-        prefixes = sorted(
-            {
-                (str(path), name)
-                for location, name in (
-                    (tmp, "<temporary>"),
-                    (os.environ.get("RUNNER_TEMP"), "<runner-temp>"),
-                    (tempfile.gettempdir(), "<system-temp>"),
-                    (companion_root, "<companion>"),
-                    (root, "<jevdrill>"),
-                    (Path.home(), "<home>"),
-                )
-                if location
-                for path in (Path(location), Path(location).as_posix())
-            },
-            key=lambda item: -len(item[0]),
+        prefixes = redaction_prefixes(
+            (tmp, "<temporary>"),
+            (os.environ.get("RUNNER_TEMP"), "<runner-temp>"),
+            (tempfile.gettempdir(), "<system-temp>"),
+            (companion_root, "<companion>"),
+            (root, "<jevdrill>"),
+            (Path.home(), "<home>"),
         )
         witness = _redacted(witness, prefixes)
         discovery = (witness or {}).get("companion_discovery")
