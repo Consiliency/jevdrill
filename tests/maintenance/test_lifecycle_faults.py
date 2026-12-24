@@ -722,7 +722,7 @@ def test_135_an_archive_that_fails_its_readback_is_retired(tmp_path, monkeypatch
     clock[0] = archived_at + 368 * DAY
     with monkeypatch.context() as patched:
         patched.setattr(store, "stage_artifact", staged_unreadable)
-        with pytest.raises((ContractError, OSError)):
+        with pytest.raises(OSError):
             maintenance.run(request(scope))
     assert len(failed) == 1
     assert archive_of(store, scope, source) is None
