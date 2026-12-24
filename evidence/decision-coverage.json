@@ -14,12 +14,8 @@
    "id": "JD-001",
    "source": "specs/jevdrill-design-input.md",
    "source_sha256": "86b76acf9686e167f562e2e6cb788a4b0bbb68e0da5649dae819e8434ae72639",
-   "status": "implemented",
-   "controls": [
-    "tests/contracts/test_vocabulary.py::test_owned_usage",
-    "tests/contracts/test_vocabulary.py::test_forbidden_public_fields_and_historical_exemption",
-    "tests/contracts/test_vocabulary.py::test_stale_glossary_rejected"
-   ]
+   "status": "planned",
+   "open": "No control finds a concept without a definition, or two concepts with one term."
   },
   {
    "id": "JD-002",
@@ -622,15 +618,8 @@
    "id": "JD-081",
    "source": "specs/jevdrill-design-input.md",
    "source_sha256": "8aa1a9d82acd88a0db8052e13aed88d979a9f77c6bc678f7d48d898795fd7b10",
-   "status": "implemented",
-   "controls": [
-    "tests/contracts/test_jev_boundary.py::test_request_alias_and_decoding",
-    "tests/contracts/test_jev_boundary.py::test_route_adapter_uses_baml_timeout_and_sanitized_events",
-    "tests/contracts/test_jev_boundary.py::test_invalid_response_is_typed_failure",
-    "tests/contracts/test_import_boundaries.py::test_repository_imports",
-    "tests/contracts/test_package.py::test_bridge_matches_contract_pin",
-    "tests/contracts/test_generation.py::test_wrong_compiler_fails_closed"
-   ]
+   "status": "planned",
+   "open": "No control finds a direct HTTP client. The study-only DevelopmentJudge sends its request with one, and no design change is recorded for it."
   },
   {
    "id": "JD-082",
@@ -1245,11 +1234,8 @@
    "id": "DRAFT-15.07",
    "source": "docs/jevdrill-spec.md",
    "source_sha256": "2e74ca98813c011cdb69bd253723ef7ea7189304e73b0ee418e82d11ce17d77c",
-   "status": "implemented",
-   "controls": [
-    "tests/contracts/test_boundaries.py::test_public_parser",
-    "tests/application/test_discovery_application.py::test_all_zero_one_two_combinations_skip_catalog_narrow"
-   ]
+   "status": "planned",
+   "open": "No control refuses the action none with guidance in its list."
   },
   {
    "id": "DRAFT-15.08",

@@ -45,7 +45,8 @@ def files(root: Path, directory: str) -> list[str]:
 
 def links(root: Path) -> list[str]:
     """Links among the sources. Each could stand for something outside the checkout."""
-    found = []
+    named = ("src", "docs", "specs", "baml_src", SDK, "schemas", VOCABULARY, GLOSSARY, DECISIONS)
+    found = [name for name in named if (root / name).is_symlink()]
     for directory in ("baml_src", SDK, "schemas"):
         for parent, names, members in os.walk(root / directory):
             entries = [Path(parent) / name for name in [*names, *members]]

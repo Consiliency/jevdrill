@@ -199,7 +199,9 @@ def test_a_run_stopped_midway_leaves_no_earlier_record(monkeypatch, tmp_path):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="creating a link needs a privilege on Windows")
-@pytest.mark.parametrize("case", ["schema", "directory", "record", "record_directory"])
+@pytest.mark.parametrize(
+    "case", ["schema", "directory", "sources", "vocabulary", "record", "record_directory"]
+)
 def test_a_link_is_refused_and_what_it_names_is_untouched(copied, case):
     checkout, outside = copied / "checkout", copied / "outside"
     outside.mkdir()
@@ -212,6 +214,11 @@ def test_a_link_is_refused_and_what_it_names_is_untouched(copied, case):
         (outside / "kept.json").write_text("{}", encoding="utf-8")
         (checkout / "schemas/extra").symlink_to(outside, target_is_directory=True)
         error = "link among the sources: schemas/extra"
+    elif case in ("sources", "vocabulary"):
+        name = "baml_src" if case == "sources" else dry_run.VOCABULARY
+        shutil.move(checkout / name, outside / "kept")
+        (checkout / name).symlink_to(outside / "kept", target_is_directory=case == "sources")
+        error = f"link among the sources: {name}"
     elif case == "record":
         (outside / "kept.json").write_text("{}", encoding="utf-8")
         record.parent.mkdir(parents=True, exist_ok=True)

@@ -157,7 +157,7 @@ def test_a_planned_entry_blocks(document):
     assert blockers(document) == planned
     assert set(planned) >= NOT_BUILT
     for row in document["requirements"]:
-        if row["id"] not in ("JD-001", "JD-007"):
+        if row["id"] != "JD-007":
             row["status"] = "implemented"
     assert blockers(document) == ["JD-007"]
 
@@ -182,7 +182,7 @@ def implement(controls):
 def implement_not_built(document):
     row = entry(document, "JD-007")
     del row["open"]
-    row.update(status="implemented", controls=entry(document, "JD-001")["controls"])
+    row.update(status="implemented", controls=[REAL])
 
 
 def defer(identity, **changes):
