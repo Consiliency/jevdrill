@@ -661,6 +661,29 @@ def test_reducer_rejects_one_missing_privacy_parameter(evidence_root, control):
     )
 
 
+@pytest.mark.parametrize(
+    "control",
+    [
+        "tests/contracts/test_discovery_contracts.py::test_discovery_contract_parity",
+        "tests/verification/test_route_phase.py::test_reducer_rejects_four_criterion_coverage",
+    ],
+)
+def test_reducer_rejects_a_case_the_declared_count_does_not_have(evidence_root, control):
+    """A count that is only a lower bound goes stale unnoticed (Consiliency/jevdrill#71)."""
+
+    def errors(row):
+        return runner.reduce_manifests(
+            [row], "fixture", evidence_root, required_platforms={("Linux", "3.14")}
+        )
+
+    row = manifest("Linux")
+    assert errors(row) == []
+    row["assertions"].append({"node_id": control + "[one-more]", "outcome": "passed"})
+    row["tests"]["total"] += 1
+    row["assertions_sha256"] = runner.command_digest(row["assertions"])
+    assert errors(row) == ["more cases than the declared control: " + control]
+
+
 def test_input_binding_includes_nested_pinned_patch(evidence_root):
     path = evidence_root / "baml_src/ns_typesafe_patch/ns_internal/jev.baml"
     path.parent.mkdir(parents=True)

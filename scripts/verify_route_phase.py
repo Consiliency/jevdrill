@@ -89,6 +89,7 @@ REQUIRED_CONTROLS = {
         "tests/verification/test_route_phase.py::test_reducer_rejects_inputs_changed_during_collection",
     ],
 }
+# The exact number of cases of each control that is not a single test.
 CONTROL_COUNTS = {
     "tests/privacy/test_sink_proof.py::test_a_refused_text_reaches_no_judge_and_no_storage": 600,
     "tests/privacy/test_sink_proof.py::test_a_returned_text_reaches_the_judge_and_storage": 6,
@@ -99,11 +100,12 @@ CONTROL_COUNTS = {
     "tests/cli/test_cli.py::test_text_that_cannot_be_checked_in_time_ends_in_the_deadline_outcome": 2,
     "tests/privacy/test_round41_learning.py::test_second_objective_for_same_task_invalidates_learning": 2,
     "tests/integrations/test_discovery_jev.py::test_discovery_call_rechecks_authorization_before_http": 3,
+    "tests/verification/test_route_phase.py::test_reducer_requires_executed_controls": 5,
     "tests/verification/test_route_phase.py::test_reducer_rejects_inputs_changed_during_collection": 2,
     "tests/application/test_discovery_application.py::test_bad_links_never_enter_prepare": 8,
     "tests/privacy/test_discovery_privacy.py::test_discovery_forbidden_provider_traffic_never_dispatches": 5,
     "tests/integrations/test_discovery_jev.py::test_unsupported_requested_bounds_reject_before_http": 5,
-    "tests/contracts/test_discovery_contracts.py::test_discovery_contract_parity": 25,
+    "tests/contracts/test_discovery_contracts.py::test_discovery_contract_parity": 27,
     "tests/application/test_discovery_application.py::test_all_discovery_statuses_gate_quality_sufficient_route": 5,
 }
 REQUIRED_TEST_PATHS = (
@@ -510,8 +512,11 @@ def reduce_manifests(
                         for row in assertions
                         if row["node_id"] == control or row["node_id"].startswith(control + "[")
                     ]
-                    if len(matched) < CONTROL_COUNTS.get(control, 1):
+                    declared = CONTROL_COUNTS.get(control, 1)
+                    if len(matched) < declared:
                         errors.append("missing executed control: " + control)
+                    elif len(matched) > declared:
+                        errors.append("more cases than the declared control: " + control)
         if (
             type(manifest.get("duration_seconds")) not in (int, float)
             or not 0 < manifest["duration_seconds"] <= 600
