@@ -85,7 +85,9 @@ class JevAdapter:
         policy: Mapping[str, Any] | None = None,
         on_event: Callable[[object], None] | None = None,
     ) -> None:
-        self.policy = None if policy is None else parse_contract("JudgmentPolicy", policy).payload()
+        self.policy: Mapping[str, Any] | None = (
+            None if policy is None else parse_contract("JudgmentPolicy", policy).payload()
+        )
         self.on_event = on_event
 
     def bounded_candidates(
@@ -103,11 +105,10 @@ class JevAdapter:
                 remaining -= tokens
         return tuple(selected)
 
-    def judge(
-        self, task: str, candidates: tuple[Mapping[str, Any], ...], deadline: float
+    def check_batch(
+        self, task: str, candidates: tuple[Mapping[str, Any], ...]
     ) -> Mapping[str, Any]:
-        if deadline <= monotonic():
-            raise ContractError("judgment deadline expired")
+        """Validate the adapter policy, candidate identities and budgets before dispatch."""
         policy = self.policy
         if policy is None or not policy["enabled"] or not policy["cloud_allowed"]:
             raise ContractError("judgment not authorized")
@@ -120,8 +121,7 @@ class JevAdapter:
             raise ContractError("unsupported judgment model or token counter revision")
         if len(candidates) > min(policy["max_calls"], policy["max_candidates"]):
             raise ContractError("judgment call budget exceeded")
-        offered = [row["candidate_id"] for row in candidates]
-        if len(set(offered)) != len(offered):
+        if len({row["candidate_id"] for row in candidates}) != len(candidates):
             raise ContractError("duplicate judgment candidate")
         wires = [
             candidate_request_shape(task, json.dumps(dict(row), sort_keys=True))
@@ -146,6 +146,14 @@ class JevAdapter:
             ) * Decimal(rates["output_rate"]) * len(candidates)
             if estimate > Decimal(ceiling["amount"]):
                 raise ContractError("judgment spend budget exceeded")
+        return policy
+
+    def judge(
+        self, task: str, candidates: tuple[Mapping[str, Any], ...], deadline: float
+    ) -> Mapping[str, Any]:
+        if deadline <= monotonic():
+            raise ContractError("judgment deadline expired")
+        policy = self.check_batch(task, candidates)
         results: dict[str, bool] = {}
         measurements: dict[str, list[dict[str, Any]]] = {}
 

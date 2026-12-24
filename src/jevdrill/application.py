@@ -62,7 +62,12 @@ from .integrations.jev import (
 )
 from .integrations.runner_process import ProcessRunner
 from .inventory import fresh, validate_snapshot
-from .routing import DRY_RUN_DIAGNOSTIC, decision_details, select_plan
+from .routing import (
+    DRY_RUN_DIAGNOSTIC,
+    decision_details,
+    fixed_exclusion_reasons,
+    select_plan,
+)
 from .settings import resolve_settings
 from .storage import SQLiteStorage
 from .telemetry import retain_jev_call
@@ -877,7 +882,15 @@ class Application:
                         }
                         for row in offered
                     )
-                    judge = self.judgments or JevAdapter(policy, observe)
+                    # Validate inventory outside the judge's failure handler. Keep the
+                    # original projection for the bounds so freed slots stay unused.
+                    offered = [
+                        row
+                        for row in offered
+                        if not fixed_exclusion_reasons(request, row, row["cost"])
+                    ]
+                    batch_validator = JevAdapter(policy, observe)
+                    judge = self.judgments or batch_validator
                     try:
                         if (
                             policy["model_revision"]
@@ -902,26 +915,40 @@ class Application:
                             },
                             sort_keys=True,
                         )
-                        public = JevAdapter(policy).bounded_candidates(task_text, public)
-                        selected_ids = {row["candidate_id"] for row in public}
-                        offered = [row for row in offered if row["candidate_id"] in selected_ids]
+                        public = batch_validator.bounded_candidates(task_text, public)
                         if not public:
                             raise ContractError("required judgment context exceeds budget")
-                        result = judge.judge(task_text, public, deadline - 0.05)
-                        judgment_record = parse_contract("JudgmentRecord", dict(result)).payload()
-                        if (
-                            judgment_record["candidate_digest"] != canonical_digest(list(public))
-                            or set(judgment_record["judgments"])
-                            != {row["candidate_id"] for row in offered}
-                            or judgment_record["function_revision"] != policy["function_revision"]
-                            or judgment_record["model_revision"] != policy["model_revision"]
-                        ):
-                            raise ContractError("judgment binding mismatch")
-                        for row in offered:
-                            row["quality_sufficient"] = judgment_record["judgments"][
-                                row["candidate_id"]
-                            ]
-                            row["evidence_strength"] = "judgment"
+                        selected_ids = {row["candidate_id"] for row in public}
+                        offered = [row for row in offered if row["candidate_id"] in selected_ids]
+                        offered_ids = {row["candidate_id"] for row in offered}
+                        if offered_ids != selected_ids:
+                            # The actual adapter may have stricter limits than the request.
+                            if isinstance(judge, JevAdapter):
+                                judge.check_batch(task_text, public)
+                            elif len(selected_ids) != len(public):
+                                raise ContractError("duplicate judgment candidate")
+                            public = tuple(
+                                row for row in public if row["candidate_id"] in offered_ids
+                            )
+                        if public:
+                            result = judge.judge(task_text, public, deadline - 0.05)
+                            judgment_record = parse_contract(
+                                "JudgmentRecord", dict(result)
+                            ).payload()
+                            if (
+                                judgment_record["candidate_digest"]
+                                != canonical_digest(list(public))
+                                or set(judgment_record["judgments"]) != offered_ids
+                                or judgment_record["function_revision"]
+                                != policy["function_revision"]
+                                or judgment_record["model_revision"] != policy["model_revision"]
+                            ):
+                                raise ContractError("judgment binding mismatch")
+                            for row in offered:
+                                row["quality_sufficient"] = judgment_record["judgments"][
+                                    row["candidate_id"]
+                                ]
+                                row["evidence_strength"] = "judgment"
                     except ContractError, OSError:
                         judgment_record = None
                         # Fallback is restricted to an already feasible configured default.

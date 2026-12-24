@@ -1,5 +1,6 @@
 import copy
 import hashlib
+import itertools
 import json
 import uuid
 from pathlib import Path
@@ -9,7 +10,7 @@ import pytest
 from jevdrill.application import Application
 from jevdrill.context import redact
 from jevdrill.contracts import ContractError, canonical_digest, parse_contract
-from jevdrill.integrations.jev import JUDGMENT_CANDIDATE_FIELDS
+from jevdrill.integrations.jev import JUDGMENT_CANDIDATE_FIELDS, JevAdapter, candidate_request_shape
 from jevdrill.storage import SQLiteStorage
 
 
@@ -559,3 +560,302 @@ def test_cache_reuses_same_binding_and_invalidates_changed_judgment_template(
     assert changed["status"] == "ready"
     assert changed["details"]["reused_decision_id"] is None
     assert len(calls) == 2
+
+
+class RecordingJudge:
+    """Answer True unless told otherwise and keep the host candidate ids it was sent."""
+
+    def __init__(self, answers=None, error=None):
+        self.answers, self.error = answers or {}, error
+        self.sent, self.rows, self.task = [], [], None
+
+    def judge(self, task, candidates, deadline):
+        self.task = task
+        self.rows += candidates
+        names = {row["candidate_id"]: row["candidate_id"].split(":")[0] for row in candidates}
+        self.sent += names.values()
+        if self.error is not None:
+            raise self.error
+        return {
+            "schema_version": "1",
+            "function_revision": "JudgeCandidate-v2",
+            "model_revision": "jev-latest",
+            "candidate_digest": canonical_digest(list(candidates)),
+            "judgments": {key: self.answers.get(name, True) for key, name in names.items()},
+            "measurements": [],
+        }
+
+
+EXCLUDED = {"completion_time_ms": 9000}
+
+
+def offers(policy_changes=None, **rows):
+    """Route inputs whose rows have unknown quality and a 5 s completion limit."""
+    value = inputs()
+    value["judgment_policy"] = policy() | (policy_changes or {})
+    value["completion_time_limit_ms"] = 5000
+    template = value["inventory"]["candidates"][0] | {"quality_sufficient": None}
+    value["inventory"]["candidates"] = [
+        copy.deepcopy(template) | {"candidate_id": name, "model_id": "model-" + name} | changes
+        for name, changes in rows.items()
+    ]
+    return value
+
+
+def wire_size(judge, row):
+    wire = candidate_request_shape(judge.task, json.dumps(dict(row), sort_keys=True))
+    return len(wire.encode())
+
+
+def rates(input_rate):
+    return inputs()["inventory"]["candidates"][0]["rates"] | {"input_rate": input_rate}
+
+
+def excluded_reasons(result):
+    return {
+        row["candidate_id"].split(":")[0]: row["reasons"] for row in result["details"]["exclusions"]
+    }
+
+
+@pytest.mark.parametrize(
+    "constraints,feasible,changes,reason",
+    [
+        (
+            {"allowed_providers": ["local", "typesafeai"]},
+            {},
+            {"provider": "other"},
+            "provider_not_allowed",
+        ),
+        ({}, {}, EXCLUDED, "completion_time_limit"),
+        ({}, {}, {"completion_time_ms": None}, "completion_time_unknown"),
+        ({}, {}, {"expires_at": "2026-01-02T00:00:00Z"}, "unavailable"),
+        ({}, {"rates": rates("1") | {"subscription_multiplier": "1"}}, {}, "adjustment_unknown"),
+        (
+            {"execution_token_limits": {"input_tokens": 100, "output_tokens": 100}},
+            {"execution_token_limits": {"input_tokens": 100, "output_tokens": 100}},
+            {"execution_token_limits": {"input_tokens": 101, "output_tokens": 100}},
+            "execution_token_limits",
+        ),
+        ({}, {"satisfied_requirements": ["proof"]}, {}, "acceptance_unproven"),
+        (
+            {"spending_ceiling": {"amount": "1", "currency": "USD"}},
+            {"execution_token_limits": {"input_tokens": 100, "output_tokens": 100}},
+            {
+                "execution_token_limits": {"input_tokens": 100, "output_tokens": 100},
+                "rates": rates("1"),
+            },
+            "cost_cap",
+        ),
+    ],
+)
+def test_fixed_exclusion_is_not_judged(tmp_path, constraints, feasible, changes, reason):
+    value = offers(a=changes, b=feasible)
+    value["request"]["hard_constraints"].update(constraints)
+    if reason == "adjustment_unknown":
+        value["request"]["optimization_objective"]["routing_cost_basis"] = "adjusted"
+        value["settings_layers"] = [
+            {"source": "user", "values": {"routing_cost_basis": "adjusted"}}
+        ]
+    if reason == "acceptance_unproven":
+        value["request"]["optimization_objective"]["acceptance_requirements"] = [
+            {
+                "requirement_id": "proof",
+                "description": "Proof",
+                "evaluator_ref": "synthetic",
+                "source": "user",
+            }
+        ]
+    judge = RecordingJudge()
+    result = Application(SQLiteStorage(tmp_path / "route.db"), judgments=judge).route(value)
+    assert judge.sent == ["b"]
+    assert result["execution_plan"]["model_id"] == "model-b"
+    assert excluded_reasons(result) == {"a": sorted([reason, "quality_unknown_or_insufficient"])}
+
+
+@pytest.mark.parametrize("known", [False, True])
+def test_no_judgment_when_every_offered_row_is_excluded(tmp_path, known):
+    value = offers(a=EXCLUDED, b=EXCLUDED, **({"c": {"quality_sufficient": True}} if known else {}))
+    judge = RecordingJudge(error=AssertionError("judged an excluded row"))
+    store = SQLiteStorage(tmp_path / "route.db")
+    result = Application(store, judgments=judge).route(value)
+    assert result["status"] == ("ready" if known else "no_compatible_plan")
+    assert not result.get("fallback_used", False)
+    assert set(excluded_reasons(result)) == {"a", "b"}
+    envelope = value["request"]["envelope"]
+    scope = {
+        "project_id": envelope["project_id"],
+        "workspace_id": envelope["workspace_id"],
+        "producer": envelope["harness_id"],
+        "operation": "route",
+    }
+    bundle = store.load_replay(scope, result["details"]["routing_decision_id"])
+    assert bundle["judgments"] is None
+
+
+@pytest.mark.parametrize("bound", ["count", "bytes"])
+def test_capacity_freed_by_an_excluded_row_is_not_refilled(tmp_path, bound):
+    rows = {"a": EXCLUDED, "b": {}, "c": {"rates": rates("0")}}
+    # Uncapped, the cheaper c is judged and wins.
+    probe = RecordingJudge()
+    wide = {"max_calls": 3, "max_candidates": 3}
+    result = Application(SQLiteStorage(tmp_path / "wide.db"), judgments=probe).route(
+        offers(wide, **rows)
+    )
+    assert result["execution_plan"]["model_id"] == "model-c"
+    if bound == "bytes":
+        # a has the same wire size as b, so this fits a and b but not c.
+        limits = wide | {"max_input_tokens": 2 * wire_size(probe, probe.rows[-2])}
+    else:
+        limits = {"max_calls": 2, "max_candidates": 2}
+    judge = RecordingJudge()
+    result = Application(SQLiteStorage(tmp_path / "route.db"), judgments=judge).route(
+        offers(limits, **rows)
+    )
+    assert judge.sent == ["b"]
+    assert result["execution_plan"]["model_id"] == "model-b"
+    assert excluded_reasons(result)["c"] == ["quality_unknown_or_insufficient"]
+
+
+@pytest.mark.parametrize("adapter", ["builtin", "injected", "custom"])
+@pytest.mark.parametrize("mixed", [False, True])
+def test_exclusion_does_not_hide_duplicate_judgment_candidates(
+    tmp_path, discovery_inputs, monkeypatch, adapter, mixed
+):
+    value = offers(
+        {"max_candidates": 4, "max_calls": 4}, a=EXCLUDED, **({"b": {}} if mixed else {})
+    )
+    value["catalog"] = discovery_inputs["catalog"]
+    resource = value["catalog"]["resources"][0]
+    option = {
+        key: resource[key] for key in ("resource_id", "revision", "content_hash", "admission")
+    } | {
+        "role": "optional",
+        "authority": "synthetic",
+        "task_id": value["request"]["task_id"],
+        "token_count": None,
+    }
+    value["inventory"]["candidates"][0]["guidance_options"] = [option, option]
+    judge = None
+    if adapter == "injected":
+        judge = JevAdapter(value["judgment_policy"])
+    elif adapter == "custom":
+        judge = RecordingJudge(error=AssertionError("unexpected call"))
+    monkeypatch.setattr(
+        "jevdrill.integrations.jev.JudgeCandidate", lambda *a, **kw: pytest.fail("unexpected call")
+    )
+    result = Application(SQLiteStorage(tmp_path / "route.db"), judgments=judge).route(value)
+    assert result["status"] == "routing_failed"
+    assert result["error_code"] == "judgment failed without verified fallback"
+
+
+@pytest.mark.parametrize(
+    "limits,second", [({"max_calls": 1}, {}), ({"cloud_allowed": False}, EXCLUDED)]
+)
+def test_injected_adapter_still_checks_its_own_policy(tmp_path, monkeypatch, limits, second):
+    value = offers(a=EXCLUDED, b=second)
+    judge = JevAdapter(value["judgment_policy"] | limits)
+    monkeypatch.setattr(
+        "jevdrill.integrations.jev.JudgeCandidate", lambda *a, **kw: pytest.fail("unexpected call")
+    )
+    result = Application(SQLiteStorage(tmp_path / "route.db"), judgments=judge).route(value)
+    assert result["status"] == "routing_failed"
+    assert result["error_code"] == "judgment failed without verified fallback"
+
+
+@pytest.mark.parametrize("default", [False, True])
+def test_spend_ceiling_still_covers_the_unfiltered_batch(tmp_path, monkeypatch, default):
+    calls = []
+    monkeypatch.setattr(
+        "jevdrill.integrations.jev.JudgeCandidate",
+        lambda *args, **kwargs: calls.append(True) or True,
+    )
+    rows = {"a": EXCLUDED, "b": {}}
+    if default:
+        rows["d"] = {"quality_sufficient": True, "default": True}
+    probe = RecordingJudge()
+    Application(SQLiteStorage(tmp_path / "probe.db"), judgments=probe).route(offers(**rows))
+    size = wire_size(probe, probe.rows[-1])
+
+    def route(name, amount):
+        limits = {
+            "spending_ceiling": {"amount": str(amount), "currency": "USD"},
+            "rates": rates("1") | {"output_rate": "0"},
+        }
+        return Application(SQLiteStorage(tmp_path / name)).route(offers(limits, **rows))
+
+    result = route("refused.db", 2 * size - 1)
+    assert calls == []
+    assert result["status"] == ("ready" if default else "routing_failed")
+    if default:
+        assert result["execution_plan"]["model_id"] == "model-d"
+        assert result["fallback_used"] is True
+    assert route("allowed.db", 2 * size)["status"] == "ready"
+    assert calls == [True]
+
+
+@pytest.mark.parametrize("answers", list(itertools.product([True, False], repeat=2)))
+def test_selection_matches_judging_every_offered_row(tmp_path, monkeypatch, answers):
+    value = offers(
+        {"max_calls": 4, "max_candidates": 4},
+        a=EXCLUDED,
+        b={},
+        c={"rates": rates("0")},
+        d=EXCLUDED | {"rates": rates("0")},
+        e={"rates": rates("0")},
+        k={"quality_sufficient": True, "default": True, "rates": rates("0.1")},
+    )
+
+    def outcome(name):
+        judge = RecordingJudge(dict(zip("bc", answers, strict=True)))
+        result = Application(SQLiteStorage(tmp_path / name), judgments=judge).route(
+            copy.deepcopy(value)
+        )
+        return judge.sent, (
+            result["status"],
+            result["execution_plan"],
+            result["fallback_used"],
+            result["details"]["alternatives"],
+            set(excluded_reasons(result)),
+        )
+
+    sent, filtered = outcome("filtered.db")
+    monkeypatch.setattr("jevdrill.application.fixed_exclusion_reasons", lambda *args: [])
+    sent_unfiltered, unfiltered = outcome("unfiltered.db")
+    assert filtered == unfiltered
+    assert (sent, sent_unfiltered) == (["b", "c"], ["a", "b", "c", "d"])
+
+
+@pytest.mark.parametrize("guard", ["revision", "rates"])
+def test_policy_guards_apply_when_every_offered_row_is_excluded(tmp_path, guard):
+    changes = (
+        {"function_revision": "JudgeCandidate-v1"}
+        if guard == "revision"
+        else {"rates": rates("0") | {"expires_at": "2026-01-02T00:00:00Z"}}
+    )
+    judge = RecordingJudge()
+    result = Application(SQLiteStorage(tmp_path / "route.db"), judgments=judge).route(
+        offers(changes, a=EXCLUDED)
+    )
+    assert result["status"] == "routing_failed"
+    assert judge.sent == []
+
+
+def test_invalid_execution_limit_does_not_trigger_judgment_fallback(tmp_path):
+    value = offers(
+        a={"execution_token_limits": {"input_tokens": 100.0, "output_tokens": 100}},
+        d={"quality_sufficient": True, "default": True},
+    )
+    judge = RecordingJudge()
+    result = Application(SQLiteStorage(tmp_path / "route.db"), judgments=judge).route(value)
+    assert result["status"] == "routing_failed"
+    assert result["error_code"] == "invalid token bound"
+    assert judge.sent == []
+
+
+def test_judge_failure_still_uses_the_verified_default(tmp_path):
+    value = offers(a=EXCLUDED, b={}, d={"quality_sufficient": True, "default": True})
+    judge = RecordingJudge(error=ContractError("synthetic failure"))
+    result = Application(SQLiteStorage(tmp_path / "route.db"), judgments=judge).route(value)
+    assert judge.sent == ["b"]
+    assert result["execution_plan"]["model_id"] == "model-d"
+    assert result["fallback_used"] is True
