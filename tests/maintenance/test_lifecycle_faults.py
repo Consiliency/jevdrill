@@ -699,6 +699,74 @@ def test_125_copy_kept_when_its_new_archive_fails_durable_verification(
     assert kept(store, scope, source, original, tmp_path)
 
 
+@pytest.mark.parametrize("fault", ["another_body", "not_an_archive", "missing"])
+def test_135_an_archive_that_fails_its_readback_is_retired(tmp_path, monkeypatch, fault):
+    """The new archive cannot be read back, so the run stops. It leaves no row, file or
+    notice of that archive; the restored copy stays, and the next run archives it."""
+    app, scope, clock, source, original, _, archived_at = restored_copy(tmp_path, "before", 330)
+    store = app.storage
+    directory = store._artifact_directory(store._task_scope(scope))
+    stage, failed = store.stage_artifact, []
+
+    def staged_unreadable(*args, **kwargs):
+        identity = stage(*args, **kwargs)
+        failed.append(identity)
+        if fault == "missing":
+            (directory / identity).unlink()
+        else:
+            other = encode_archive({"not": "the content"}, KEY)
+            (directory / identity).write_bytes(other if fault == "another_body" else b"damaged")
+        return identity
+
+    maintenance = Maintenance(store, lambda _: KEY, lambda: clock[0])
+    clock[0] = archived_at + 368 * DAY
+    with monkeypatch.context() as patched:
+        patched.setattr(store, "stage_artifact", staged_unreadable)
+        with pytest.raises((ContractError, OSError)):
+            maintenance.run(request(scope))
+    assert len(failed) == 1
+    assert archive_of(store, scope, source) is None
+    assert not (directory / failed[0]).exists()
+    assert source in active(store)
+    assert (directory / source).read_bytes() == original
+
+    clock[0] += 3600
+    maintenance.run(request(scope))
+    assert failures(store, scope) == []
+    archive, archival = archive_of(store, scope, source)
+    assert (archive != failed[0], archival) == (True, clock[0])
+    assert source not in active(store)
+    kept_for_a_year_from(app, scope, clock, source, original, tmp_path, archival)
+
+
+def test_135_a_reused_archive_that_fails_its_readback_is_left(tmp_path, monkeypatch):
+    """Archived again before its archive expires, the content keeps that archive and its
+    expiry (#46), so a fault while that archive is read back does not retire it."""
+    app, scope, clock, source, original, first, archived_at = restored_copy(tmp_path, "before", 300)
+    store = app.storage
+    archive = store._artifact_directory(store._task_scope(scope)) / first
+    stage, content = store.stage_artifact, archive.read_bytes()
+
+    def staged_missing(*args, **kwargs):
+        identity = stage(*args, **kwargs)
+        assert identity == first
+        archive.unlink()
+        return identity
+
+    maintenance = Maintenance(store, lambda _: KEY, lambda: clock[0])
+    clock[0] = archived_at + 340 * DAY
+    with monkeypatch.context() as patched:
+        patched.setattr(store, "stage_artifact", staged_missing)
+        with pytest.raises(FileNotFoundError):
+            maintenance.run(request(scope))
+    assert archive_of(store, scope, source) == (first, archived_at)
+    assert (store._artifact_directory(store._task_scope(scope)) / source).read_bytes() == original
+    archive.write_bytes(content)  # the fault passes
+    maintenance.run(request(scope))
+    assert archive_of(store, scope, source) == (first, archived_at)
+    assert source not in active(store)
+
+
 def test_128_a_wave_of_25_archives_is_announced_in_one_run(tmp_path):
     """25 archives enter their last seven days together; the first run in them announces
     every one, though it reaches only `max_items` of them."""
