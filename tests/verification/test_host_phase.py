@@ -2,6 +2,7 @@ import contextlib
 import copy
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -2476,7 +2477,8 @@ class AsWindows:
     name = "nt"
 
     def __getattr__(self, attribute):
-        return getattr(runner.os, attribute)
+        # Not `runner.os`, which a test replaces with this object.
+        return getattr(os, attribute)
 
 
 def test_n4a_on_windows_the_job_is_terminated_before_the_child_is_reaped(monkeypatch):
@@ -2866,6 +2868,23 @@ def test_a_path_inside_another_takes_the_inner_ones_name(tmp_path):
         "<inner>|<outer>|<inner>"
     ]
     assert {name for _, name in prefixes} == {"<inner>", "<outer>"}
+
+
+def test_keys_that_become_equal_are_all_kept(tmp_path):
+    prefixes = runner.redaction_prefixes((tmp_path, "<home>"))
+    # The third key already reads like the number the second is given.
+    value = {f"{tmp_path}/a": 1, "<home>/a": 2, "<home>/a (2)": 3}
+    assert runner._redacted(value, prefixes) == {
+        "<home>/a": 1,
+        "<home>/a (2)": 2,
+        "<home>/a (2) (2)": 3,
+    }
+
+
+@pytest.mark.parametrize("before", ["/srv/alice", "alice", "a-", "a."])
+def test_a_directory_named_like_the_macos_case_inside_another_is_not_it(before):
+    text = f"{before}/tmp/jd8-abcdefgh/s"
+    assert runner._redacted(text, []) == text
 
 
 def test_final_b_a_path_with_dot_segments_is_not_a_test_id(evidence):

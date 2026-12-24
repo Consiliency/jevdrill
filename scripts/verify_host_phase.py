@@ -1072,7 +1072,7 @@ _TEST_ID = re.compile(
 # Given to every git call of the cleanness check: no file-system monitor, which a checkout's own
 # configuration could name as a command to run.
 GIT_SAFE_OPTIONS = ("-c", "core.fsmonitor=false")
-# The bound of each of those calls. It covers every process git started and git's output.
+# The bound of each of those calls, git's output included.
 GIT_CALL_SECONDS = 30
 
 
@@ -1133,8 +1133,9 @@ def checkout_state(root, env, expected_config=None):
     `git status` is not run at all, so that nothing a collection added to the configuration (a
     filter, say) can run, and the checkout is not reported clean.
 
-    Each call is a child of `_run`: a filter git started is stopped with it and cannot keep the
-    collection waiting for git's output. A call past its bound, or a failed one, reads as None.
+    Each call is a child of `_run`: what git started is stopped with it as far as ProcessTree finds
+    it, and cannot keep the collection waiting for git's output. A call past its bound, or a
+    failed one, reads as None.
     """
     with tempfile.TemporaryDirectory(prefix="jevdrill-git-home-") as home:
         git_env = git_environment(env, home)
@@ -1171,7 +1172,7 @@ def checkout_state(root, env, expected_config=None):
 
 # The macOS launch case's private directory (research/evaluation/host/test_bridge_probe.py), which
 # is always made under /tmp, whatever temporary directory the collection uses.
-_MACOS_CASE_DIRECTORY = re.compile(r"(?:/private)?/tmp/jd8-\w+")
+_MACOS_CASE_DIRECTORY = re.compile(r"(?<![\w.-])(?:/private)?/tmp/jd8-\w+")
 
 
 def redaction_prefixes(*locations):
@@ -1195,9 +1196,17 @@ def redaction_prefixes(*locations):
 
 def _redacted(value, prefixes):
     """`value` with every path form in `prefixes`, and the macOS case's directory, replaced in
-    each text it holds, dictionary keys included."""
+    each text it holds, dictionary keys included. Keys that become equal are numbered."""
     if isinstance(value, dict):
-        return {_redacted(key, prefixes): _redacted(item, prefixes) for key, item in value.items()}
+        result = {}
+        for key, item in value.items():
+            name = redacted = _redacted(key, prefixes)
+            count = 1
+            while name in result:
+                count += 1
+                name = f"{redacted} ({count})"
+            result[name] = _redacted(item, prefixes)
+        return result
     if isinstance(value, list):
         return [_redacted(item, prefixes) for item in value]
     if isinstance(value, str):
