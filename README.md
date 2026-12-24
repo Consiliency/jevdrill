@@ -1,10 +1,16 @@
 # JEV Drill
 
-JEV Drill provides progressive guidance discovery, independent task routing and durable local reporting/replay. Discovery returns admitted guidance and uncertainty; the harness owns decomposition and execution. See [ROUTE readiness](docs/route-readiness.md), [the credential check](docs/sanitization-contract.md), [CONTRACT readiness](docs/contract-readiness.md) and the [roadmap](specs/phase-plans-v1.md). Host integration, local learning and experiments are not yet verified on `main`: see [roadmap status](docs/roadmap-status.md).
+JEV Drill provides progressive guidance discovery, independent task routing and durable local reporting/replay. Discovery returns admitted guidance and uncertainty; the harness owns decomposition and execution. See [ROUTE readiness](docs/route-readiness.md), [the credential check](docs/sanitization-contract.md), [CONTRACT readiness](docs/contract-readiness.md) and the [roadmap](specs/phase-plans-v1.md).
+
+Where the later phases stand ([roadmap status](docs/roadmap-status.md) has the runs and the limits):
+
+- **HOST** (host integration) and **LEARN** (local learning): the owner closed both gates on 2026-12-01, each on a passing run on Linux, macOS and Windows. The evidence is synthetic software conformance: no model was called, and there is no live evaluation or performance claim. One clause of LEARN is deferred: its evidence does not inform later discovery or task selection.
+- **EXPERIMENT**: blocked. The code and its verifier are on `main`, but no criterion is verified. Some clauses wait for owner decisions, others for host integration or tests that do not exist.
+- **PREPARE** (release preparation): not started. Only its plan exists.
 
 For local development, install CPython 3.14 and run `uv sync --locked` and `npm ci`. Set `BAML_CLI` to the verified BAML 0.28.0 compiler, then run `uv run python scripts/verify_contract_phase.py`. Missing platform evidence keeps the phase open. [Toolchain details](docs/toolchain.md) and [contract rules](docs/contracts.md) describe the generated package and strict validation boundary.
 
-Use `jevdrill discover` with `DiscoveryInputs`, then pass its discovery identity and trace digest with each task's `DiscoveryRouteInputs` to `jevdrill route`. JSON travels through stdin/stdout. `inspect-discovery --discovery-id ID --scope JSON --replay` replays recorded transitions without a provider call; `delete-discovery --work-objective-id ID --scope JSON` permanently tombstones the objective. Legacy route-v1 inputs remain supported. Run `uv run python scripts/verify_route_phase.py --local-only` for local evidence; the reducer requires matching native Linux/macOS/Windows reports for all seven criteria.
+Use `jevdrill discover` with `DiscoveryInputs`, then pass its discovery identity and trace digest with each task's `DiscoveryRouteInputs` to `jevdrill route`. Candidates that a fixed constraint already excludes are not sent to Jev for judgment. JSON travels through stdin/stdout. `inspect-discovery --discovery-id ID --scope JSON --replay` replays recorded transitions without a provider call; `delete-discovery --work-objective-id ID --scope JSON` permanently tombstones the objective. Legacy route-v1 inputs remain supported. Run `uv run python scripts/verify_route_phase.py --local-only` for local evidence; the reducer requires matching native Linux/macOS/Windows reports for all seven criteria.
 
 `jevdrill notices` reads a strict NoticeRequest from stdin and returns pending project/workspace notices without acknowledging them.
 
