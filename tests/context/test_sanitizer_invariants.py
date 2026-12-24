@@ -505,6 +505,28 @@ def test_i6_every_deadline_check_stops_redact(monkeypatch, text, listed_checks):
             redact(text, 1.0)
 
 
+PIECES = 10
+LONG_VIEWS = {
+    "pieces of prose": "caf\u00e9 na\u00efve " * 200,
+    "one piece with no fresh start": "a" + MARK * 2_000,
+}
+
+
+@pytest.mark.parametrize("name", LONG_VIEWS)
+def test_i6_a_deadline_that_passes_during_normalization_stops_it_there(monkeypatch, name):
+    """The deadline is checked between the pieces, not only between whole passes (#33)."""
+    text = LONG_VIEWS[name]
+    assert len(text) > 2 * PIECES * context._CHUNK
+    # Two checks come before normalization; the clock passes the deadline at the tenth in it.
+    monkeypatch.setattr(context, "monotonic", Clock(2 + PIECES))
+    examined = []
+    fresh = context._starts_fresh
+    monkeypatch.setattr(context, "_starts_fresh", lambda char: examined.append(char) or fresh(char))
+    with pytest.raises(TimeoutError, match="^context sanitization deadline exceeded$"):
+        redact(text, 1.0)
+    assert 0 < len(examined) <= (PIECES + 3) * context._CHUNK
+
+
 def layered(text, layers):
     """Write the first letter as `\\xHH`, then escape that backslash `layers - 1` more times."""
     return "\\" * 2 ** (layers - 1) + f"x{ord(text[0]):02x}" + text[1:]

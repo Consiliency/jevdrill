@@ -83,33 +83,38 @@ def _starts_fresh(character: str) -> bool:
     return unicodedata.combining(first) == 0 and ord(first) not in _combining_backward()
 
 
-def _nfkc(text: str) -> str:
+def _nfkc(text: str, deadline: float | None = None) -> str:
     """`unicodedata.normalize("NFKC", text)`, computed in pieces that each start fresh.
 
     CPython grows the buffer of one call a few characters at a time, which is slow on
-    some platforms when a long text expands. Short pieces keep every buffer small.
+    some platforms when a long text expands. Short pieces keep every buffer small, and
+    the deadline is checked before each.
     """
     pieces = []
     start = 0
     while len(text) - start > _CHUNK:
+        _check_deadline(deadline)
         end = start + _CHUNK
         while end > start and not _starts_fresh(text[end]):
             end -= 1
         if end == start:  # no fresh start within reach: the piece runs to the next one
             end = start + _CHUNK + 1
             while end < len(text) and not _starts_fresh(text[end]):
+                if (end - start) % _CHUNK == 0:
+                    _check_deadline(deadline)
                 end += 1
         pieces.append(unicodedata.normalize("NFKC", text[start:end]))
         start = end
+    _check_deadline(deadline)
     pieces.append(unicodedata.normalize("NFKC", text[start:]))
     return "".join(pieces)
 
 
-def _normalize(text: str) -> str:
+def _normalize(text: str, deadline: float | None = None) -> str:
     if text.isascii():
         return text  # NFKC changes no ASCII character and none is in a removed category.
     # Deleting by table is the per-character category test, without a Python-level loop.
-    return _nfkc(text).translate(_removal_table())
+    return _nfkc(text, deadline).translate(_removal_table())
 
 
 def _decoded(match: re.Match[str]) -> str:
@@ -151,12 +156,12 @@ def redact(text: str, deadline: float | None = None) -> str:
     if _fires(text):
         raise ContractError(_REFUSAL)
     _check_deadline(deadline)
-    view = _normalize(text)
+    view = _normalize(text, deadline)
     if _fires(view):
         raise ContractError(_REFUSAL)
     for _ in range(_MAX_DECODES):
         _check_deadline(deadline)
-        decoded = _normalize(_decode(view))
+        decoded = _normalize(_decode(view), deadline)
         if decoded == view:
             return text
         view = decoded
@@ -164,7 +169,7 @@ def redact(text: str, deadline: float | None = None) -> str:
         if _fires(view):
             raise ContractError(_REFUSAL)
     _check_deadline(deadline)
-    if _normalize(_decode(view)) != view:
+    if _normalize(_decode(view), deadline) != view:
         raise ContractError(_REFUSAL)
     return text
 
