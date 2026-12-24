@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import sqlite3
+import stat
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from decimal import Decimal
@@ -28,11 +29,36 @@ def _open_private(path: str, flags: int) -> int:
     return os.open(path, flags, 0o600)
 
 
+class StoreHasSecondName(sqlite3.OperationalError):
+    """The store is a regular file with more than one hard-link name, so it is not opened."""
+
+
+class StoreLogBesideLink(sqlite3.OperationalError):
+    """The store is given by a link beside which a log of its own stands, so it is not opened."""
+
+
+def _same_file(one: str, other: str) -> bool:
+    try:
+        return os.path.samefile(one, other)
+    except OSError:
+        return False
+
+
 class SQLiteStorage:
     def __init__(self, path: Path, deadline: float | None = None) -> None:
-        self.path = path
         self.deadline = deadline
         self._remaining()
+        # Resolved once, so that everything beside the store stands beside the file itself,
+        # also when the path given is a link. A part that does not exist is kept as given.
+        self.path = Path(os.path.realpath(path, strict=os.path.ALLOW_MISSING))
+        # A path whose last part is no link names the same entry of the same folder as its real
+        # path: there is no second place for a log, and a look there can meet SQLite while it
+        # removes or makes its own log.
+        if os.path.islink(path):
+            for ending in ("-wal", "-journal"):
+                log = os.fspath(path) + ending
+                if os.path.lexists(log) and not _same_file(log, os.fspath(self.path) + ending):
+                    raise StoreLogBesideLink("a log stands beside the link given for the store")
         try:
             os.close(os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600))
         except OSError:
@@ -707,7 +733,17 @@ class SQLiteStorage:
 
     @contextmanager
     def _connect(self, write: bool = False) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.path, timeout=self._remaining(), isolation_level=None)
+        remaining = self._remaining()
+        # SQLite keeps its log beside the name it is given, so a file opened by two names gets two
+        # logs. A second name can be made at any time, so every connection looks again. Only a
+        # regular file is refused: the link count of a folder says nothing about a second name.
+        try:
+            info = os.stat(self.path)
+        except FileNotFoundError:
+            info = None  # SQLite makes the file or reports why it cannot.
+        if info is not None and stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
+            raise StoreHasSecondName("the store file has more than one name")
+        connection = sqlite3.connect(self.path, timeout=remaining, isolation_level=None)
         try:
             connection.execute("PRAGMA foreign_keys = ON")
             connection.execute("PRAGMA secure_delete = ON")
