@@ -1205,6 +1205,7 @@ def test_guarded_driver_records_five_distinct_arms_with_loopback_and_explicit_fi
         (checks.Application, "route"),
         (Experiments, "handle"),
         (Experiments, "execute"),
+        (original_judge, "_call"),
         (original_runner, "run"),
         (original_runner, "_complete"),
         (original_runner, "retained_observations"),

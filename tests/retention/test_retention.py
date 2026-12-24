@@ -80,9 +80,12 @@ def stored(app, scope):
     # The product's own form of the artifact folder: on Windows it reaches long paths.
     artifacts = app.storage._artifact_directory(app.storage._task_scope(scope)).parent
     database = {app.storage.path.name + suffix for suffix in ("", "-wal", "-shm", "-journal")}
+    others = [
+        path for path in root.rglob("*") if artifacts.name not in path.parts[len(root.parts) :]
+    ]
     files = {
         str(path): path.read_bytes()
-        for path in [*root.iterdir(), *artifacts.rglob("*")]
+        for path in [*others, *artifacts.rglob("*")]
         if path.is_file() and path.name not in database
     }
     with app.storage._connect() as c:
