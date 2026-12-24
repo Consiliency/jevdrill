@@ -709,6 +709,19 @@ def test_a_deeply_nested_artifact_is_reported_and_does_not_raise(private_study):
     assert set(errors) == {CALIBRATION, NAVIGATION, MALFORMED}
 
 
+def test_a_rate_too_large_to_multiply_is_reported_and_does_not_raise(private_study):
+    study, protocol, authority, root = private_study
+
+    def huge_rate(worker):
+        for job in worker.values():
+            for profile in job["frozen_inputs"]["models"]:
+                profile["input_rate"] = "1e999999999"
+
+    rewrite_artifact(root, study, "worker", huge_rate)
+    errors = checks.validate_study(study, protocol, authority, root)
+    assert set(errors) == {CALIBRATION, NAVIGATION, UNAUTHENTICATED, MALFORMED}
+
+
 EXPIRED = "study exposed after its authority expired"
 FUTURE = "study exposure is later than the clock"
 DEADLINE = "study deadline does not follow from its exposure and authority"
