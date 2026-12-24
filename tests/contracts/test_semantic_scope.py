@@ -79,3 +79,51 @@ def test_free_form_values_stay_portable(tmp_path, nonportable):
     value = payload("discovery.json", "DiscoveryInputs")
     value["envelope"]["extensions"] = {"envelope": nonportable}
     check_both(tmp_path, "DiscoveryInputs", value, False)
+
+
+def recovery_discovery(status, count):
+    result = payload("discovery-links.json", "DiscoveryResult")
+    details = result["details"]
+    refs = details["guidance_refs"][:1]
+    assert len(refs) == 1
+    return {
+        "scope": payload("route-inputs.json", "InspectRequest")["scope"],
+        "discovery_ref": {
+            key: details[key] for key in ("discovery_id", "work_objective_id", "trace_digest")
+        },
+        "status": status,
+        "revisions": details["revisions"],
+        "guidance_refs": refs * count,
+        "domains": ["software"],
+    }
+
+
+@pytest.mark.parametrize("bundled", [False, True], ids=["alone", "in_a_bundle"])
+@pytest.mark.parametrize(
+    ("status", "count", "accepted"),
+    [
+        ("selected_guidance", 1, True),
+        ("selected_guidance", 0, False),
+        ("no_optional_guidance", 0, True),
+        ("no_optional_guidance", 1, False),
+    ],
+)
+def test_a_recovered_discovery_has_guidance_exactly_when_its_status_says_so(
+    tmp_path, status, count, accepted, bundled
+):
+    contract, value = "RecoveryDiscovery", recovery_discovery(status, count)
+    if bundled:
+        contract = "RecoveryBundle"
+        value = {
+            "schema_version": "1",
+            "scope": "synthetic",
+            "tasks": {},
+            "objectives": {value["discovery_ref"]["work_objective_id"]: False},
+            "learning_policy": {},
+            "decisions": [],
+            "events": [],
+            "contexts": [],
+            "discoveries": [value],
+            "artifacts": [],
+        }
+    check_both(tmp_path, contract, value, accepted)

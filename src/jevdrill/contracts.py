@@ -260,6 +260,9 @@ def _object_rules(value: dict[str, Any]) -> None:
         identities = [(row["resource_id"], row["revision"]) for row in value["guidance_refs"]]
         if len(identities) != len(set(identities)) or len(identities) > 2:
             raise ContractError("discovery guidance consistency")
+        # A recovered discovery has its status beside its references, not around them.
+        if "status" in value and (value["status"] == "selected_guidance") != bool(identities):
+            raise ContractError("discovery result consistency")
     if isinstance(value.get("details"), dict) and "discovery_id" in value["details"]:
         details = value["details"]
         if (value["status"] == "selected_guidance") != bool(details["guidance_refs"]):

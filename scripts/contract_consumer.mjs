@@ -45,6 +45,8 @@ function checkObject(value) {
   if ('guidance_refs' in value) {
     const ids = value.guidance_refs.map(x => JSON.stringify([x.resource_id, x.revision]));
     if (ids.length > 2 || new Set(ids).size !== ids.length) throw Error('discovery_guidance_consistency');
+    // A recovered discovery has its status beside its references, not around them.
+    if ('status' in value && (value.status === 'selected_guidance') !== (ids.length > 0)) throw Error('discovery_result_consistency');
   }
   if (value.details?.discovery_id) {
     if ((value.status === 'selected_guidance') !== (value.details.guidance_refs.length > 0)) throw Error('discovery_result_consistency');
