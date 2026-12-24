@@ -12,10 +12,15 @@ import pytest
 from cryptography.fernet import Fernet
 
 from jevdrill import cli, maintenance
+from jevdrill.application import Application
+from jevdrill.contracts import ContractError
+from jevdrill.discovery import reference
 from jevdrill.integrations.archive import encode_archive
 from jevdrill.maintenance import DAY
 from jevdrill.storage import SQLiteStorage
 from tests.analysis.test_observations import case
+from tests.application.test_discovery_application import linked
+from tests.application.test_learning import analysis_request
 from tests.cli.test_cli import ROOT, STORAGE_FAILURE, failure_class, invoke
 from tests.retention.test_retention import artifact, request
 
@@ -258,3 +263,70 @@ def test_an_archive_that_fails_its_readback_is_a_storage_failure(
     code, body, error = run()
     assert (code, body) == (4, STORAGE_FAILURE)
     assert failure_class(error) == "OSError"
+
+
+def test_a_request_that_contradicts_itself_is_invalid_input(tmp_path):
+    """Consiliency/jevdrill#55. Both refusals say "conflict", and neither is about a key."""
+    app, scope, context, _ = case(tmp_path)
+    shared = dict(context, local_analysis_enabled=False, share_user_wide=True)
+    for payload, message in (
+        (analysis_request(scope, shared, "record"), "learning consent conflict"),
+        (analysis_request(scope, None, "record"), "learning context action conflict"),
+    ):
+        with pytest.raises(ContractError, match=message):
+            app.analyze(payload)
+        result = invoke(tmp_path, "analyze", payload)
+        assert (result.returncode, result.stderr) == (2, "")
+        assert json.loads(result.stdout) == INVALID
+
+
+def test_guidance_that_contradicts_its_discovery_is_invalid_input(
+    tmp_path, discovery_inputs, discovery_observer
+):
+    """Consiliency/jevdrill#55: the route-v2 request that the issue names."""
+    required = reference(discovery_inputs["catalog"]["resources"][0]) | {
+        "role": "required",
+        "admission": "explicitly_enabled",
+        "authority": "owner",
+        "task_id": discovery_inputs["work_objective_id"],
+        "token_count": None,
+    }
+    discovery_inputs["required_guidance"] = [required]
+    app = Application(SQLiteStorage(tmp_path / "route.db"), discovery_judgments=discovery_observer)
+    payload = linked(discovery_inputs, app.discover(discovery_inputs))
+    route = payload["route_inputs"]["request"]
+    route["active_guidance"] = [dict(required, task_id=route["task_id"], authority="another")]
+    with pytest.raises(ContractError, match="inherited required guidance conflict"):
+        app.route(payload)
+    result = invoke(tmp_path, "route", payload)
+    assert (result.returncode, result.stderr) == (2, "")
+    assert json.loads(result.stdout) == INVALID
+
+
+def test_a_key_used_again_with_another_body_is_a_conflict(tmp_path, discovery_inputs):
+    """docs/contracts.md: "same-key/different-digest is conflict", exit 3."""
+    rows = json.loads((ROOT / "tests/contracts/fixtures/route-application.json").read_text())
+    route = rows[0]["payload"]
+    discovery_inputs["catalog"]["resources"] = []
+    discovery_inputs["descriptions"] = []
+    for command, payload, constraints in (
+        ("route", route, route["request"]["hard_constraints"]),
+        ("discover", discovery_inputs, discovery_inputs["hard_constraints"]),
+    ):
+        assert invoke(tmp_path, command, payload).returncode == 0
+        constraints["local_only"] = not constraints["local_only"]
+        result = invoke(tmp_path, command, payload)
+        assert (result.returncode, result.stderr) == (3, "")
+        assert json.loads(result.stdout) == {
+            "schema_version": "1",
+            "status": "conflict",
+            "durable": False,
+        }
+
+
+def test_every_conflict_the_command_knows_is_a_refusal_in_the_source():
+    """A refusal whose text is changed in its module would silently get exit 2."""
+    source = "".join(
+        path.read_text(encoding="utf-8") for path in (ROOT / "src/jevdrill").glob("*.py")
+    )
+    assert [text for text in cli.CONFLICTS if f'ContractError("{text}")' not in source] == []

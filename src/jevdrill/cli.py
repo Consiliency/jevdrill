@@ -17,6 +17,24 @@ from typing import Any, Never
 MAX_INPUT_BYTES = 1_000_000
 MAX_OUTPUT_BYTES = 1_000_000
 
+# The refusals answered as a conflict, exit 3: a key or an identity that the store already holds
+# with other content. Any other refusal is invalid input, exit 2, whatever words it uses.
+CONFLICTS = frozenset(
+    {
+        "idempotency conflict",
+        "discovery idempotency conflict",
+        "experiment idempotency conflict",
+        "immutable decision identity conflict",
+        "immutable discovery observation conflict",
+        "immutable experiment identity conflict",
+        "import context conflict",
+        "import decision conflict",
+        "import discovery conflict",
+        "import event conflict",
+        "learning context conflict",
+    }
+)
+
 
 class JsonParser(argparse.ArgumentParser):
     def error(self, message: str) -> Never:
@@ -278,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
                     else:
                         response = app.delete_task(scope, args.task_id)
             except ContractError as error:
-                if "conflict" in str(error):
+                if str(error) in CONFLICTS:
                     body = {"schema_version": "1", "status": "conflict", "durable": False}
                     return 3 if answer(json.dumps(body)) else 4
                 raise
