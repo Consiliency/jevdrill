@@ -9,15 +9,37 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const metadata = JSON.parse(fs.readFileSync(path.join(root, 'schemas/boundary.json')));
 const ajv = new Ajv2020({strict: false, allErrors: true, coerceTypes: false, useDefaults: false});
 addFormats(ajv);
-const validators = new Map(metadata.contracts.map(name => [name,
-  ajv.compile(JSON.parse(fs.readFileSync(path.join(root, 'schemas', name + '.json'))))]));
+const schemas = new Map(metadata.contracts.map(name => [name,
+  JSON.parse(fs.readFileSync(path.join(root, 'schemas', name + '.json')))]));
+const validators = new Map([...schemas].map(([name, schema]) => [name, ajv.compile(schema)]));
 
-function check(value) {
+// The object, list and scalar schemas a schema can stand for.
+function shapesOf(schema, definitions) {
+  if (!schema || typeof schema !== 'object') return [];
+  if (schema.$ref) return shapesOf(definitions[schema.$ref.slice('#/$defs/'.length)], definitions);
+  if (schema.anyOf) return schema.anyOf.flatMap(branch => shapesOf(branch, definitions));
+  return [schema];
+}
+function check(value, shapes, definitions) {
   if (typeof value === 'number' && (!Number.isFinite(value) ||
       (Number.isInteger(value) && !Number.isSafeInteger(value)))) throw Error('portable_number');
   if (typeof value === 'string' && !value.isWellFormed()) throw Error('unicode');
   if (!value || typeof value !== 'object') return;
-  if (Array.isArray(value)) { value.forEach(check); return; }
+  if (Array.isArray(value)) {
+    const items = shapes.flatMap(shape => shapesOf(shape.items, definitions));
+    value.forEach(item => check(item, items, definitions));
+    return;
+  }
+  // Contract objects are closed, so their keys identify them. The keys of a free-form map
+  // are data, whatever they are called.
+  if (shapes.some(shape => shape.properties)) checkObject(value);
+  Object.entries(value).forEach(([key, item]) => {
+    check(key, [], definitions);
+    check(item, shapes.flatMap(({properties = {}, additionalProperties}) =>
+      shapesOf(Object.hasOwn(properties, key) ? properties[key] : additionalProperties, definitions)), definitions);
+  });
+}
+function checkObject(value) {
   if ('envelope' in value && value.envelope.operation !== ('work_objective_id' in value ? 'discover' : 'event' in value ? 'report' : 'route')) throw Error('request_operation');
   if (value.schema_version === '2' && 'route_inputs' in value && value.route_inputs.catalog_query != null) throw Error('linked_catalog_query');
   if ('guidance_refs' in value) {
@@ -50,7 +72,6 @@ function check(value) {
         Math.abs(Object.values(probs).reduce((a,b)=>a+b,0)-1) > 1e-12)) throw Error('experiment_authority');
   }
   if (value.supersedes_event_id != null && value.supersedes_event_id === value.event_id) throw Error('event_correction');
-  Object.entries(value).forEach(([key,item]) => {check(key);check(item);});
 }
 function codepointCompare(a,b) {
   const x=Array.from(a, c=>c.codePointAt(0)), y=Array.from(b, c=>c.codePointAt(0));
@@ -70,7 +91,9 @@ const fixtures = fs.readdirSync(fixtureDir).filter(name=>name.endsWith('.json'))
   .flatMap(name=>JSON.parse(fs.readFileSync(path.join(fixtureDir,name))));
 const results=fixtures.map(f=>{
   let accepted=false,digest=null;
-  try {if(!validators.get(f.contract)?.(f.payload)) throw Error('schema');check(f.payload);accepted=true;
+  try {if(!validators.get(f.contract)?.(f.payload)) throw Error('schema');
+    const schema=schemas.get(f.contract), definitions=schema.$defs ?? {};
+    check(f.payload,shapesOf(schema,definitions),definitions);accepted=true;
     digest=crypto.createHash('sha256').update(JSON.stringify(tag(f.payload))).digest('hex');
   } catch { /* Fail closed; payload content must not appear in diagnostics. */ }
   return {id:f.id,accepted,digest};

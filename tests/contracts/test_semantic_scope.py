@@ -1,0 +1,81 @@
+"""Where the semantic rules apply, checked the same way in the Python and Node consumers."""
+
+import copy
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from jevdrill.contracts import ContractError, parse_contract
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "tests/contracts/fixtures"
+# Each object is schema-valid text or boolean data that has the key names of one rule.
+RULE_NAMED_TEXT = {
+    "request-operation": {"envelope": "yes"},
+    "capabilities": {"code": "capability_mismatch", "effective": "x"},
+    "guidance": {"optional_guidance": "x"},
+    "measurement": {"counting_semantics": "subset"},
+    "learning-consent": {"share_user_wide": "yes"},
+    "learning-action": {"minimum_batch": "1"},
+    "experiment": {"experiment_state": "accepted"},
+    "event-correction": {"event_id": "same", "supersedes_event_id": "same"},
+    "linked-route": {"schema_version": "2", "route_inputs": "x"},
+    "discovery-guidance": {"guidance_refs": "ab"},
+}
+
+
+def payload(file, contract):
+    rows = json.loads((FIXTURES / file).read_text(encoding="utf-8"))
+    return copy.deepcopy(
+        next(r["payload"] for r in rows if r["contract"] == contract and r["accepted"])
+    )
+
+
+def check_both(tmp_path, contract, value, accepted):
+    row = {"id": "case", "contract": contract, "payload": value, "accepted": accepted}
+    (tmp_path / "case.json").write_text(json.dumps([row]), encoding="utf-8")
+    result = subprocess.run(
+        ["node", "scripts/contract_consumer.mjs", str(tmp_path)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert [r["accepted"] for r in json.loads(result.stdout)] == [accepted]
+    if accepted:
+        assert parse_contract(contract, value).payload() == value
+    else:
+        with pytest.raises(ContractError):
+            parse_contract(contract, value)
+
+
+@pytest.mark.parametrize("name", RULE_NAMED_TEXT)
+def test_free_form_text_keys_do_not_trigger_a_rule(tmp_path, name):
+    value = payload("discovery.json", "DiscoveryInputs")
+    value["envelope"]["extensions"] = RULE_NAMED_TEXT[name]
+    check_both(tmp_path, "DiscoveryInputs", value, True)
+
+
+def test_free_form_judgment_keys_do_not_trigger_a_rule(tmp_path):
+    value = payload("route-inputs.json", "JudgmentRecord")
+    value["judgments"] = {"envelope": True, "share_user_wide": True, "minimum_batch": False}
+    check_both(tmp_path, "JudgmentRecord", value, True)
+
+
+def test_a_rule_still_applies_beside_a_free_form_map(tmp_path):
+    value = payload("route-inputs.json", "JudgmentRecord")
+    value["judgments"] = {"envelope": True}
+    value["measurements"] = [payload("boundary.json", "Measurement")]
+    check_both(tmp_path, "JudgmentRecord", value, True)
+    value["measurements"][0].update(counting_semantics="subset", parent_metric_id=None)
+    check_both(tmp_path, "JudgmentRecord", value, False)
+
+
+@pytest.mark.parametrize("nonportable", [2**53, "\ud800"], ids=["integer", "surrogate"])
+def test_free_form_values_stay_portable(tmp_path, nonportable):
+    value = payload("discovery.json", "DiscoveryInputs")
+    value["envelope"]["extensions"] = {"envelope": nonportable}
+    check_both(tmp_path, "DiscoveryInputs", value, False)

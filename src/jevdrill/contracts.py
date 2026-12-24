@@ -136,20 +136,52 @@ def _walk(value: Any) -> None:
         raise ContractError("value is not JSON")
 
 
-def _semantics(value: Any) -> None:
+def _shapes(schema: Any, definitions: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The object, list and scalar schemas a schema can stand for."""
+    if not isinstance(schema, dict):
+        return []
+    if "$ref" in schema:
+        return _shapes(definitions[schema["$ref"].removeprefix("#/$defs/")], definitions)
+    if "anyOf" in schema:
+        return [shape for branch in schema["anyOf"] for shape in _shapes(branch, definitions)]
+    return [schema]
+
+
+def _semantics(value: Any, schema: Mapping[str, Any]) -> None:
+    definitions = schema.get("$defs", {})
     try:
-        _semantic_rules(value)
+        _semantic_rules(value, _shapes(schema, definitions), definitions)
     except AttributeError, KeyError, TypeError:
         # Malformed shapes fail closed without echoing payload content.
         raise ContractError("semantic shape violation") from None
 
 
-def _semantic_rules(value: Any) -> None:
+def _semantic_rules(
+    value: Any, shapes: list[dict[str, Any]], definitions: Mapping[str, Any]
+) -> None:
     if isinstance(value, list):
+        items = [row for shape in shapes for row in _shapes(shape.get("items"), definitions)]
         for item in value:
-            _semantic_rules(item)
+            _semantic_rules(item, items, definitions)
     if not isinstance(value, dict):
         return
+    # Contract objects are closed, so their keys identify them. The keys of a free-form map
+    # are data, whatever they are called.
+    if any("properties" in shape for shape in shapes):
+        _object_rules(value)
+    for key, item in value.items():
+        fields = [
+            row
+            for shape in shapes
+            for row in _shapes(
+                shape.get("properties", {}).get(key, shape.get("additionalProperties")),
+                definitions,
+            )
+        ]
+        _semantic_rules(item, fields, definitions)
+
+
+def _object_rules(value: dict[str, Any]) -> None:
     if "envelope" in value:
         operation = (
             "discover"
@@ -234,8 +266,6 @@ def _semantic_rules(value: Any) -> None:
             raise ContractError("discovery result consistency")
         if value["status"] == "no_optional_guidance" and details["uncertainty"]:
             raise ContractError("incomplete empty discovery")
-    for item in value.values():
-        _semantic_rules(item)
 
 
 def _tag(value: Any) -> Any:
@@ -291,12 +321,13 @@ def parse_contract(name: str, payload: Any) -> ValidatedDocument:
     # be written as another, and write a key twice.
     parsed = json.loads(written)
     _walk(parsed)
-    validator = _Validator(bundle[name + ".json"], format_checker=FormatChecker())
+    schema = bundle[name + ".json"]
+    validator = _Validator(schema, format_checker=FormatChecker())
     errors = sorted(validator.iter_errors(parsed), key=lambda error: str(error.path))
     if errors:
         # Never echo task content, credential-like data, or invalid values in errors.
         raise ContractError(f"{name}: schema violation ({errors[0].validator})")
-    _semantics(parsed)
+    _semantics(parsed, schema)
     serialized = json.dumps(parsed, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     return ValidatedDocument(name, serialized)
 
