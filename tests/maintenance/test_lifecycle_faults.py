@@ -694,7 +694,7 @@ def test_125_copy_kept_when_its_new_archive_fails_durable_verification(
 
     monkeypatch.setattr(store, "stage_artifact", staged_corrupt)
     clock[0] = archived_at + 368 * DAY
-    with pytest.raises(ContractError, match="durable archive verification failed"):
+    with pytest.raises(OSError, match="durable archive verification failed"):
         Maintenance(store, lambda _: KEY, lambda: clock[0]).run(request(scope))
     assert kept(store, scope, source, original, tmp_path)
 

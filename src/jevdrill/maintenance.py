@@ -268,19 +268,7 @@ class Maintenance:
                                 )
                                 assert archive_id is not None
                                 try:
-                                    if (
-                                        json.loads(
-                                            decrypt_archive(
-                                                (
-                                                    self.storage._artifact_directory(pair)
-                                                    / archive_id
-                                                ).read_bytes(),
-                                                key,
-                                            )
-                                        )
-                                        != body
-                                    ):
-                                        raise ContractError("durable archive verification failed")
+                                    self._verify_durable(pair, archive_id, body, key)
                                 except Exception:
                                     # The item stays as it is, so nothing is lost with an
                                     # archive made by this run. Kept, it would fail the item
@@ -345,6 +333,18 @@ class Maintenance:
         if json.loads(decrypt_archive(encrypted, key)) != body:
             raise ContractError("archive verification failed")
         return body, encrypted, expired, existing is None
+
+    def _verify_durable(
+        self, pair: str, archive_id: str, body: Mapping[str, Any], key: bytes
+    ) -> None:
+        """Read a stored archive back; OSError if it is not `body`: the store failed, not the request."""
+        stored = (self.storage._artifact_directory(pair) / archive_id).read_bytes()
+        try:
+            verified = json.loads(decrypt_archive(stored, key)) == body
+        except ValueError:
+            verified = False
+        if not verified:
+            raise OSError("durable archive verification failed")
 
     def _retire(self, scope: Mapping[str, str], identity: str) -> None:
         pair = self.storage._task_scope(scope)
