@@ -126,6 +126,35 @@ def test_objective_deletion_right_after_reservation_never_retains_content(
         assert not db.execute("SELECT 1 FROM artifacts").fetchall()
 
 
+def test_content_of_a_deleted_objective_is_refused_when_it_is_staged(
+    tmp_path, discovery_inputs, discovery_observer
+):
+    """Maintenance stages an archive it has encrypted meanwhile (Consiliency/jevdrill#59)."""
+    app = Application(SQLiteStorage(tmp_path / "route.db"), discovery_judgments=discovery_observer)
+    identity = app.discover(discovery_inputs)["details"]["discovery_id"]
+    envelope = discovery_inputs["envelope"]
+    scope = {
+        "project_id": envelope["project_id"],
+        "workspace_id": envelope["workspace_id"],
+        "producer": envelope["harness_id"],
+        "operation": "discover",
+    }
+    app.delete_discovery(scope, discovery_inputs["work_objective_id"])
+    with pytest.raises(ContractError, match="^discovery content deleted or unavailable$"):
+        app.storage.stage_artifact(
+            scope,
+            identity,
+            b"synthetic archive",
+            kind="archive",
+            retention="archived",
+            encryption="fernet",
+            retain_raw_tasks=True,
+            discovery_id=identity,
+        )
+    with app.storage._connect() as db:
+        assert not db.execute("SELECT 1 FROM artifacts").fetchall()
+
+
 def test_metadata_replay_has_no_raw_objective_description_or_provider_payload(
     tmp_path, discovery_inputs, discovery_observer
 ):
