@@ -42,22 +42,32 @@ def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _input(deadline: float) -> dict[str, Any]:
-    if sys.stdin is None:
+def _bounded(descriptor: int) -> bytes:
+    """Read to the end, or to one byte over the limit."""
+    chunks: list[bytes] = []
+    length = 0
+    while length <= MAX_INPUT_BYTES:
+        chunk = os.read(descriptor, min(65536, MAX_INPUT_BYTES + 1 - length))
+        if not chunk:
+            break
+        length += len(chunk)
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _input(deadline: float, path: Path | None = None) -> dict[str, Any]:
+    """The request on standard input, or in the file `path`, which may also be slow to open."""
+    if path is None and sys.stdin is None:
         raise OSError("no standard input")
     result: queue.Queue[bytes | Exception] = queue.Queue()
 
     def read() -> None:
         try:
-            chunks: list[bytes] = []
-            length = 0
-            while length <= MAX_INPUT_BYTES:
-                chunk = os.read(sys.stdin.fileno(), min(65536, MAX_INPUT_BYTES + 1 - length))
-                if not chunk:
-                    break
-                length += len(chunk)
-                chunks.append(chunk)
-            result.put(b"".join(chunks))
+            if path is None:
+                result.put(_bounded(sys.stdin.fileno()))
+            else:
+                with path.open("rb", buffering=0) as stream:
+                    result.put(_bounded(stream.fileno()))
         except (OSError, ValueError) as error:
             result.put(error)
 
@@ -170,12 +180,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.request_file is not None:
             if args.command != "maintenance":
                 raise ValueError("request file requires maintenance")
-            raw = args.request_file.read_bytes()
-            if len(raw) > MAX_INPUT_BYTES:
-                raise ValueError("input too large")
-            payload = json.loads(raw.decode("utf-8"), object_pairs_hook=_object)
-            if not isinstance(payload, dict):
-                raise ValueError("JSON object required")
+            payload: dict[str, Any] | None = _input(deadline, args.request_file)
         else:
             payload = (
                 _input(deadline)

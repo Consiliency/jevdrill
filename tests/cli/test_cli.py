@@ -471,13 +471,13 @@ def test_a_class_name_that_is_not_a_plain_identifier_is_not_copied(
     marker = "MARKER-7f3c9a1e"
     unnamed = type(f"DiskError\n{marker}", (base,), {})
 
-    def refuse(self):
+    def refuse(*arguments):
         raise unnamed("synthetic")
 
     request = tmp_path / "request.json"
     request.write_text("{}")
-    # The request file is read before any deadline is checked, so this failure is the one caught.
-    monkeypatch.setattr(Path, "read_bytes", refuse)
+    # The request is read before any deadline is checked, so this failure is the one caught.
+    monkeypatch.setattr(cli, "_input", refuse)
     code = cli.main(
         ["--storage", str(tmp_path / "route.db"), "--request-file", str(request), "maintenance"]
     )
