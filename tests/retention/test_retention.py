@@ -74,6 +74,21 @@ def test_active_grace_encrypted_archive_one_year_expiry_and_measurement_persiste
     assert app.storage.learning_observations(scope) == []
 
 
+def stored(app, scope):
+    """Every file beside the database but its own, with its bytes, and every artifact row."""
+    root = app.storage.path.parent
+    # The product's own form of the artifact folder: on Windows it reaches long paths.
+    artifacts = app.storage._artifact_directory(app.storage._task_scope(scope)).parent
+    database = {app.storage.path.name + suffix for suffix in ("", "-wal", "-shm", "-journal")}
+    files = {
+        str(path): path.read_bytes()
+        for path in [*root.iterdir(), *artifacts.rglob("*")]
+        if path.is_file() and path.name not in database
+    }
+    with app.storage._connect() as c:
+        return files, c.execute("SELECT * FROM artifacts ORDER BY artifact_id").fetchall()
+
+
 @pytest.mark.parametrize("key_state", ["missing", "locked", "failed"])
 def test_key_failures_keep_pending_active_content_and_notice(tmp_path, key_state):
     app, scope, context, _ = case(tmp_path)
@@ -86,8 +101,12 @@ def test_key_failures_keep_pending_active_content_and_notice(tmp_path, key_state
 
     maintenance = Maintenance(app.storage, provider, lambda: now[0])
     maintenance.run(request(scope))
+    before = stored(app, scope)
+    assert any(name.endswith(identity) for name in before[0]) and len(before[1]) == 1
     now[0] += 7 * DAY
     result = maintenance.run(request(scope))
+    # Without a key nothing is written but the notice: no archive, and no other copy.
+    assert stored(app, scope) == before
     assert result["pending"] == 1 and any(
         "key unavailable" in n["summary"] for n in result["notices"]
     )
