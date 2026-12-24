@@ -142,7 +142,9 @@ def test_a_success_after_the_deadline_is_neither_returned_nor_stored(
     answers = judge.calls
     assert answers >= 1
     app, judge, call = run("late.db", late=answers)
-    with pytest.raises(TimeoutError, match="deadline expired$"):
+    # In `route` the application's own check before the commit answers; in `discover` the store's.
+    refusal = {"discover": "deadline expired$", "route": "^route deadline expired$"}[operation]
+    with pytest.raises(TimeoutError, match=refusal):
         call()
     assert judge.calls == answers
     assert results(app) == [0, 0]

@@ -270,6 +270,15 @@ def test_the_verdict_is_uploaded_only_when_the_reduction_ran(phase):
     )
 
 
+def test_the_contract_verdict_in_the_checkout_is_removed_before_the_reduction():
+    """It is tracked and says `passed`; an unreadable receipt stops the script before it writes."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows/contracts.yml").read_text())
+    steps = workflow["jobs"]["reduce"]["steps"]
+    reduce = next(index for index, step in enumerate(steps) if step.get("id") == "reduce")
+    assert steps[reduce - 1]["run"] == "rm -f evidence/CONTRACT/verification.json"
+    assert "if" not in steps[reduce - 1]
+
+
 def test_route_selects_the_node_that_contracts_selects():
     """Both run the shared fixtures through Node (Consiliency/jevdrill#72)."""
 

@@ -132,7 +132,8 @@ def test_async_cancellation(provider):
     observed["delay"] = 6
 
     async def run():
-        task = asyncio.create_task(sdk.mock_judgment(url, 3000))
+        # The call's own limit is far off, so that it cannot end a cancel that waits.
+        task = asyncio.create_task(sdk.mock_judgment(url, 30_000))
         assert await asyncio.to_thread(observed["started"].wait, 2)
         start = time.monotonic()
         task.cancel()

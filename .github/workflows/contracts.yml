@@ -53,6 +53,9 @@ jobs:
         env:
           PLATFORM_RESULT: ${{ needs.platform.result }}
         run: test "$PLATFORM_RESULT" = success
+      # The checkout holds an earlier verdict, which a reduction that fails early would leave.
+      - name: Remove the earlier verdict
+        run: rm -f evidence/CONTRACT/verification.json
       - id: reduce
         run: uv run python scripts/verify_contract_phase.py --reduce-only
       # The verdict is uploaded only when the reduction ran (Consiliency/jevdrill#74).
