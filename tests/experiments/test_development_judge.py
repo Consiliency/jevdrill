@@ -9,6 +9,7 @@ import pytest
 
 from jevdrill.application import Application
 from jevdrill.contracts import ContractError
+from jevdrill.integrations import development
 from jevdrill.integrations.development import DevelopmentJudge
 from jevdrill.storage import SQLiteStorage
 from tests.loopback import ThreadingLoopbackHTTPServer
@@ -298,11 +299,19 @@ def test_completed_identical_judgment_reuses_immutable_receipt_without_new_dispa
         assert database.execute("SELECT SUM(reservation) FROM judgment_calls").fetchone()[0] == 2753
 
 
-def test_slow_credential_lookup_cannot_dispatch_after_caller_deadline(judge):
+def test_slow_credential_lookup_cannot_dispatch_after_caller_deadline(judge, monkeypatch):
     service, state, _ = judge
-    service.credential = lambda: time.sleep(0.15) or "synthetic-secret"
-    with pytest.raises(ContractError, match="deadline"):
-        service.judge("task", ({"candidate_id": "one"},), time.monotonic() + 0.1)
+    late = [0]
+    monkeypatch.setattr(development, "monotonic", lambda: time.monotonic() + late[0])
+
+    def slow_lookup():
+        late[0] = 60  # The caller's deadline passes during the lookup, and only then.
+        return "synthetic-secret"
+
+    service.credential = slow_lookup
+    with pytest.raises(ContractError, match="^development_judgment_deadline$"):
+        service.judge("task", ({"candidate_id": "one"},), time.monotonic() + 30)
+    assert late == [60]
     assert not state["requests"]
     with sqlite3.connect(service.path) as database:
         assert database.execute("SELECT SUM(reservation) FROM judgment_calls").fetchone()[0] == 2753

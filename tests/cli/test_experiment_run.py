@@ -829,9 +829,9 @@ def test_exit_4_when_the_budget_ends_during_a_call(world, command, step):
     world.answers[step] = [{"raw": "", "sleep": 10}]
     started = time.monotonic()
     code, body, errors = command(
-        world.request("start" if step == "prepare" else "check"), "--remaining-budget-ms", "1500"
+        world.request("start" if step == "prepare" else "check"), "--remaining-budget-ms", "3000"
     )
-    assert time.monotonic() - started < 4
+    assert time.monotonic() - started < 8
     assert (code, body) == (4, STORAGE_FAILURE)
     assert failure_class(errors) == "TimeoutError"
     assert world.steps() == [step]

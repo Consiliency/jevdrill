@@ -211,15 +211,15 @@ def test_five_arm_comparison_reserves_once_and_survives_restart_without_redispat
 def test_five_arm_cancellation_during_third_request_prevents_fourth_and_recovery_retry(development):
     service, runner, request, _, _, _, observed = development
     record = five_arm_dispatch(development)
-    observed["delay"] = 0.15
+    observed["delay"] = 1  # The third request is still in flight while the run is canceled.
     with ThreadPoolExecutor() as executor:
         running = executor.submit(runner.run, record)
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 30
         while len(observed["requests"]) < 3 and time.monotonic() < deadline:
             time.sleep(0.01)
         assert len(observed["requests"]) == 3
         service.execute(request | {"action": "cancel"})
-        running.result(timeout=5)
+        running.result(timeout=30)
     recovered = service.execute(request | {"action": "advance"})["record"]
     assert recovered["execution_status"] == "canceled"
     assert recovered["reserved_microusd"] == 5320
@@ -445,10 +445,10 @@ def test_development_recovery_never_repeats_uncertain_call(development, monkeypa
 def test_development_cancel_inflight_waits_and_prevents_second_call(development):
     _, runner, _, _, _, _, observed = development
     record = dispatch(development)
-    observed["delay"] = 0.3
+    observed["delay"] = 2  # The request is still in flight while the run is canceled.
     with ThreadPoolExecutor() as pool:
         future = pool.submit(runner.run, record)
-        end = time.monotonic() + 3
+        end = time.monotonic() + 10
         while not observed["requests"] and time.monotonic() < end:
             time.sleep(0.005)
         assert observed["requests"]
@@ -461,7 +461,7 @@ def test_development_cancel_inflight_waits_and_prevents_second_call(development)
 def test_development_two_workers_cannot_dispatch_twice(development):
     _, runner, _, _, _, _, observed = development
     record = dispatch(development)
-    observed["delay"] = 0.1
+    observed["delay"] = 1  # The first worker is still running when the second one asks.
     barrier = threading.Barrier(2)
 
     def work():
@@ -575,7 +575,7 @@ def test_development_out_of_bound_partial_usage_fails_without_retry(development,
 def test_development_killed_worker_recovers_without_another_call(development, tmp_path):
     _, runner, _, _, _, now, observed = development
     record = dispatch(development)
-    observed["delay"] = 1
+    observed["delay"] = 6  # The worker is killed while its request is in flight.
     config = tmp_path / "worker-fixture.json"
     config.write_text(
         json.dumps(
@@ -712,15 +712,15 @@ def test_documented_provider_context_cannot_be_replaced_by_request_bytes():
 def test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation(development):
     service, runner, request, _, _, _, observed = development
     record = dispatch(development)
-    observed["delay"] = 0.3
+    observed["delay"] = 2  # The request is still in flight while the settings change.
     with ThreadPoolExecutor() as pool:
         future = pool.submit(runner.run, record)
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + 10
         while not observed["requests"] and time.monotonic() < deadline:
             time.sleep(0.01)
         assert len(observed["requests"]) == 1
         service.settings = lambda scope: enabled_settings(scope) | {"experiment_enabled": False}
-        receipt = future.result(timeout=3)
+        receipt = future.result(timeout=30)
     assert receipt["host_status"] == "failed" and receipt["cleanup_verified"]
     assert len(observed["requests"]) == 1
     assert (

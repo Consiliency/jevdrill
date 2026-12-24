@@ -29,7 +29,7 @@ CALLS = {
 
 
 def stored(path):
-    with closing(sqlite3.connect(path, timeout=1)) as db:
+    with closing(sqlite3.connect(path, timeout=5)) as db:
         count, reserved = db.execute(
             "SELECT COUNT(*),SUM(reservation) FROM judgment_calls"
         ).fetchone()

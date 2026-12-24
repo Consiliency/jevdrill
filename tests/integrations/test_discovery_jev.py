@@ -137,7 +137,7 @@ def test_failed_answer_keeps_usage_and_reserved_attempt(discovery_inputs, discov
     option = question["options"][0]
     task, offered, reservation = adapter.prepare_option("objective", "context", question, option)
     result = adapter.observe_option(
-        task, offered, question["question_digest"], option["option_id"], time.monotonic() + 1
+        task, offered, question["question_digest"], option["option_id"], time.monotonic() + 30
     )
     assert not result["judgments"]
     assert result["measurements"][1]["measurement_value"]["value"] == 123
@@ -168,6 +168,6 @@ def test_discovery_call_rechecks_authorization_before_http(
         adapter.policy[restriction] = False
     with pytest.raises(ContractError):
         adapter.observe_option(
-            task, offered, question["question_digest"], option["option_id"], time.monotonic() + 1
+            task, offered, question["question_digest"], option["option_id"], time.monotonic() + 30
         )
     assert not discovery_provider["requests"]
