@@ -246,6 +246,30 @@ def test_reduction_runs_only_after_every_native_job_succeeded(phase, native, var
     assert "if" not in steps[reduce]
 
 
+@pytest.mark.parametrize("phase", ["route", "contracts", "host", "learn", "experiment-phase"])
+def test_the_verdict_is_uploaded_only_when_the_reduction_ran(phase):
+    """A verdict file already in the checkout is not this run's (Consiliency/jevdrill#74)."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows" / f"{phase}.yml").read_text())
+    steps = workflow["jobs"]["reduce"]["steps"]
+    reduce = next(
+        index for index, step in enumerate(steps) if "--reduce-only" in step.get("run", "")
+    )
+    assert [step.get("id") for step in steps].count("reduce") == 1
+    assert steps[reduce]["id"] == "reduce"
+    # The upload is the next step, and the job's only one.
+    uploads = [
+        index
+        for index, step in enumerate(steps)
+        if step.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    assert uploads == [reduce + 1]
+    # A blocked verdict fails the reduction and is still uploaded.
+    assert steps[reduce + 1]["if"] == (
+        "${{ !cancelled() && (steps.reduce.outcome == 'success' "
+        "|| steps.reduce.outcome == 'failure') }}"
+    )
+
+
 def test_route_selects_the_node_that_contracts_selects():
     """Both run the shared fixtures through Node (Consiliency/jevdrill#72)."""
 

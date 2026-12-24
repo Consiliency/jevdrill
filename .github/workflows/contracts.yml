@@ -53,9 +53,11 @@ jobs:
         env:
           PLATFORM_RESULT: ${{ needs.platform.result }}
         run: test "$PLATFORM_RESULT" = success
-      - run: uv run python scripts/verify_contract_phase.py --reduce-only
+      - id: reduce
+        run: uv run python scripts/verify_contract_phase.py --reduce-only
+      # The verdict is uploaded only when the reduction ran (Consiliency/jevdrill#74).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: ${{ !cancelled() && (steps.reduce.outcome == 'success' || steps.reduce.outcome == 'failure') }}
         with:
           name: contract-verification
           path: evidence/CONTRACT/verification.json
