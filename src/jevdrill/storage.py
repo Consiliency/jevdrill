@@ -24,6 +24,10 @@ NIL_TASK_ID = "00000000-0000-0000-0000-000000000000"
 NIL_EXPERIMENT_DIGEST = "0" * 64
 
 
+class NotAStore(sqlite3.DatabaseError):
+    """The file is an SQLite database, but not a jevdrill store, so it is left as it is."""
+
+
 def _open_private(path: str, flags: int) -> int:
     return os.open(path, flags, 0o600)
 
@@ -726,7 +730,80 @@ class SQLiteStorage:
         finally:
             connection.close()
 
+    @staticmethod
+    def _require_store(connection: sqlite3.Connection) -> None:
+        """Raise unless the file is empty or has the tables of a layout this version opens."""
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version > 4:
+            raise ContractError("unsupported storage version")
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite~_%' ESCAPE '~'"
+            )
+        }
+        if version >= 1:
+            # Every version since the first has these seven, made in one transaction.
+            known = tables >= {
+                "tasks",
+                "decisions_v1",
+                "retries",
+                "events_v1",
+                "artifacts",
+                "notices",
+                "policy_validation",
+            }
+        elif version == 0 and not tables:
+            known = connection.execute("PRAGMA application_id").fetchone()[0] == 0
+        else:
+            # The layout before versions. `_initialize` reads these tables and drops them, and
+            # their names are common, so their columns must be as it reads them too.
+            columns = {
+                name: [row[1] for row in connection.execute(f"PRAGMA table_info({name})")]
+                for name in tables & {"decisions", "events", "tombstones"}
+            }
+            known = (
+                version == 0
+                and bool(columns)
+                and tables <= {*columns, "deleted_tasks"}
+                and all("scope" in names for names in columns.values())
+                and len(columns.get("decisions", range(5))) == 5
+                and len(columns.get("events", range(4))) == 4
+                and "task_id" in columns.get("tombstones", ["task_id"])
+            )
+        if not known:
+            raise NotAStore("the file is not a jevdrill store")
+
+    def _look(self) -> None:
+        """Require a store or an empty file, and change nothing in a file that is neither (#299)."""
+        name = os.path.realpath(self.path)
+        if not os.path.exists(name + "-journal"):
+            with self._connect() as connection:
+                if os.path.exists(name + "-wal"):
+                    # The last connection to close would write this log back into the file.
+                    connection.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
+                self._require_store(connection)
+            return
+        # An unfinished transaction may be rolled back by the first connection that may write.
+        # One that may not refuses to read the file then, and `immutable` reads it as it stands.
+        for mode in ("mode=ro", "mode=ro&immutable=1"):
+            connection = sqlite3.connect(
+                f"{Path(name).as_uri()}?{mode}",
+                uri=True,
+                timeout=self._remaining(),
+                isolation_level=None,
+            )
+            try:
+                self._require_store(connection)
+                return
+            except sqlite3.OperationalError as error:
+                if error.sqlite_errorcode != sqlite3.SQLITE_READONLY_ROLLBACK:
+                    raise
+            finally:
+                connection.close()
+
     def _initialize(self) -> None:
+        self._look()
         with self._connect() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
         with self._connect(True) as connection:
