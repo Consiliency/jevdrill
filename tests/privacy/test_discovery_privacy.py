@@ -139,8 +139,8 @@ def test_content_of_a_deleted_objective_is_refused_when_it_is_staged(
         "producer": envelope["harness_id"],
         "operation": "discover",
     }
-    app.delete_discovery(scope, discovery_inputs["work_objective_id"])
-    with pytest.raises(ContractError, match="^discovery content deleted or unavailable$"):
+
+    def stage(discovery_id):
         app.storage.stage_artifact(
             scope,
             identity,
@@ -149,8 +149,14 @@ def test_content_of_a_deleted_objective_is_refused_when_it_is_staged(
             retention="archived",
             encryption="fernet",
             retain_raw_tasks=True,
-            discovery_id=identity,
+            discovery_id=discovery_id,
         )
+
+    with pytest.raises(ContractError, match="^discovery content deleted or unavailable$"):
+        stage("another-discovery")
+    app.delete_discovery(scope, discovery_inputs["work_objective_id"])
+    with pytest.raises(ContractError, match="^discovery objective deleted$"):
+        stage(identity)
     with app.storage._connect() as db:
         assert not db.execute("SELECT 1 FROM artifacts").fetchall()
 
