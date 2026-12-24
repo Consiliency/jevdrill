@@ -305,6 +305,11 @@ EDGES = (
     (f"password%3d{VALUE}", REFUSED),  # lower-case hex digits
     (f"password&#x00003D;{VALUE}", REFUSED),  # six hexadecimal digits
     (f"password&#0000061;{VALUE}", REFUSED),  # seven decimal digits
+    # A reference with one digit more, or with no semicolon, is left as written (#31).
+    (f"password&#x000003D;{VALUE}", RETURNED),  # seven hexadecimal digits
+    (f"password&#00000061;{VALUE}", RETURNED),  # eight decimal digits
+    (f"password&#x3D {VALUE}", RETURNED),
+    (f"password&#61 {VALUE}", RETURNED),
     # A code above 0x10FFFF is not a character: the escape stays as written.
     ("\\U00110000", RETURNED),
     ("&#x110000;", RETURNED),
