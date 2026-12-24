@@ -105,9 +105,9 @@ true.
 ## Changes
 
 Two lanes, one pull request each, in this order. Each needs its own scope
-ruling, as the phase plan says; the next free numbers there are SL-26 and SL-27.
+ruling, as the phase plan says; SL-26 to SL-28 were used by merged work (#286, #290 to #297, #287, #289), so these are SL-29 and SL-30.
 
-### Lane 1 (SL-26): outside effects. Tests and verifier only
+### Lane 1 (SL-29): outside effects. Tests and verifier only
 
 #### `tests/experiments/test_execution.py` (modify)
 - `test_an_outside_action_of_a_run_happens_once` [4] — add — the stand-in's
@@ -196,9 +196,9 @@ missed by it. Nothing is sent beyond the runner.
   covered. A test compares these ids and counts with the verifier.
 - "all 11 required" (`:284`) and "the eleven named checks" (`:609` and declared
   change 8) — modify — thirteen, with this lane named.
-- Lane index, SL-26's item and the header's clause — add.
+- Lane index, SL-29's item and the header's clause — add.
 
-### Lane 2 (SL-27): contention. A product change and its tests
+### Lane 2 (SL-30): contention. A product change and its tests
 
 #### `src/jevdrill/experiments.py` (modify)
 - `ExperimentContention` — add — the callback's type.
