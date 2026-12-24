@@ -5,12 +5,14 @@ import os
 import threading
 from decimal import Decimal
 from hashlib import sha256
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from types import SimpleNamespace
 from typing import NamedTuple
 
 import pytest
+
+from tests.loopback import LoopbackHTTPServer
 
 TEXT = (
     "Compare the design tradeoffs and verify the result. λ\n"
@@ -105,7 +107,7 @@ def model(tmp_path, monkeypatch):
             self.wfile.write(json.dumps(response).encode())
 
     observe = sdk.ObserveCatalog_sync
-    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+    with LoopbackHTTPServer(("127.0.0.1", 0), Handler) as server:
         url = f"http://127.0.0.1:{server.server_port}"
         monkeypatch.setenv("JEVDRILL_TEST_URL", url)
 

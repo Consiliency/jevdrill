@@ -10,12 +10,13 @@ import sqlite3
 import threading
 import time
 from contextlib import closing
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from uuid import uuid4
 
 import pytest
 
 from jevdrill.integrations.development import DevelopmentJudge
+from tests.loopback import ThreadingLoopbackHTTPServer
 
 CALLS = {
     "judge": lambda service: service.judge(
@@ -67,7 +68,7 @@ def reservation(tmp_path):
                 ).encode()
             )
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     service = DevelopmentJudge(

@@ -4,7 +4,7 @@ import asyncio
 import json
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 from baml_bridge.errors import BamlError
@@ -12,6 +12,7 @@ from baml_bridge.errors import BamlError
 import baml_sdk as sdk
 from baml_sdk.ai.events import ModelCall, Usage
 from jevdrill.telemetry import retain_jev_call
+from tests.loopback import ThreadingLoopbackHTTPServer
 
 
 @pytest.fixture
@@ -41,7 +42,7 @@ def provider():
             except BrokenPipeError, ConnectionResetError, ConnectionAbortedError:
                 pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{server.server_port}", observations

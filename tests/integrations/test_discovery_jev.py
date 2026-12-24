@@ -1,7 +1,7 @@
 import json
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 
@@ -11,6 +11,7 @@ from jevdrill.contracts import ContractError
 from jevdrill.discovery import initial_state, next_question
 from jevdrill.integrations.jev import DiscoveryJevAdapter
 from jevdrill.storage import SQLiteStorage
+from tests.loopback import ThreadingLoopbackHTTPServer
 
 
 @pytest.fixture
@@ -40,11 +41,7 @@ def discovery_provider(monkeypatch):
                 ).encode()
             )
 
-    # HTTPServer resolves its bound host for display metadata. This provider
-    # is loopback-only and must not depend on the runner's reverse DNS service.
-    with monkeypatch.context() as local_dns:
-        local_dns.setattr("socket.getfqdn", lambda address: address)
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     monkeypatch.setenv("JEVDRILL_TEST_URL", f"http://127.0.0.1:{server.server_port}")

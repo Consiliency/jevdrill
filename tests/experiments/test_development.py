@@ -8,7 +8,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from uuid import uuid4
 
 import pytest
@@ -23,6 +23,7 @@ from jevdrill.integrations.experiments import RestrictedContainerRunner
 from jevdrill.storage import SQLiteStorage
 from tests.experiments.test_execution import enabled_settings, seed_task
 from tests.experiments.test_execution import setup as setup  # noqa: PLC0414 -- pytest fixture
+from tests.loopback import ThreadingLoopbackHTTPServer
 
 
 @pytest.fixture
@@ -69,7 +70,7 @@ def provider():
             except BrokenPipeError, ConnectionResetError, ConnectionAbortedError:
                 pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{server.server_port}", observed
