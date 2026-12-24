@@ -120,16 +120,8 @@
    "id": "JD-015",
    "source": "specs/jevdrill-design-input.md",
    "source_sha256": "2fce10e3d08221dc34b82d754000380a7a9931bfb7ceaa357a44bb3db85c0d97",
-   "status": "implemented",
-   "controls": [
-    "tests/application/test_application.py::test_route_commits_before_ready_and_replays",
-    "tests/application/test_application.py::test_commit_failure_cannot_escape_as_ready",
-    "tests/storage/test_storage.py::test_contention_uses_remaining_deadline",
-    "tests/cli/test_cli.py::test_storage_creation_failure_and_stalled_input_are_bounded",
-    "tests/analysis/test_observations.py::test_source_digest_recheck_prevents_deleted_analysis_commit",
-    "tests/experiments/test_execution.py::test_deletion_during_start_cannot_restore_content_or_accept_late_result",
-    "tests/maintenance/test_maintenance.py::test_bounded_resumable_cursor_pause_cancel_and_interactive_contention"
-   ]
+   "status": "planned",
+   "open": "No control finds analysis run inside a write transaction."
   },
   {
    "id": "JD-016",
@@ -226,12 +218,8 @@
    "id": "JD-029",
    "source": "specs/jevdrill-design-input.md",
    "source_sha256": "7160d0a0d02a57112d49ed8e9e70262f110046a6df9ee6f61aef6d531b2d9de5",
-   "status": "implemented",
-   "controls": [
-    "tests/application/test_learning.py::test_analysis_batch_interval_objective_history_and_immutable_replay",
-    "tests/privacy/test_shared_records.py::test_one_discovery_shares_a_group_and_the_batch_counts_new_references",
-    "tests/application/test_learning.py::test_settings_optout_exclusions_and_disabled_model_analysis_enter_application"
-   ]
+   "status": "planned",
+   "open": "No control schedules analysis only when resources permit."
   },
   {
    "id": "JD-030",
@@ -466,12 +454,8 @@
    "id": "JD-060",
    "source": "specs/jevdrill-design-input.md",
    "source_sha256": "295c9ec546bc66650bcbdf2a37f2b5e7b418bc01edadcb7a01f0b50878e2af4e",
-   "status": "implemented",
-   "controls": [
-    "tests/retention/test_retention.py::test_active_grace_encrypted_archive_one_year_expiry_and_measurement_persistence",
-    "tests/experiments/test_execution.py::test_authority_denials_never_dispatch_or_reserve",
-    "tests/experiments/test_execution.py::test_default_has_no_authority_or_runner"
-   ],
+   "status": "planned",
+   "open": "Rests on JD-043 and JD-044, which stay planned.",
    "amended_by": {
     "source": "docs/contract-decisions.md",
     "paragraph": "JD-043",
@@ -504,15 +488,8 @@
    "id": "JD-064",
    "source": "specs/jevdrill-design-input.md",
    "source_sha256": "9a68ea1760664a2926f35607fe1c92a35857fadd64ab959558e480b637f200e7",
-   "status": "implemented",
-   "controls": [
-    "tests/contracts/test_import_boundaries.py::test_repository_imports",
-    "tests/contracts/test_import_boundaries.py::test_forbidden_relative_and_absolute_imports",
-    "tests/contracts/test_import_boundaries.py::test_unknown_module",
-    "tests/evaluation/test_metrics.py::test_metric_definition_and_unknown_rejection",
-    "tests/analysis/test_observations.py::test_missing_failed_canceled_corrected_and_unknown_observations",
-    "tests/application/test_experiments.py::test_queue_survives_restart_deduplicates_and_counts_distinct_tasks"
-   ]
+   "status": "planned",
+   "open": "Takes over JD-004's duties; no control covers policy proposals by analysis (JD-028, JD-040)."
   },
   {
    "id": "JD-065",
@@ -625,17 +602,8 @@
    "id": "JD-079",
    "source": "specs/jevdrill-design-input.md",
    "source_sha256": "628b81fe1e9357b47464b0d6f9698c727bc58ca9f190746a0e70bca515900974",
-   "status": "implemented",
-   "controls": [
-    "tests/experiments/test_experiment_limits.py::test_proposal_missing_a_limit_stores_nothing",
-    "tests/experiments/test_experiment_limits.py::test_stated_counts_bound_plans_and_admissions",
-    "tests/experiments/test_experiment_limits.py::test_each_compute_or_time_limit_above_authority_is_refused",
-    "tests/experiments/test_experiment_limits.py::test_admission_missing_a_cap_reserves_nothing",
-    "tests/experiments/test_experiment_limits.py::test_daily_cap_alone_today_and_tomorrow",
-    "tests/experiments/test_experiment_limits.py::test_immediate_mode_sends_nothing_after_the_deadline",
-    "tests/experiments/test_execution.py::test_authority_denials_never_dispatch_or_reserve",
-    "tests/storage/test_experiments.py::test_resolved_settings_disable_even_an_enabled_grant"
-   ],
+   "status": "planned",
+   "open": "No control covers the host's remaining task budget, or refuses a stated count below two candidates or a concurrency of one.",
    "amended_by": {
     "source": "docs/contract-decisions.md",
     "paragraph": "JD-079",
@@ -1053,12 +1021,8 @@
    "id": "DRAFT-11.01",
    "source": "docs/jevdrill-spec.md",
    "source_sha256": "7b45910b99711371d1bd0f4e2eec6cfe2e12ef3d9a3751defcf225c39bca5f22",
-   "status": "implemented",
-   "controls": [
-    "tests/discovery/test_navigation.py::test_successive_questions_false_categories_recover_and_permutations",
-    "tests/discovery/test_navigation.py::test_exact_and_ambiguous_aliases_remain_suitability_questions",
-    "tests/application/test_discovery_application.py::test_false_initial_category_recovers_useful_alternate_branch"
-   ]
+   "status": "planned",
+   "open": "No control narrows or bypasses a level by project context."
   },
   {
    "id": "DRAFT-11.02",
@@ -1305,13 +1269,8 @@
    "id": "DRAFT-15.10",
    "source": "docs/jevdrill-spec.md",
    "source_sha256": "14f1bd3d6b7b60ac29c391ce9b65279e95019e160267dbb85d266d231704c978",
-   "status": "implemented",
-   "controls": [
-    "tests/cli/test_cli.py::test_report_acknowledgments_inspect_and_delete",
-    "tests/storage/test_storage.py::test_projection_preserves_originals_and_rejects_invalid_corrections",
-    "tests/analysis/test_observations.py::test_missing_failed_canceled_corrected_and_unknown_observations",
-    "tests/analysis/test_observations.py::test_terminal_applied_ids_corrections_and_unrelated_runs_remain_authoritative"
-   ]
+   "status": "planned",
+   "open": "No control retries, corrects or partly reports an outcome event; those that do so use execution events."
   },
   {
    "id": "DRAFT-15.11",
@@ -1423,7 +1382,7 @@
    "source": "docs/jevdrill-spec.md",
    "source_sha256": "1776c1c5b2ba945fac97fad5361f8e8af30f62a123f218926c9e95562d56b789",
    "status": "planned",
-   "open": "No control migrates an older store successfully; that is SL-2's."
+   "open": "No control migrates a store written by an earlier wheel; that is SL-2's."
   },
   {
    "id": "DRAFT-17.09",

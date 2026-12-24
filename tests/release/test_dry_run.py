@@ -127,6 +127,18 @@ def edit_text(path, old, new):
             '"edited": 1, "type"',
             f"generated file and generator record differ: {SCHEMA}",
         ),
+        (
+            SDK_FILE,
+            "import ",
+            "EDITED = 1\nimport ",
+            f"generated file and its recorded digest differ: {SDK_FILE}",
+        ),
+        (
+            "src/baml_sdk/_inlinedbaml.py",
+            "import ",
+            "EDITED = 1\nimport ",
+            "generated file and its recorded digest differ: src/baml_sdk/_inlinedbaml.py",
+        ),
     ],
 )
 def test_a_generated_file_edited_as_if_an_authority_fails_the_run(copied, path, old, new, error):
@@ -136,6 +148,86 @@ def test_a_generated_file_edited_as_if_an_authority_fails_the_run(copied, path, 
     written = json.loads((copied / "checkout" / RECORD).read_text(encoding="utf-8"))
     assert (written["status"], written["errors"]) == ("failed", [error])
     assert list((copied / "temporary").iterdir()) == []
+
+
+@pytest.mark.parametrize("extra", ["src/baml_sdk/extra.py", "schemas/Extra.json"])
+def test_a_file_the_generators_did_not_record_fails_the_run(copied, extra):
+    (copied / "checkout" / extra).write_text("{}\n", encoding="utf-8")
+    assert run(copied).returncode == 1
+    written = json.loads((copied / "checkout" / RECORD).read_text(encoding="utf-8"))
+    assert (written["status"], written["errors"]) == (
+        "failed",
+        [f"generated file and generator record differ: {extra}", f"not a generated file: {extra}"],
+    )
+
+
+@pytest.mark.parametrize(
+    "path,text,error",
+    [
+        ("docs/vocabulary.yaml", "a: [", "ParserError"),
+        ("src/baml_sdk/_boundary_schemas.json", "[]", "AttributeError"),
+        ("src/baml_sdk/_boundary_schemas.json", "{", "JSONDecodeError"),
+    ],
+)
+def test_broken_input_replaces_an_earlier_passed_record(copied, path, text, error):
+    assert run(copied).returncode == 0
+    (copied / "checkout" / path).write_text(text, encoding="utf-8")
+    assert run(copied).returncode == 1
+    written = json.loads((copied / "checkout" / RECORD).read_text(encoding="utf-8"))
+    assert (written["status"], written["errors"]) == (
+        "failed",
+        [f"dry run not completed: {error}"],
+    )
+    assert list((copied / "temporary").iterdir()) == []
+
+
+def test_a_run_stopped_midway_leaves_no_earlier_record(monkeypatch, tmp_path):
+    record = tmp_path / RECORD
+    record.parent.mkdir(parents=True)
+    record.write_text('{"status": "passed"}', encoding="utf-8")
+
+    def stopped(fixture):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(dry_run, "ROOT", tmp_path)
+    monkeypatch.setattr(dry_run, "dry_run", stopped)
+    monkeypatch.setattr(sys, "argv", [SCRIPT])
+    monkeypatch.setattr(sys, "dont_write_bytecode", sys.dont_write_bytecode)
+    with pytest.raises(KeyboardInterrupt):
+        dry_run.main()
+    assert not record.exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="creating a link needs a privilege on Windows")
+@pytest.mark.parametrize("case", ["schema", "directory", "record", "record_directory"])
+def test_a_link_is_refused_and_what_it_names_is_untouched(copied, case):
+    checkout, outside = copied / "checkout", copied / "outside"
+    outside.mkdir()
+    record = checkout / RECORD
+    if case == "schema":
+        shutil.move(checkout / SCHEMA, outside / "kept.json")
+        (checkout / SCHEMA).symlink_to(outside / "kept.json")
+        error = f"link among the sources: {SCHEMA}"
+    elif case == "directory":
+        (outside / "kept.json").write_text("{}", encoding="utf-8")
+        (checkout / "schemas/extra").symlink_to(outside, target_is_directory=True)
+        error = "link among the sources: schemas/extra"
+    elif case == "record":
+        (outside / "kept.json").write_text("{}", encoding="utf-8")
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.symlink_to(outside / "kept.json")
+        error = "the record was a link"
+    else:
+        shutil.rmtree(record.parent, ignore_errors=True)
+        record.parent.symlink_to(outside, target_is_directory=True)
+        error = None
+    before = snapshot(outside)
+    assert run(copied).returncode == 1
+    assert snapshot(outside) == before
+    if error is not None:
+        assert not record.is_symlink()
+        written = json.loads(record.read_text(encoding="utf-8"))
+        assert (written["status"], written["errors"]) == ("failed", [error])
 
 
 @pytest.fixture(scope="module")
@@ -199,6 +291,12 @@ def test_the_built_bundle_is_accepted(built):
         (drop(SDK_FILE), [f"generated file not named as derived: {SDK_FILE}"]),
         (drop(SCHEMA), [f"generated file not named as derived: {SCHEMA}"]),
         (drop("docs/vocabulary.md"), ["generated file not named as derived: docs/vocabulary.md"]),
+        (
+            lambda b: b["authorities"].append(
+                {"path": dry_run.DECISIONS, "sha256": dry_run.digest(ROOT / dry_run.DECISIONS)}
+            ),
+            [f"unknown authority: {dry_run.DECISIONS}"],
+        ),
         (reattribute, [f"wrong authority for a generated file: {SCHEMA}"]),
         (
             lambda b: b["authorities"].append(b["authorities"][0]),

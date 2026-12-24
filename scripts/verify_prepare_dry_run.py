@@ -43,6 +43,17 @@ def files(root: Path, directory: str) -> list[str]:
     return sorted(found)
 
 
+def links(root: Path) -> list[str]:
+    """Links among the sources. Each could stand for something outside the checkout."""
+    found = []
+    for directory in ("baml_src", SDK, "schemas"):
+        for parent, names, members in os.walk(root / directory):
+            entries = [Path(parent) / name for name in [*names, *members]]
+            found += [path.relative_to(root).as_posix() for path in entries if path.is_symlink()]
+            names[:] = [name for name in names if name not in {".baml", "__pycache__"}]
+    return sorted(found)
+
+
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -103,6 +114,13 @@ def generated(root: Path) -> tuple[dict[str, str], list[str]]:
     listed = json.loads((root / SDK / ".baml-generator-output.json").read_text(encoding="utf-8"))
     sdk = {f"{SDK}/{row['relative_path']}" for row in listed["files"]}
     sdk |= {f"{SDK}/{name}" for name in SDK_RECORDS}
+    # The bytes as they are, as check_generated_contracts.py compares them with this record.
+    for row in listed["files"]:
+        file = root / SDK / row["relative_path"]
+        if file.is_file() and digest(file) != row["sha256"]:
+            errors.append(
+                f"generated file and its recorded digest differ: {SDK}/{row['relative_path']}"
+            )
     exported = json.loads((root / SDK / "_boundary_schemas.json").read_text(encoding="utf-8"))
     schemas = {f"schemas/{name}": value for name, value in exported.items()}
     for path in sorted(sdk.symmetric_difference(files(root, SDK))):
@@ -161,6 +179,9 @@ def check(root: Path, bundle: dict[str, Any]) -> list[str]:
 
 def dry_run(fixture: Path) -> tuple[dict[str, Any], list[str]]:
     """Copy the sources into the fixture, write the bundle there and check what was written."""
+    linked = links(ROOT)
+    if linked:
+        return {"authorities": [], "derived": []}, [f"link among the sources: {p}" for p in linked]
     for directory in ("baml_src", SDK, "schemas"):
         for path in files(ROOT, directory):
             (fixture / path).parent.mkdir(parents=True, exist_ok=True)
@@ -180,12 +201,21 @@ def main() -> int:
         return 2
     # The renderer is loaded from the checkout, which must stay as it was.
     sys.dont_write_bytecode = True
+    path = ROOT / RECORD
+    if path.parent.is_symlink() or path.parent.parent.is_symlink():
+        print("the record's directory is a link", file=sys.stderr)
+        return 1
+    # However this run ends, no earlier record is left. A link goes; what it names stays.
+    linked = path.is_symlink()
+    path.unlink(missing_ok=True)
     bundle: dict[str, Any] = {"authorities": [], "derived": []}
     try:
         with tempfile.TemporaryDirectory(prefix="jevdrill-dry-run-") as temporary:
             bundle, errors = dry_run(Path(temporary))
-    except (OSError, ValueError, KeyError, TypeError, SyntaxError) as error:
+    except Exception as error:  # noqa: BLE001 - Any failure is recorded as one.
         errors = [f"dry run not completed: {type(error).__name__}"]
+    if linked:
+        errors.append("the record was a link")
     record = {
         "schema_version": 1,
         "phase": "PREPARE",
@@ -197,7 +227,6 @@ def main() -> int:
         "not_covered": NOT_COVERED,
         "canonical_adoption": False,
     }
-    path = ROOT / RECORD
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({"status": record["status"], "errors": errors}))
