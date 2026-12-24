@@ -97,7 +97,7 @@ def test_objective_deletion_scrubs_retained_discovery_artifacts(
     assert not app.storage.is_deleted(scope, result["details"]["discovery_id"])
 
 
-def test_objective_deletion_before_raw_staging_never_retains_content(
+def test_objective_deletion_right_after_reservation_never_retains_content(
     tmp_path, discovery_inputs, discovery_observer, monkeypatch
 ):
     discovery_inputs["settings_layers"].append(
@@ -111,13 +111,14 @@ def test_objective_deletion_before_raw_staging_never_retains_content(
         "producer": envelope["harness_id"],
         "operation": "discover",
     }
-    original = app.storage.stage_artifact
+    original = app.storage.reserve_discovery
 
-    def delete_before_stage(*args, **kwargs):
+    def delete_after_reservation(*args):
+        reservation = original(*args)
         app.delete_discovery(scope, discovery_inputs["work_objective_id"])
-        return original(*args, **kwargs)
+        return reservation
 
-    monkeypatch.setattr(app.storage, "stage_artifact", delete_before_stage)
+    monkeypatch.setattr(app.storage, "reserve_discovery", delete_after_reservation)
     with pytest.raises(ContractError, match="deleted"):
         app.discover(discovery_inputs)
     assert not discovery_observer.calls
