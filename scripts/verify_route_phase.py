@@ -67,11 +67,15 @@ REQUIRED_CONTROLS = {
         "tests/privacy/test_round41_learning.py::test_report_sensitive_map_key_rejects_before_persistence",
         "tests/privacy/test_round41_learning.py::test_route_optout_survives_failure_immediately_after_commit",
         "tests/privacy/test_round41_learning.py::test_second_objective_for_same_task_invalidates_learning",
+        "tests/privacy/test_round41_learning.py::test_a_refused_recorded_context_stores_nothing",
+        "tests/privacy/test_application_privacy.py::test_a_ready_route_with_retention_off_stores_no_task_text",
+        "tests/privacy/test_discovery_privacy.py::test_an_excluded_attachment_is_neither_sent_nor_stored_by_discover",
     ],
     "EC-ROUTE-5": [
         "tests/contracts/test_discovery_contracts.py::test_discovery_contract_parity",
         "tests/discovery/test_navigation.py::test_binding_unknown_duplicate_and_stale_answers",
         "tests/storage/test_discovery_recovery.py::test_late_answer_cannot_replace_terminal_failure",
+        "tests/application/test_discovery_edges.py::test_a_success_after_the_deadline_is_neither_returned_nor_stored",
     ],
     "EC-ROUTE-6": [
         "tests/discovery/test_navigation.py::test_successive_questions_false_categories_recover_and_permutations",
@@ -100,6 +104,7 @@ CONTROL_COUNTS = {
     "tests/privacy/test_sink_proof.py::test_a_report_with_a_refused_identifier_is_refused_before_it_is_stored": 2,
     "tests/cli/test_cli.py::test_text_that_cannot_be_checked_in_time_ends_in_the_deadline_outcome": 2,
     "tests/privacy/test_round41_learning.py::test_second_objective_for_same_task_invalidates_learning": 2,
+    "tests/application/test_discovery_edges.py::test_a_success_after_the_deadline_is_neither_returned_nor_stored": 2,
     "tests/integrations/test_discovery_jev.py::test_discovery_call_rechecks_authorization_before_http": 3,
     "tests/verification/test_route_phase.py::test_reducer_requires_executed_controls": 5,
     "tests/verification/test_route_phase.py::test_reducer_rejects_inputs_changed_during_collection": 2,
