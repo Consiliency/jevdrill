@@ -474,6 +474,41 @@ class SQLiteStorage:
             )
         return changed.rowcount == 1
 
+    def start_experiment_execution(
+        self,
+        scope: Mapping[str, str],
+        identity: str,
+        previous: Mapping[str, Any],
+        following: Mapping[str, Any],
+        concurrency: int,
+    ) -> bool:
+        """Write the run as `running`, unless its runner may already be at `concurrency` (#49).
+
+        Counted and written in one transaction. Counted are the runs under the runner's
+        `harness_id` that it may still hold; one that only waits (`accepted`) is not at the runner.
+        """
+        with self._connect(True) as connection:
+            count = connection.execute(
+                "SELECT count(*) FROM experiment_executions WHERE harness=?"
+                " AND NOT (scope=? AND identity=?) AND status IN ('running','cancel_pending')"
+                " AND json_extract(payload,'$.released') IS NOT 1",
+                (previous["record"]["harness_id"], self._task_scope(scope), identity),
+            ).fetchone()[0]
+            if count >= concurrency:
+                raise ContractError("experiment_concurrency_exhausted")
+            changed = connection.execute(
+                "UPDATE experiment_executions SET status=?,payload=?"
+                " WHERE scope=? AND identity=? AND payload=?",
+                (
+                    following["record"]["execution_status"],
+                    self._encode(following),
+                    self._task_scope(scope),
+                    identity,
+                    self._encode(previous),
+                ),
+            )
+        return changed.rowcount == 1
+
     @staticmethod
     def _cancel_experiment(
         connection: sqlite3.Connection,

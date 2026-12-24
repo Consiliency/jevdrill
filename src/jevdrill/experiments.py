@@ -324,6 +324,7 @@ class Experiments:
         record, experiment = job["record"], job["experiment"]
         reasons: list[str] = []
         following = copy.deepcopy(job)
+        starting, concurrency = False, 0
         now = self.clock()
         if record["execution_status"] != "cancel_pending":
             try:
@@ -348,6 +349,7 @@ class Experiments:
                     if not _in_time(record, now):
                         raise ContractError("experiment_deadline_or_clock_invalid")
                     following["record"]["execution_status"] = "running"
+                    starting, concurrency = True, ready["max_concurrency"]
             except (ContractError, OSError) as error:
                 reasons.append(
                     str(error)
@@ -356,15 +358,24 @@ class Experiments:
                 )
                 following["record"]["execution_status"] = "cancel_pending"
         following["record"]["observed_at_ms"] = max(now, record["observed_at_ms"])
-        if not self.storage.update_experiment_execution(scope, identity, job, following):
+        written = False
+        if starting:
+            try:
+                written = self.storage.start_experiment_execution(
+                    scope, identity, job, following, concurrency
+                )
+            except ContractError as error:
+                starting = False
+                reasons.append(str(error))
+                following["record"]["execution_status"] = "cancel_pending"
+        if not starting:
+            written = self.storage.update_experiment_execution(scope, identity, job, following)
+        if not written:
             return self._result(
                 self.storage.experiment_execution(scope, identity), "experiment_concurrent_update"
             )
         if self.runner is None:
             return self._result(following, "experiment_runner_unavailable")
-        starting = following["record"]["execution_status"] == "running" and (
-            record["execution_status"] == "accepted"
-        )
         try:
             if following["record"]["execution_status"] == "cancel_pending":
                 receipt = self.runner.cancel(copy.deepcopy(record))
