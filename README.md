@@ -10,7 +10,7 @@ Where the later phases stand ([roadmap status](docs/roadmap-status.md) has the r
 
 For local development, install CPython 3.14 and run `uv sync --locked` and `npm ci`. Set `BAML_CLI` to the verified BAML 0.28.0 compiler, then run `uv run python scripts/verify_contract_phase.py`. Missing platform evidence keeps the phase open. [Toolchain details](docs/toolchain.md) and [contract rules](docs/contracts.md) describe the generated package and strict validation boundary.
 
-Use `jevdrill discover` with `DiscoveryInputs`, then pass its discovery identity and trace digest with each task's `DiscoveryRouteInputs` to `jevdrill route`. Candidates that a fixed constraint already excludes are not sent to Jev for judgment. JSON travels through stdin/stdout. `inspect-discovery --discovery-id ID --scope JSON --replay` replays recorded transitions without a provider call; `delete-discovery --work-objective-id ID --scope JSON` permanently tombstones the objective. Legacy route-v1 inputs remain supported. Run `uv run python scripts/verify_route_phase.py --local-only` for local evidence; the reducer requires matching native Linux/macOS/Windows reports for all seven criteria.
+Use `jevdrill discover` with `DiscoveryInputs`, then pass its discovery identity and trace digest with each task's `DiscoveryRouteInputs` to `jevdrill route`. Route candidates that a fixed constraint already excludes are not sent to Jev for judgment. JSON travels through stdin/stdout. `inspect-discovery --discovery-id ID --scope JSON --replay` replays recorded transitions without a provider call; `delete-discovery --work-objective-id ID --scope JSON` permanently tombstones the objective. Legacy route-v1 inputs remain supported. Run `uv run python scripts/verify_route_phase.py --local-only` for local evidence; the reducer requires matching native Linux/macOS/Windows reports for all seven criteria.
 
 `jevdrill notices` reads a strict NoticeRequest from stdin and returns pending project/workspace notices without acknowledging them.
 
@@ -22,9 +22,9 @@ The pull request that first held this work was closed and replaced by a reviewed
 
 ## Existing research
 
-Source discovery, versioned ingestion, model triage, independent domain review and paired evaluation for a prospective Jev advisor router. Research began on 2026-09-26. No discovered skill has earned validated admission: a four-fixture paired pilot showed no incremental benefit, with both arms passing 12 of 12 checks. The catalog, reviews and working notes are not published.
+Source discovery, versioned ingestion, model triage, independent domain review and paired evaluation for a prospective Jev advisor router. Research began on 2026-09-26. No discovered skill has earned validated admission: a four-fixture paired pilot showed no incremental benefit, with both arms passing 12 of 12 checks. No discovered skill was installed, executed or professionally certified, and unknown licensing remains unknown. The skill catalog, its source reviews and the research notes are not published.
 
-What is published:
+Published here, among other files:
 
 - [JEV Drill product specification](docs/jevdrill-spec.md): plain-English draft covering joint model/effort/guidance routing, project context, capability checks, structured handoff, local storage, telemetry, experiments, and later learning.
 - [System 1 catalog guide](docs/catalog-system1.md): research scripts for Jev triage, independent domain review and offline agreement with original Sol reviews. An operator runs them by hand, and Sol remains the default engine. Jev triage has not been calibrated against the original reviews, and nothing in this repository runs it automatically.
@@ -34,4 +34,4 @@ What is published:
 
 PMCP Firecrawl, Context7, web search, local inspection and public GitHub retrieval were used. The local BrightData launcher was repaired to select its managed Node release, and a live BrightData search succeeded. Startup diagnostics are tracked in [Consiliency/pmcp#302](https://github.com/Consiliency/pmcp/issues/302). No executable or matching gateway capability named `def` was found; no local `firecrawld` executable was found, although Firecrawl through PMCP worked.
 
-Remaining admission work includes inspecting referenced support files, resolving artifact-specific reuse rights, harder repeated task evaluations, and domain-professional review. The benchmark directory still needs comparable model/version/effort observations before it can support a combined model-effort router. Optimization or prompt distillation should follow task-level evaluation rather than replace it.
+Remaining admission work includes inspecting referenced support files, resolving artifact-specific reuse rights, harder repeated task evaluations, and domain-professional review. The unpublished benchmark records still need comparable model/version/effort observations before they can support a combined model-effort router. Optimization or prompt distillation should follow task-level evaluation rather than replace it.
