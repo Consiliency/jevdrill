@@ -65,6 +65,7 @@ def _combining_backward() -> frozenset[int]:
     These are the elements after the first in each canonical decomposition, and the Hangul
     vowel and trailing jamo. Built on first use; it depends only on the Unicode database.
     """
+    # Redundant where `decomposition` gives the Hangul mappings (Python 3.14); kept in case not.
     found = set(range(0x1161, 0x1176)) | set(range(0x11A8, 0x11C3))
     for code in range(sys.maxunicode + 1):
         decomposition = unicodedata.decomposition(chr(code))
