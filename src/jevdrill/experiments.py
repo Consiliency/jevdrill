@@ -2,6 +2,7 @@
 
 import copy
 import re
+import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from decimal import Decimal
@@ -35,6 +36,16 @@ ExperimentSettings = Callable[[Mapping[str, str]], Mapping[str, Any]]
 _TERMINAL = {"completed", "incomplete", "canceled"}
 # A runner's refusal reaches the host only as a reason code: an adapter's text may hold a secret.
 _REASON_CODE = re.compile(r"[a-z_]{1,64}")
+# `prepare` may also give a fixed text of JEV Drill's own: the container check's and the validator's.
+_READINESS_REASON = re.compile(
+    _REASON_CODE.pattern
+    + r"|container cleanup unverified; stop experiments"
+    + r"|container output collection did not stop"
+    + r"|experiment deadline expired"
+    + r"|ExperimentReadiness: schema violation \([A-Za-z]{1,32}\)"
+    + r"|integer exceeds portable exact range"
+    + r"|invalid Unicode scalar"
+)
 _HOST_CAPABILITIES = {
     "bounded_execution",
     "durable_dispatch",
@@ -123,6 +134,14 @@ class Experiments:
                 raise ContractError("experiment_limit_exceeds_authority")
         return dict(authority)
 
+    @staticmethod
+    def _ask(step: Callable[..., Mapping[str, Any]], *arguments: Any) -> Mapping[str, Any]:
+        """Ask the runner. A failure of a store of its own is a host that did not answer (#218)."""
+        try:
+            return step(*arguments)
+        except sqlite3.Error as error:
+            raise OSError("the runner's store failed") from error
+
     def _readiness(
         self,
         experiment: Mapping[str, Any],
@@ -131,9 +150,13 @@ class Experiments:
     ) -> dict[str, Any]:
         if self.runner is None:
             raise ContractError("experiment_runner_unavailable")
-        ready = parse_contract(
-            "ExperimentReadiness", self.runner.prepare(copy.deepcopy(experiment), deadline)
-        ).payload()
+        try:
+            answer = self._ask(self.runner.prepare, copy.deepcopy(experiment), deadline)
+        except ContractError as error:
+            if _READINESS_REASON.fullmatch(str(error)):
+                raise
+            raise ContractError("experiment_readiness_invalid") from None
+        ready = parse_contract("ExperimentReadiness", answer).payload()
         if _expires(ready["expires_at"]) < deadline:
             raise ContractError("experiment_readiness_expired")
         if not ready["context_available"] or ready["context_hash"] != experiment["context_hash"]:
@@ -378,12 +401,14 @@ class Experiments:
             return self._result(following, "experiment_runner_unavailable")
         try:
             if following["record"]["execution_status"] == "cancel_pending":
-                receipt = self.runner.cancel(copy.deepcopy(record))
+                receipt = self._ask(self.runner.cancel, copy.deepcopy(record))
             elif starting:
                 assert experiment is not None
-                receipt = self.runner.start(copy.deepcopy(experiment), copy.deepcopy(record))
+                receipt = self._ask(
+                    self.runner.start, copy.deepcopy(experiment), copy.deepcopy(record)
+                )
             else:
-                receipt = self.runner.poll(copy.deepcopy(record))
+                receipt = self._ask(self.runner.poll, copy.deepcopy(record))
         except ContractError as error:
             reason = (
                 str(error) if _REASON_CODE.fullmatch(str(error)) else "experiment_receipt_invalid"
@@ -391,15 +416,13 @@ class Experiments:
             if not starting:
                 return self._result(self.storage.experiment_execution(scope, identity), reason)
             # Nothing else runs a refused start, and start is never retried: cancel it now.
-            canceling = copy.deepcopy(following)
-            canceling["record"]["execution_status"] = "cancel_pending"
-            if not self.storage.update_experiment_execution(scope, identity, following, canceling):
-                return self._result(
-                    self.storage.experiment_execution(scope, identity),
-                    "experiment_concurrent_update",
-                )
+            # Another call may have changed the record meanwhile, so no earlier read is compared.
+            self.storage.cancel_experiment_execution(scope, identity)
+            canceling = self.storage.experiment_execution(scope, identity)
+            if canceling is None or canceling["record"]["execution_status"] != "cancel_pending":
+                return self._result(canceling, "experiment_concurrent_update")
             try:
-                receipt = self.runner.cancel(copy.deepcopy(record))
+                receipt = self._ask(self.runner.cancel, copy.deepcopy(record))
                 return self._receipt(scope, identity, canceling, receipt, [reason])
             except ContractError, OSError:
                 # Left cancel_pending: the next call cancels again.

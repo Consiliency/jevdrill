@@ -5,10 +5,13 @@ started. What the runner itself does with a deadline or a second run is not show
 """
 
 import copy
+import json
+import sqlite3
 from uuid import uuid4
 
 import pytest
 
+from jevdrill.contracts import ContractError
 from jevdrill.experiments import Experiments
 from jevdrill.storage import SQLiteStorage
 from tests.experiments.test_execution import advance, stored_status
@@ -189,3 +192,132 @@ def test_a_start_whose_record_another_call_changed_is_not_made(setup):
     assert result["reasons"] == ["experiment_concurrent_update"]
     assert result["record"]["execution_status"] == "canceled"
     assert host.starts == 0
+
+
+# --- A runner that fails is a refusal (#218).
+
+LOCKED = sqlite3.OperationalError("database is locked")
+
+
+def test_a_storage_error_in_the_runner_at_admission_is_a_refusal(setup):
+    service, request, _, host, _, _ = setup
+    host.refusals["prepare"] = LOCKED
+    result = service.execute(request)
+    assert (result["status"], result["reasons"]) == ("denied", ["experiment_host_unavailable"])
+    assert stored(service, request) is None
+
+
+@pytest.mark.parametrize(
+    "method,left",
+    [
+        ("prepare", "canceled"),
+        ("start", "running"),
+        ("poll", "running"),
+        ("cancel", "cancel_pending"),
+    ],
+)
+def test_a_storage_error_in_the_runner_reads_as_an_unavailable_host(setup, method, left):
+    service, request, _, host, _, _ = setup
+    service.execute(request)
+    if method in {"poll", "cancel"}:
+        advance(service, request)
+    host.refusals[method] = LOCKED
+    result = service.execute(request | {"action": "cancel" if method == "cancel" else "advance"})
+    assert (result["status"], result["reasons"]) == ("denied", ["experiment_host_unavailable"])
+    assert result["record"]["execution_status"] == stored_status(service, request) == left
+
+
+def test_a_storage_error_in_the_cancel_after_a_refused_start_is_tried_again(setup):
+    service, request, _, host, _, _ = setup
+    service.execute(request)
+    host.refusals.update(start=ContractError("development_worker_busy"), cancel=LOCKED)
+    result = advance(service, request)
+    assert result["reasons"] == ["development_worker_busy"]
+    assert result["record"]["execution_status"] == "cancel_pending"
+    del host.refusals["cancel"]
+    assert advance(service, request)["record"]["execution_status"] == "canceled"
+
+
+def test_a_storage_error_of_the_store_itself_is_not_the_runners(setup, monkeypatch):
+    service, request, _, _, _, _ = setup
+    service.execute(request)
+    advance(service, request)
+
+    def fails(*args):
+        raise LOCKED
+
+    monkeypatch.setattr(service.storage, "update_experiment_execution", fails)
+    with pytest.raises(sqlite3.OperationalError):
+        advance(service, request)
+
+
+@pytest.mark.parametrize("step", ["admission", "first_advance"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "token sk-fixture was refused",
+        "ExperimentReadiness: schema violation (type) token sk-fixture",
+        "a" * 65,
+    ],
+)
+def test_text_of_prepare_that_is_no_reason_is_not_returned(setup, step, text):
+    service, request, _, host, _, _ = setup
+    if step == "first_advance":
+        service.execute(request)
+    host.refusals["prepare"] = ContractError(text)
+    result = service.execute(
+        request | {"action": "advance" if step == "first_advance" else "admit"}
+    )
+    assert (result["status"], result["reasons"]) == ("denied", ["experiment_readiness_invalid"])
+    assert text not in json.dumps(result)
+    if step == "admission":
+        assert stored(service, request) is None
+    else:
+        assert result["record"]["execution_status"] == "canceled"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "development_runtime_unavailable",
+        "container cleanup unverified; stop experiments",
+        "container output collection did not stop",
+        "experiment deadline expired",
+        "ExperimentReadiness: schema violation (additionalProperties)",
+        "integer exceeds portable exact range",
+        "invalid Unicode scalar",
+    ],
+)
+def test_a_reason_of_prepare_that_the_product_states_is_returned(setup, text):
+    service, request, _, host, _, _ = setup
+    host.refusals["prepare"] = ContractError(text)
+    assert service.execute(request)["reasons"] == [text]
+
+
+def test_a_refused_start_is_canceled_though_another_call_wrote_the_record(setup):
+    service, request, _, host, now, _ = setup
+    service.execute(request)
+    busy = ContractError("development_worker_busy")
+    host.refusals.update(start=busy, poll=busy)
+
+    def poll_from_another_call():
+        now[0] += 1
+        assert advance(second_caller(service), request)["reasons"] == ["development_worker_busy"]
+
+    host.on_start = poll_from_another_call
+    result = advance(service, request)
+    assert result["reasons"] == ["development_worker_busy"]
+    assert result["record"]["execution_status"] == stored_status(service, request) == "canceled"
+    assert result["record"]["observed_at_ms"] == now[0]
+    assert (host.starts, host.cancels) == (1, 1)
+
+
+def test_a_refused_start_of_a_run_that_another_call_finished_leaves_it(setup):
+    service, request, _, host, _, _ = setup
+    service.execute(request)
+    host.refusals["start"] = ContractError("development_worker_busy")
+    host.on_start = lambda: second_caller(service).execute(request | {"action": "cancel"})
+    result = advance(service, request)
+    assert result["reasons"] == ["experiment_concurrent_update"]
+    assert result["record"]["execution_status"] == "canceled"
+    assert host.cancels == 1
