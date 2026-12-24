@@ -2206,7 +2206,7 @@ class SQLiteStorage:
         if os.name == "nt":
             return  # A folder cannot be opened there.
         try:
-            descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+            descriptor = os.open(path, os.O_RDONLY)
         except PermissionError:
             return  # A folder that may be written but not read.
         try:
