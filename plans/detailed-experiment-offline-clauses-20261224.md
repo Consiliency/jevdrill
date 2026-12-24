@@ -2,10 +2,18 @@
 
 ## Task
 
-**Outcome served:** the EXPERIMENT record can say, with controls that can fail,
-that a background run gives way when the host reports contention and that a
-comparison run cannot repeat an action outside itself. It does not open the
-gate: the verdict stays `blocked` ("What stays uncovered").
+**Status: a plan only.** Merging this file builds nothing. Building either lane,
+and dispatching `experiment-phase.yml`, each need separate authority.
+
+| Lane | State after the coordinator's scope ruling of 2026-12-24 |
+| --- | --- |
+| SL-29, outside effects | May be built as written here, once it is given out |
+| SL-30, contention | Waits for the owner on the two points under "Owner questions" |
+
+**Outcome served:** the EXPERIMENT record can name, each under its own id, what
+is shown about outside effects and about contention, with controls that can
+fail. Neither parent clause becomes covered and the gate stays `blocked`
+("What stays uncovered").
 
 Give controls to the two clauses that `evidence/EXPERIMENT/coverage.json` lists
 as `not_covered` with "a test that does not exist":
@@ -26,9 +34,50 @@ Base: `e9bec6793`. Line numbers below are at that commit.
 | Outside effects, a candidate's own code | Yes, but only in the hosted Linux `runtime` job, which has a real container. A stand-in container proves nothing here, and the phase plan already forbids claiming it does. No product change |
 | Outside effects, a host's own runner | No. JEV Drill reads only the runner's declaration. This cannot be met offline |
 
-So neither clause can be met whole without a host. Each is split, as earlier
-clauses were (`/host-side`, `/part-2`), so that the record never calls the
-host's half covered.
+So neither clause can be met whole offline. **Both parent ids stay
+`not_covered`.** Each result gets an id of its own that says what it shows, as
+earlier clauses do (`…/validator-check`, `…/part-2`).
+
+A passing "starts once" test does not show that a shadow run repeats nothing:
+if the real task has already sent a message and a comparison sends it once
+more, the run's action still happened only once.
+
+## Owner questions
+
+Both hold SL-30 only. Neither holds SL-29.
+
+**1. Does an immediate run respect contention by running one at a time?**
+Asked because the roadmap says immediate paths respect contention, while JD-074
+says they keep their own authorization and only background runs stop. An
+immediate run is one the host has just accepted.
+
+- *Yes (recommended).* An immediate run is not stopped by the host's report. It
+  is limited by the number of runs allowed at once, which is one for the runner
+  JEV Drill ships.
+- *No.* The report would also stop immediate runs. That is a different design,
+  and SL-30 is planned again.
+
+The answer has a cost that must be seen with it. **A waiting background run
+keeps its place** (`src/jevdrill/storage.py:421-427` counts `accepted` runs).
+With a limit of one, an immediate run that someone has just accepted is refused
+with `experiment_concurrency_exhausted` while a background run waits, although
+interactive work is meant to come first. It stays refused until the host
+cancels the waiting run, or advances it after its deadline; time alone frees
+nothing. Canceling does not give the reserved money back. Recommended: accept
+this for now, say it in the documentation and test it. Letting a waiting run
+give up its place means it must win a place again before it starts, a change to
+admission that this plan does not make.
+
+**2. May JEV Drill answer with a new reason, `experiment_host_contention`, and
+say so in `docs/experiment-interfaces.md`?**
+
+- *Yes (recommended).* A host can tell "wait, the machine is busy" from every
+  other refusal.
+- *No.* The existing `experiment_host_unavailable` would be used, and a host
+  could not tell a busy machine from a broken one.
+
+A yes to question 1 allows `…/immediate-runs` to be given controls in a later
+change to the record. This plan does not do that in advance.
 
 ## Research summary
 
@@ -74,38 +123,61 @@ that host has two means that exist today: not sending `start`, and having its
 runner refuse `prepare` with a code of its own, which stores nothing
 (`tests/cli/test_experiment_run.py::test_a_refusal`, column `first-prepare`).
 
-**2. What a background run does.**
+**2. What a background run does.** "Contention" here is the host's report.
 
-| State when the host reports contention | Result |
+| When the report arrives | Result |
 | --- | --- |
-| Proposed, `admit` | Denied, `experiment_host_contention`. Nothing stored or reserved, runner not asked |
-| `accepted`, `advance` | Waits: denied with the same reason, record unchanged, not started and not canceled. Its deadline still runs and still cancels it. Asked twice, before the runner's own checks and just before the start, because those checks can take seconds |
-| `running`, `advance` | The runner is polled first. A run that has ended is stored as usual, so paid results are not thrown away. A run still `running` is canceled |
-| `running`, inside `DevelopmentRunner` | The next provider call is refused. The run ends `incomplete` and keeps what it had observed |
-| `cancel_pending`, or an immediate run (`background` false) | Unaffected; for an immediate run the host is not asked |
+| Before `admit` | Denied, `experiment_host_contention`. Nothing stored or reserved, runner not asked |
+| `accepted`, before the start | Waits: denied with the same reason, record unchanged. Asked before the runner's own checks and again after them, because they can take seconds. It keeps its place and its reservation. Its deadline still runs: the first `advance` after it cancels the run |
+| During the start, after the second check | **Canceled, not waiting.** `DevelopmentRunner.start` asks for authorization again (`src/jevdrill/integrations/development.py:892`) and refuses; a refused start is always canceled. The reason is `development_dispatch_not_authorized`, not contention |
+| Running, and the worker reaches its next check first | The next provider call is refused. The run ends `incomplete` and keeps what it had observed. The worker also checks after the last call, so a run with every candidate done can end `incomplete` |
+| Running, and `advance` comes before the worker has stopped | **Canceled, and what was observed is erased**: a canceled job's observations and results are cleared when it is saved (`development.py:677-682`). Paid results are lost |
+| Running at the poll, finished before the cancel | **The same loss**: the finished results are erased |
+| Ended before the poll | Stored as usual; nothing is canceled |
+| `cancel_pending`, or an immediate run | Unaffected; for an immediate run the host is not asked |
+
+The poll before the cancel makes the loss less likely and does not prevent it.
+Preventing it would need a runner that can stop without erasing, which the
+runner protocol does not have. A host that wants to keep partial results lets
+the worker stop itself before it calls `advance`.
 
 Waiting, not canceling, before the start: a cancel never gives the reservation
 back. Canceling, not pausing, after it: the protocol has no pause.
 
-**3. A report that cannot be read** (`OSError` or `ContractError`) starts
-nothing, refuses the worker's next call and cancels nothing. The answer is
-`experiment_host_unavailable`.
+**3. A report that cannot be read** counts as such when the callback raises any
+`Exception`, or returns anything but `True` or `False`. The exception's text is
+never passed on. Catching only `OSError` would repeat Consiliency/jevdrill#202:
+a `KeyError` from a host's callback would leave the worker with the run stored
+as `executing`, and every other dispatch refused until that one is polled.
 
-**4. How "immediate paths respect contention" is read.** JD-074 keeps the
-immediate path apart from the host's report. What binds it is contention
-between runs: one run at a time for a harness, and one worker. Two existing
-tests show that and are bound to the clause. This is a reading, not the
-owner's; it is written beside the clause for the gate.
+| When it cannot be read | Result |
+| --- | --- |
+| `admit`, or `accepted` before the start | Denied, `experiment_host_unavailable`; nothing started, stored or canceled |
+| `advance` of a running run | The same answer; `advance` itself cancels nothing |
+| During the start, after the second check | Canceled, as for contention |
+| Running, at the worker's next check | The next call is refused and the run ends `incomplete`, keeping what it had observed |
 
-**5. One new reason text**, `experiment_host_contention`. `reasons` is a list
-of free strings in the contract, so no vocabulary changes. `experiment-run`
-gives no callback and can never answer it, so its page's list of reasons stays
-true.
+The rows on "during the start" and "at the worker's next check" are
+`DevelopmentRunner`'s. With a runner that does not ask again, a report of
+contention that arrives during the start is seen right after it, in the same
+`advance`, and the run is canceled; an unreadable one leaves it running.
+
+So an unreadable report can end a run. It never causes a new call.
+
+**4. The immediate half has an id of its own**, `…/immediate-runs`,
+`not_covered`, needing an owner input: question 1. What tests show about one
+run at a time is recorded under `…/one-run-at-a-time`, which does not say that
+this is what the clause asks for.
+
+**5. One new reason text**, `experiment_host_contention`, if the owner agrees
+(question 2). `reasons` is a list of free strings in the contract, so no
+vocabulary changes. `experiment-run` gives no callback and can never answer it,
+so its page's list of reasons stays true.
 
 ## Changes
 
-Two lanes, one pull request each, in this order. Each needs its own scope
-ruling, as the phase plan says; SL-26 to SL-28 were used by merged work (#286, #290 to #297, #287, #289), so these are SL-29 and SL-30.
+Two lanes, one pull request each, in this order. SL-26 to SL-28 were used by
+merged work (#286, #290 to #297, #287, #289), so these are SL-29 and SL-30.
 
 ### Lane 1 (SL-29): outside effects. Tests and verifier only
 
@@ -142,10 +214,14 @@ ruling, as the phase plan says; SL-26 to SL-28 were used by merged work (#286, #
   ```
 
 - `arrived(listener)` — add — what one connection brought, or `None`.
-- `without_the_restriction(image_id, source, inputs)` — add — the control:
-  `docker run --rm --pull=never --network=host --user=65534:65534 -i
-  --entrypoint=node <image> -e <NODE_EVALUATOR>`, 10 seconds. Without it, "no
-  message arrived" could mean only that the attempt is broken.
+- `without_the_restriction(container, image_id, source, inputs)` — add — the
+  control: `docker run --rm --pull=never --name <name> --network=host
+  --user=65534:65534 -i --entrypoint=node <image> -e <NODE_EVALUATOR>`, 10
+  seconds. Without it, "no message arrived" could mean only that the attempt is
+  broken. The name is `container.container_name(<new id>)` and a `finally`
+  calls `container.cleanup(<the same id>)`, which is `docker rm --force` on that
+  name: a timeout ends only the Docker client, and this container has the
+  host's network.
 - `outside_checks(container, image_id)` — add — opens a listener on the
   runner's `127.0.0.1`, runs the attempt once through the product's own
   `evaluate` and once through the control, and returns two results:
@@ -169,21 +245,31 @@ missed by it. Nothing is sent beyond the runner.
   stand-ins for both containers: each fault alone turns its own check false.
   It shows what the checks accept and nothing about a container; it is not a
   control.
+- `test_the_control_container_is_named_and_always_removed` [3] — add — it
+  answered, it failed, it timed out: each time the name given to `docker run`
+  is the one given to `docker rm --force`. A stand-in for Docker; not a control.
 
 #### `scripts/verify_experiment_phase.py` (modify)
 - `_ONCE`, `_MUST_SAY`, `_PAIR` and their counts (4, 4, 1) — add. `_PAIR` is
   the existing
   `test_development.py::test_development_pair_uses_actual_baml_and_persistent_receipts`.
-- `CLAUSES` — modify:
-  - `…/shadow-runs-never-duplicate-external-side-effects`: `COVERED` by
-    `_ONCE`, `_MUST_SAY`, `_LOST_ACK`, `_ABSENT_HOST`, `_PAIR`;
-  - `…/part-2` — add — `COVERED` by `RUNTIME_NAMES`;
-  - `…/host-side` — add — `NOT_COVERED`.
-- `NEEDS` — modify — the parent's entry gives way to `…/host-side`: "the host
-  integration: of a host's own runner only its declaration is checked".
+- `CLAUSES` — the parent `…/shadow-runs-never-duplicate-external-side-effects`
+  stays `NOT_COVERED`. Add under it, all `COVERED`:
+
+  | Id after the parent's | Controls | Shows |
+  | --- | --- | --- |
+  | `/start-never-repeated` | `_ONCE`, `_LOST_ACK`, `_ABSENT_HOST` | JEV Drill asks the runner to start a run at most once |
+  | `/runner-must-declare` | `_MUST_SAY` | A runner that does not declare it is refused; not that a declaration is true |
+  | `/model-request-carries-no-tool` | `_PAIR` | The request that arrives has only the six known keys |
+  | `/internal-candidate-code/part-2` | from `development-runtime.json::checks::`, the two `outside_attempt_…` checks and `restricted_container_limits` | One attempt by a candidate's code to get out of the real container failed, and the same attempt without the limits succeeded |
+
+- `NEEDS` — modify — the parent's text: "the host integration, and a test: of a
+  host's own runner only its declaration is checked, no test compares a run
+  with what the real task already did, and nothing marks a task that cannot be
+  isolated as unsuitable (docs/jevdrill-spec.md:419)".
 
 #### `tests/verification/test_experiment_phase.py` (modify)
-- `NOT_COVERED` — modify — the clause's id becomes its `/host-side` id.
+- `NOT_COVERED` — not changed: the parent's id stays in it.
 - Totals — modify — `(110, 269)` to `(113, 278)`, `EXPERIMENT: 238` to `247`.
 
 #### `evidence/EXPERIMENT/coverage.json` (modify)
@@ -192,13 +278,14 @@ missed by it. Nothing is sent beyond the runner.
 
 #### `plans/phase-plan-v1-EXPERIMENT.md` (modify)
 - The row at `:245` — modify — P becomes `1, 2`; name the five controls with
-  their bracketed counts after the word `main`, then "part 2", then what is not
-  covered. A test compares these ids and counts with the verifier.
+  their bracketed counts after the word `main`, each result with its id, then
+  "part 2", then why the clause itself is not covered. A test compares these
+  ids and counts with the verifier.
 - "all 11 required" (`:284`) and "the eleven named checks" (`:609` and declared
   change 8) — modify — thirteen, with this lane named.
 - Lane index, SL-29's item and the header's clause — add.
 
-### Lane 2 (SL-30): contention. A product change and its tests
+### Lane 2 (SL-30): contention. A product change and its tests. Waits for the owner
 
 #### `src/jevdrill/experiments.py` (modify)
 - `ExperimentContention` — add — the callback's type.
@@ -211,9 +298,12 @@ missed by it. Nothing is sent beyond the runner.
       if not background or self.contention is None:
           return None
       try:
-          return "experiment_host_contention" if self.contention(scope) else None
-      except ContractError, OSError:
+          reported = self.contention(scope)
+      except Exception:  # noqa: BLE001 - a host's report fails in its own way
           return "experiment_host_unavailable"
+      if not isinstance(reported, bool):
+          return "experiment_host_unavailable"
+      return "experiment_host_contention" if reported else None
   ```
 
 - `Experiments.execute`, admission — modify — after
@@ -245,7 +335,7 @@ missed by it. Nothing is sent beyond the runner.
   passed on (`:118`). `run_comparison` is not changed.
 
 #### `tests/experiments/test_execution.py` (modify)
-Add seven tests, with a small `background` and `stored` helper:
+Add eight tests, with a small `background` and `stored` helper:
 - `test_a_background_run_is_not_admitted_while_the_host_reports_contention`
 - `test_an_admitted_background_run_waits_while_the_host_reports_contention` [2]
   (raised before, or during, the runner's own check; then it starts)
@@ -254,81 +344,108 @@ Add seven tests, with a small `background` and `stored` helper:
   [2] (cleanup verified, or not until the next call)
 - `test_a_run_that_ended_before_the_contention_keeps_its_results` [2]
 - `test_an_immediate_run_is_not_asked_about_contention`
-- `test_a_contention_report_that_cannot_be_read_starts_and_cancels_nothing` [3]
+- `test_a_contention_report_that_cannot_be_read_stops_the_next_step` [12]
+  (proposed, accepted, running; each with `OSError`, `KeyError`, `None` and a
+  text, whose words must not appear in the answer)
+- `test_a_waiting_background_run_holds_the_one_slot_until_it_is_canceled` (the
+  immediate run is refused, then admitted and started once the host cancels the
+  waiting one)
 
 #### `tests/experiments/test_development.py` (modify)
-- `test_contention_during_a_call_prevents_the_next_call_and_keeps_what_was_observed`
-  — add — modelled on
-  `test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation`,
-  with a background run: one request reaches the stand-in server, the run ends
-  `incomplete`, one observation and the reservation are kept.
+Add three tests, with a small `background_dispatch` helper:
+- `test_a_report_during_a_call_prevents_the_next_call_and_keeps_what_was_observed`
+  [2] (contention, unreadable) — modelled on
+  `test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation`:
+  one request reaches the stand-in server, the worker stops itself, `advance`
+  gives `incomplete`, one observation and the reservation are kept.
+- `test_a_cancel_for_contention_erases_what_was_observed` [2]
+  (`before_the_worker_stops`, `ends_between_poll_and_cancel`) — both end
+  `canceled` with no candidate, observation or result left, the reservation
+  kept.
+- `test_a_report_that_arrives_during_the_start_cancels_the_run` [2] (contention,
+  unreadable) — the first two reads say no contention, the third does not:
+  `development_dispatch_not_authorized`, `canceled`, no request sent.
 
 #### Verifier, its test, the record, the phase plan (modify, as in lane 1)
-- `…/respect-contention`: `COVERED` by the eight tests above and by two that
-  exist, `test_execution.py::test_concurrent_reservations_and_dispatch_claims`
-  and
-  `test_development.py::test_immediate_mode_refusal_by_the_worker_reaches_the_host_and_cancels_the_run`
-  [2].
-- `…/respect-contention/host-side` — add — `NOT_COVERED`; needs "the host
-  integration: no host gives JD-074's report, and experiment-run has no field
-  for one".
-- `tests/verification/test_experiment_phase.py` uses this clause as its example
-  of one not covered: in `NOT_COVERED`, in the verdict test (around `:969`), in
-  `_move_to_contention` and three `CLAUSE_FAULTS`, and in one `RECORD_FAULTS`.
-  All move to the `/host-side` id.
-- Totals: `(113, 278)` to `(123, 294)`, `EXPERIMENT: 247` to `263`.
-- The phase plan's row at `:240`, with decision 4's reading in it.
+- The parent `…/respect-contention` stays `NOT_COVERED`. Its `NEEDS` text
+  becomes "the host integration: no host gives JD-074's report, and
+  experiment-run has no field for one". Add under it:
+
+  | Id after the parent's | Status | Controls or need |
+  | --- | --- | --- |
+  | `/background-runs-give-way` | `COVERED` | The eleven new tests above but the one on the slot, ten in all |
+  | `/one-run-at-a-time` | `COVERED` | The test on the slot, and two that exist: `test_execution.py::test_concurrent_reservations_and_dispatch_claims`, `test_development.py::test_immediate_mode_refusal_by_the_worker_reaches_the_host_and_cancels_the_run` [2] |
+  | `/immediate-runs` | `NOT_COVERED` | "an owner input: whether an immediate run respects contention by running one at a time" |
+
+- `tests/verification/test_experiment_phase.py` — modify — add
+  `…/respect-contention/immediate-runs` to `NOT_COVERED`, after its parent, and
+  to `OWNER_INPUT`, which today takes only criteria 3 and 4. The tests that use
+  the parent as their example of a clause not covered stay as they are.
+- Totals: `(113, 278)` to `(126, 309)`, `EXPERIMENT: 247` to `278`.
+- The phase plan's row at `:240`, with question 1, its answer and the
+  slot's consequence in it.
 
 ## Documentation impact
 
 - `docs/experiment-interfaces.md` — modify — lane 2: one paragraph after
-  "Trusted adapters" (`:11`): the callback, the table of decision 2 in prose,
-  the reason text, that only an embedding host can give it, and that
+  "Trusted adapters" (`:11`), whose text the owner approves (question 2): the
+  callback; the tables of decisions 2 and 3 in prose, with the two orders that
+  lose paid results; that a waiting run keeps its place and how a host frees
+  it; the reason text; that only an embedding host can give the report, and
   `experiment-run` cannot.
 - `docs/experiment-readiness.md` — modify — each lane adds a paragraph after
-  the one at `:114`, in its form: which clause gained controls, the new totals,
-  and that no run has been made with them. The page's report of past runs is
-  not edited.
+  the one at `:114`, in its form: which ids were added, that the parent clause
+  is still not covered, the new totals, and that no run has been made with
+  them. The page's report of past runs is not edited.
 - `docs/experiment-run-interfaces.md`, `docs/experiment-host-interfaces.md`,
   schemas, vectors, generated SDK, `specs/**` — none. Nothing they describe
   changes.
 
 ## Dependencies & order
 
-1. **Lane 1 first.** It changes no product code, and its native tests should
+1. **Lane 1 first.** It changes no product code, and its native tests
    pass on the base as it is; they are controls that were missing, not a defect
-   fixed. Run them on the base first: one that fails there is a finding.
-2. **Lane 2 second.** Its tests come first; they must fail on the base, where
-   nothing reads the report, except
-   `test_an_immediate_run_is_not_asked_about_contention`, which guards what is
-   already so. Both lanes edit the same verifier tables, record and
-   phase plan, so they are serial. If lane 2 goes first, recompute the totals.
-3. **After each merge, the coordinator** may dispatch `experiment-phase.yml` on
-   `main`. Lane 1's container half has no other proof: the job runs only there,
-   and no delegate may start a real container. Until such a run, `…/part-2` has
-   a control bound and no result.
+   fixed.
+2. **Lane 2 second, after the owner's two answers.** Its tests come
+   first; 25 of their 28 cases fail on the base, where nothing reads the
+   report. The other three guard what is already so:
+   `test_an_immediate_run_is_not_asked_about_contention` and the two cases of
+   `test_a_run_that_ended_before_the_contention_keeps_its_results`.
+   Both lanes edit the same verifier tables, record and phase plan, so they are
+   serial. If lane 2 goes first, recompute the totals.
+3. **After a merge, and with separate authority,** the coordinator may
+   dispatch `experiment-phase.yml` on `main`. Lane 1's container half has no
+   other proof: the job runs only there, and no delegate may start a real
+   container. Until such a run,
+   `…/internal-candidate-code/part-2` has controls bound and no result.
 
-No owner input, credential, model call or spend is needed. Merging needs what
-any pull request here needs.
+SL-29 needs no owner input. Neither lane needs a credential, a model call or
+spend. Merging needs what any pull request here needs.
 
 ## What stays uncovered
 
-- **`…/respect-contention/host-side`.** No host sends the report. The installed
+- **`…/respect-contention`.** No host sends the report. The installed
   `experiment-run` cannot receive one without the contract change in option B.
-- **`…/shadow-runs-never-duplicate-external-side-effects/host-side`.** A host's
-  runner can declare `shadow_side_effects_disabled` and still act. No offline
-  test can show otherwise; it needs that host's runner and its own tests.
-- **Marking a task unsuitable** when it cannot be isolated
-  (`docs/jevdrill-spec.md:419`): nothing on `main` does this. The clause does
-  not ask for it. Later.
+- **`…/respect-contention/immediate-runs`.** Question 1.
+- **`…/shadow-runs-never-duplicate-external-side-effects`.** Three things, none
+  of them shown offline: that a host's own runner does what it declares; that a
+  comparison does not repeat what the real task already did; and "mark it
+  unsuitable" for a task that cannot be isolated (`docs/jevdrill-spec.md:419`),
+  which nothing on `main` does.
 - **Pausing.** Not supported; running work is canceled.
 - **How quickly work stops.** A provider call in flight ends by itself. The
   controller acts only when a host next calls `advance`.
 - **A true statement of `background`.** JEV Drill believes the host.
-- **The gate.** The record goes from 60 clauses (46 covered, 13 not covered, 1
-  deferred) to 63 (49, 13, 1). The count of 13 does not fall, because each
-  clause's host half is now named on its own. IF-0-EXPERIMENT-1 stays
-  `blocked`, and closing any criterion is the owner's.
+- **The gate.** IF-0-EXPERIMENT-1 stays `blocked`, and closing any criterion is
+  the owner's. The record's clauses:
+
+  | | Clauses | Covered | Not covered | Deferred |
+  | --- | --- | --- | --- | --- |
+  | Base | 60 | 46 | 13 | 1 |
+  | After SL-29 | 64 | 50 | 13 | 1 |
+  | After SL-30 | 67 | 52 | 14 | 1 |
+
+  "Not covered" rises by one because the immediate half is now named by itself.
 
 ## Verification
 
@@ -358,57 +475,77 @@ the named test fail, and undo it:
 | Drop the check before `_readiness` | `…waits…[before_the_check]` |
 | Drop the check after `_readiness` | `…waits…[during_the_check]` |
 | Put the check ahead of the deadline check | `…canceled_at_its_deadline` |
-| Drop the cancel after a poll | `…running_background_run_is_canceled…` |
+| Drop the cancel after a poll | `…running_background_run_is_canceled…` and `…erases_what_was_observed` |
 | Cancel without polling first | `…ended_before_the_contention…` |
-| Drop the check in `authorize_dispatch` | `…during_a_call…` and `…cannot_be_read…[running]` |
+| Leave `accepted` out of the runs counted at admission (`storage.py:421`) | `…holds_the_one_slot…` |
+| Drop the check in `authorize_dispatch` | `…report_during_a_call…` and `…arrives_during_the_start…` |
 | Ask for immediate runs too | `…immediate_run_is_not_asked…` |
+| Catch only `ContractError` and `OSError` | `…cannot_be_read…[…key_error]` |
+| Accept an answer that is not `True` or `False` | `…cannot_be_read…[…none]` and `[…text]` |
 | Drop `shadow_side_effects_disabled` from `_HOST_CAPABILITIES` | `…must_say…` |
 | Ask the runner to start again when a `running` run is advanced | `…happens_once…` |
 
 For the container half the same is done with stand-ins, by the seven cases of
-the new verifier test. Against a real container only the dispatched job can
+the first new verifier test. Against a real container only the dispatched job can
 show it.
 
-**What the prototype showed** (2026-12-24, Linux, both lanes together in a
-scratch copy of the base; nothing of it is committed):
+**What the prototype showed** (2026-12-24, Linux, a scratch copy of the base;
+nothing of it is committed):
 
-- `test_execution.py` and `test_development.py`: 118 passed.
-- The two verifier test files: 178 passed, 1 failed.
-  `test_verifier_outputs_are_ignored_by_git` failed because the scratch copy was
-  no git repository (`git check-ignore`, exit 128). It has to pass in a worktree.
-- `test_experiment_run.py` and the application and storage experiment tests,
-  unedited: 329 passed. mypy and ruff: clean on the files given to them.
-- Each of the ten changes in the table above made its named test fail.
-- Record: 123 controls, 294 cases, 263 of them this verifier's own; 63 clauses
-  (49, 13, 1); `clause_errors()` empty. Lane 1's totals alone (113, 278, 247)
-  are arithmetic and were not run.
+- SL-29 alone: the two verifier test files, 182 passed, with the totals 113,
+  278, 247 and 64 clauses (50, 13, 1). Its two new native tests pass on the
+  unchanged base source, 8 cases.
+- Both lanes: `test_execution.py` 77 passed, `test_development.py` 56 passed,
+  the two verifier test files 182 passed, with the totals 126, 309, 278 and 67
+  clauses (52, 14, 1). `clause_errors()` was empty for each lane.
+- SL-30's new tests on the unchanged base source: 25 cases failed and 3 passed,
+  as "Dependencies & order" says.
+- `test_experiment_run.py`, unedited, on both lanes: 299 passed. The 30
+  application and storage experiment tests passed on the first draft and were
+  not run again on this one: the shared host had no room.
+- mypy and ruff were clean on the changed files.
+- Each of the thirteen changes in the table above made its named test fail.
 - `OUTSIDE_ATTEMPT`, run by plain Node 24 on the host: the marker arrived with
   the listener open, and `sent` was false with it closed.
 
-Not shown: the new tests against the unchanged base source (the shared host had
-no room for that run), so what "Dependencies & order" says of the base is
-expected and not measured; anything on macOS or Windows; anything in a real
-container. That the
-restricted container answers `EROFS` and shows no outside address, and that the
-control reaches the listener on a hosted runner, is expected from the options
-and not measured. If the first dispatched run answers otherwise, correct the
-expected value from that run's evidence; do not loosen the check.
+Not shown: anything on macOS or Windows; anything in a real container, the
+forced removal included. That the restricted container answers `EROFS` and shows
+no outside address, and that the control reaches the listener on a hosted
+runner, is expected from the options and not measured. If the first dispatched
+run answers otherwise, correct the expected value from that run's evidence; do
+not loosen the check.
 
 **Edge cases to watch.** Windows: the file of outside actions is read back in
-text mode. The native verifier command grows by 28 cases, within its 600-second
-bound. The runtime job gains two container starts, within its 15 minutes.
+text mode. The native verifier command grows by 18 cases in SL-29 and 28 in
+SL-30, within its 600-second bound. The runtime job gains two container starts
+and one more removal, within its 15 minutes.
 
 ## Acceptance criteria
 
-- [ ] EC-EXPERIMENT-2, clause `respect-contention`: its ten controls pass on
-  Linux, macOS and Windows, each new one seen to fail under its change above.
-- [ ] EC-EXPERIMENT-2, clause `shadow-runs-never-duplicate-external-side-effects`:
-  its five native controls pass on the three systems.
+SL-29:
+
+- [ ] Its two new controls (4 cases each) and the three existing ones pass on
+  Linux, macOS and Windows; each new one was seen to fail under its change
+  above.
+- [ ] The four new ids are `covered`, the parent is `not_covered`, and its need
+  names the host's runner, the real task and "unsuitable".
+- [ ] `clause_errors()` is empty, `coverage.json` equals `_coverage_document()`,
+  and the record holds 113 controls, 278 cases and 64 clauses (50, 13, 1); the
+  verdict is `blocked`.
 - [ ] A dispatched run on `main` has a runtime receipt with thirteen checks
-  true, both `outside_attempt_…` checks among them. Not provable before merge.
-- [ ] `verifier.clause_errors()` is empty, `coverage.json` equals
-  `_coverage_document()`, and the verdict lists 13 clauses `not_covered`, both
-  new `/host-side` ids among them, with status `blocked`.
+  true, both `outside_attempt_…` checks among them. Not provable before merge,
+  and the dispatch needs its own authority.
+
+SL-30, after the owner's two answers:
+
+- [ ] Its thirteen tests, 31 cases, pass on the three systems; each new one was
+  seen to fail under its change above.
+- [ ] `…/background-runs-give-way` and `…/one-run-at-a-time` are `covered`; the
+  parent and `…/immediate-runs` are `not_covered`; the record holds 126
+  controls, 309 cases and 67 clauses (52, 14, 1); the verdict is `blocked`.
+
+Both:
+
 - [ ] `git diff` shows no change under `schemas/`, `baml_src/`, `specs/` or the
   generated SDK, and `tests/cli/test_experiment_run.py` passes unedited.
 
