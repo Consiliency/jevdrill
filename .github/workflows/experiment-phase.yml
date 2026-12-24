@@ -162,11 +162,13 @@ jobs:
         shell: bash
         run: uv run python scripts/time_docker_info.py
       # The environment check prints names only, never a value, and stops before the proof. A
-      # command of the check that fails stops the step too; `grep` finding no name does not.
+      # command of the check that fails stops the step too; `grep` finding no name does not. In
+      # the C locale `grep` prints a matching name that is not valid UTF-8; in a UTF-8 one it
+      # prints nothing and still exits 0 (Consiliency/jevdrill#253).
       - name: Runtime proof
         shell: bash
         run: |
-          names="$(env -0 | cut -z -d= -f1 | tr '\0' '\n' | { grep -i -E 'TOKEN|SECRET|PASSWORD|CREDENTIAL' || [ $? -eq 1 ]; } | tr '\n' ' ')"
+          names="$(env -0 | cut -z -d= -f1 | tr '\0' '\n' | { LC_ALL=C grep -i -E 'TOKEN|SECRET|PASSWORD|CREDENTIAL' || [ $? -eq 1 ]; } | tr '\n' ' ')"
           if [ -n "$names" ]; then
             echo "::error::this step's environment holds a name that reads as a credential: $names" >&2
             exit 1
