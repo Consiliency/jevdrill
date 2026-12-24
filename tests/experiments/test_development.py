@@ -21,6 +21,7 @@ from jevdrill.integrations.archive import maintenance_lock
 from jevdrill.integrations.development import DevelopmentModel, DevelopmentRunner
 from jevdrill.integrations.experiments import RestrictedContainerRunner
 from jevdrill.storage import SQLiteStorage
+from tests.clock import still_clock
 from tests.experiments.test_execution import enabled_settings, seed_task
 from tests.experiments.test_execution import setup as setup  # noqa: PLC0414 -- pytest fixture
 from tests.loopback import ThreadingLoopbackHTTPServer
@@ -260,7 +261,9 @@ def test_deleting_completed_experiment_scrubs_terminal_worker_content(
             harness_id=request["scope"]["producer"],
         )
         replica = Application(SQLiteStorage(tmp_path / "replica.db"))
-        assert replica.route(value)["status"] == "ready"
+        with still_clock():
+            assert replica.route(value)["status"] == "ready"
+        replica.storage.deadline = None
         replica.delete_task(request["scope"], task)
         bundle = replica.storage.export_recovery(request["scope"])
         service.storage.import_recovery(request["scope"], bundle, time.time())

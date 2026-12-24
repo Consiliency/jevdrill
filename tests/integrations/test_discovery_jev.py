@@ -54,6 +54,7 @@ def discovery_provider(monkeypatch):
     thread.join()
 
 
+@pytest.mark.usefixtures("still_clock")
 def test_generated_baml_discovery_application_loopback_and_partial_usage(
     tmp_path, discovery_inputs, discovery_provider
 ):

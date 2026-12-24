@@ -29,6 +29,7 @@ from tests.application import test_learning_limits as learn
 from tests.application.test_learning_limits import (
     synthetic as synthetic,  # noqa: PLC0414 -- pytest fixture
 )
+from tests.clock import still_clock
 from tests.experiments.test_evidence_proposals import (
     BUILD_TABLES,
     FIXTURES,
@@ -234,7 +235,8 @@ def route_elsewhere(app, task, project):
     payload["settings_layers"] = [{"source": "request", "values": {"local_analysis_enabled": True}}]
     payload["inventory"]["candidates"][0]["guidance_options"] = []
     try:
-        decision = app.route(payload)
+        with still_clock():
+            decision = app.route(payload)
     finally:
         app.storage.deadline = None
     assert decision["status"] == "ready"

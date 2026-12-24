@@ -30,6 +30,7 @@ from jevdrill.integrations import development as development_module
 from jevdrill.integrations import experiments as container_module
 from jevdrill.storage import SQLiteStorage
 from tests.application.test_experiments import proposal as queue_proposal
+from tests.clock import still_clock
 from tests.experiments.test_development import Container
 from tests.experiments.test_development import development as development  # noqa: PLC0414
 from tests.experiments.test_development import provider as provider  # noqa: PLC0414
@@ -1123,7 +1124,8 @@ def test_policy_orders_nothing_for_another_objective(lifecycle):  # noqa: F811 -
             request_id=str(uuid4()),
             idempotency_key=str(uuid4()),
         )
-        result = app.route(value)
+        with still_clock():
+            result = app.route(value)
         app.storage.deadline = None
         assert result["status"] == "ready", result
         return [row["code"] for row in result["details"]["diagnostics"]]
