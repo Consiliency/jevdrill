@@ -94,7 +94,7 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > by three seats; SL-1b's words for Consiliency/jevdrill#78, its row of the
 > attached backlog, the lines cited in EC-EXPERIMENT-4's table and the lines
 > cited for the driver's two credentials were changed again by the pull request
-> that adds this clause.
+> that adds this clause, read by two seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context

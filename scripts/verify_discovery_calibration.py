@@ -1113,12 +1113,12 @@ def validate_study(study, protocol, authority=None, root=ROOT):
         OSError,
         IndexError,
         StopIteration,
-        OverflowError,
+        ArithmeticError,
         AttributeError,
         RecursionError,
     ):
-        # A record can hold numbers whose sum is too large for a float, or a list where a
-        # mapping belongs. Both are a malformed record, reported like the others.
+        # A record can hold numbers too large to add as floats or to multiply as decimals, or a
+        # list where a mapping belongs. All are a malformed record, reported like the others.
         errors.append("malformed or incomplete linked study")
     return sorted(set(errors))
 
