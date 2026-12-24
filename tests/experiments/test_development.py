@@ -737,7 +737,8 @@ def test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reser
     assert [row["execution_plan_id"] for row in kept] == [first["execution_plan_id"]]
     assert kept[0]["output"] == observed["body"]["choices"][0]["message"]["content"]
     assert second["execution_plan_id"] not in json.dumps(kept)
-    # Once the pause is over, the host's record says the same: incomplete, not completed.
+    # If the host next advances once the pause is over, its record says the same: incomplete.
+    # An advance during the pause cancels the run instead, and the partial observation is erased.
     service.settings = enabled_settings
     stored = service.execute(request | {"action": "advance"})["record"]
     assert stored["execution_status"] == "incomplete" and stored["receipt"] == receipt
