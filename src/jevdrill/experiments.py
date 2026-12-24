@@ -48,6 +48,10 @@ def _expires(value: str) -> int:
     return int(datetime.fromisoformat(value).timestamp() * 1000)
 
 
+def _in_time(record: Mapping[str, Any], now: int) -> bool:
+    return bool(record["observed_at_ms"] <= now < record["deadline_ms"])
+
+
 def _money(value: Mapping[str, str] | None) -> int:
     if value is None or value["currency"] != "USD":
         raise ContractError("experiment_raw_usd_cap_required")
@@ -272,7 +276,7 @@ class Experiments:
                     "harness_id",
                 )
             )
-            or not current["observed_at_ms"] <= self.clock() < current["deadline_ms"]
+            or not _in_time(current, self.clock())
             or self.storage.is_deleted(scope, current["task_id"])
             or not self.storage.experiment_context_current(
                 scope, current["comparison_experiment_id"]
@@ -283,7 +287,10 @@ class Experiments:
             authority = self._authorization(
                 scope, job["experiment"], job["background"], current["deadline_ms"]
             )
-            return bool(canonical_digest(authority) == current["authorization_digest"])
+            # The lookup takes time, so the clock is read again (#48).
+            return canonical_digest(authority) == current["authorization_digest"] and _in_time(
+                current, self.clock()
+            )
         except ContractError, OSError:
             return False
 
@@ -320,7 +327,7 @@ class Experiments:
         now = self.clock()
         if record["execution_status"] != "cancel_pending":
             try:
-                if now < record["observed_at_ms"] or now >= record["deadline_ms"]:
+                if not _in_time(record, now):
                     raise ContractError("experiment_deadline_or_clock_invalid")
                 if experiment is None or self.storage.is_deleted(scope, record["task_id"]):
                     raise ContractError("experiment_context_deleted")
@@ -335,6 +342,11 @@ class Experiments:
                     ready = self._readiness(experiment, authority, record["deadline_ms"])
                     if ready["upper_cost_microusd"] > record["reserved_microusd"]:
                         raise ContractError("experiment_cost_bound_increased")
+                    # The lookups take time, so the clock is read again before a start (#48). Not
+                    # before a poll: a call begun in time may still find the run finished.
+                    now = self.clock()
+                    if not _in_time(record, now):
+                        raise ContractError("experiment_deadline_or_clock_invalid")
                     following["record"]["execution_status"] = "running"
             except (ContractError, OSError) as error:
                 reasons.append(
