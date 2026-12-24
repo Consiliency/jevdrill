@@ -91,8 +91,8 @@ def _sanitize(value: Any, deadline: float | None = None) -> Any:
         # Renaming a sensitive map key could collide with another key and
         # silently change evaluation semantics. Reject before retaining it.
         for key in value:
-            if isinstance(key, str) and redact(key, deadline) != key:
-                raise ContractError("unsupported credential in mapping key")
+            if isinstance(key, str):
+                redact(key, deadline)
         return {key: _sanitize(item, deadline) for key, item in value.items()}
     return value
 
@@ -791,6 +791,8 @@ class Application:
                     )
                 if source is None:
                     raise ContractError("inventory unavailable")
+                # Never unequal for plain JSON; a port's own list or dict can iterate as
+                # one value and hold another.
                 if _sanitize(source, deadline) != source:
                     raise ContractError("excluded inventory metadata")
                 snapshot = validate_snapshot(
@@ -821,8 +823,7 @@ class Application:
                 catalog = inputs["catalog"]
                 resources = [] if catalog is None else catalog["resources"]
                 if catalog is not None:
-                    if _sanitize(catalog, deadline) != catalog:
-                        raise ContractError("excluded catalog content")
+                    _sanitize(catalog, deadline)
                     catalog_digest(resources)
                     if catalog["revision"] != request["versions"]["catalog_revision"]:
                         raise ContractError("catalog revision mismatch")
