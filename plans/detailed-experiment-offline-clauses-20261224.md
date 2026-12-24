@@ -67,7 +67,8 @@ interactive work is meant to come first.
   and finishes. Only then is the place free: the immediate run is refused until
   the whole background run is over.
 - *Otherwise* the host must cancel the waiting run, or advance it after its
-  deadline, or its task must be deleted. Time alone frees nothing. Canceling
+  deadline, or its task must be deleted. An `advance` whose own checks fail cancels it too.
+  Time alone frees nothing. Canceling
   does not give the reserved money back.
 - *Across projects too.* A place is counted by project and workspace or by
   harness (`storage.py:423`). A run waiting in one project can refuse an
@@ -144,7 +145,7 @@ runner refuse `prepare` with a code of its own, which stores nothing
 | `accepted`, during the runner's own checks, **and one of them fails** | **Canceled, not waiting; the reservation is kept** (`experiments.py:332`, `:336-342`). The second question is never reached, and the reason is the runner's. `DevelopmentRunner` gives `docker info` 1 second and its container check 2 (`development.py:810`, `:822`), so the busy machine that is being reported can itself cause this |
 | During the start, after the second check | **Canceled, not waiting.** `DevelopmentRunner.start` asks for authorization again (`src/jevdrill/integrations/development.py:892`) and refuses; a refused start is always canceled. The reason is `development_dispatch_not_authorized`, not contention |
 | Running, and the worker reaches its next check first | The next provider call is refused. The run ends `incomplete` and keeps what it had observed. The worker also checks after the last call, so a run with every candidate done can end `incomplete` |
-| Running, and the poll of that `advance` is refused or fails | Nothing is canceled on that call: it returns the poll's reason before the contention question. The next `advance` asks again |
+| Running, and the poll of that `advance` is refused or fails | Nothing is canceled on that call: it returns the poll's reason before the contention question. The next `advance` asks again. No new test shows this row |
 | Running, and `advance` polls it as still running before the worker has stopped | **Canceled, and what was observed is erased**: a canceled job's observations and results are cleared when it is saved (`development.py:677-682`). Paid results are lost |
 | Running at the poll, finished before the cancel | **The same loss**: the finished results are erased |
 | Ended before the poll | Stored as usual; nothing is canceled |
@@ -373,7 +374,7 @@ Add nine tests, with a small `background` and `stored` helper:
   text, whose words must not appear in the answer)
 - `test_a_waiting_background_run_holds_the_one_slot_until_it_is_canceled` (the
   immediate run is refused, then admitted and started once the host cancels the
-  waiting one)
+  waiting one; while that run is `running`, a third is refused too)
 
 #### `tests/experiments/test_development.py` (modify)
 Add three tests, with a small `background_dispatch` helper:
@@ -546,6 +547,7 @@ the named test fail, and undo it:
 | Drop the cancel after a poll | `…running_background_run_is_canceled…` and `…erases_what_was_observed` |
 | Cancel without polling first | `…ended_before_the_contention…` |
 | Leave `accepted` out of the runs counted at admission (`storage.py:421`) | `…holds_the_one_slot…` |
+| Leave `running` out of the same count | `…holds_the_one_slot…`, at its third run |
 | Drop the check in `authorize_dispatch` | `…report_during_a_call…` and `…arrives_during_the_start…` |
 | Ask for immediate runs too | `…immediate_run_is_not_asked…` |
 | Catch only `ContractError` and `OSError` | `…cannot_be_read…[…key_error]` |
@@ -560,8 +562,8 @@ show it.
 **What the prototype showed** (2026-12-24, Linux, a scratch copy of the base;
 nothing of it is committed). It was measured before
 `test_a_report_during_a_runners_check_that_fails_cancels_the_accepted_run` and
-the changed need of `…/immediate-runs` were added to this plan. Neither has been
-run, and SL-30's totals elsewhere in this plan are these plus that one case:
+the changed need of `…/immediate-runs` were added to this plan, and before the
+third run in the test on the slot. None of these has been run, and SL-30's totals elsewhere in this plan are these plus that one case:
 
 - SL-29 alone: the two verifier test files, 182 passed, with the totals 113,
   278, 247 and 64 clauses (50, 13, 1). Its two new native tests pass on the
@@ -575,8 +577,8 @@ run, and SL-30's totals elsewhere in this plan are these plus that one case:
   application and storage experiment tests passed on the first draft and were
   not run again on this one: the shared host had no room.
 - mypy and ruff were clean on the changed files.
-- Thirteen of the fourteen changes in the table above made their named test fail.
-  The one on a failed runner's check was not tried.
+- Thirteen of the fifteen changes in the table above made their named test fail.
+  The ones on a failed runner's check and on `running` in the count were not tried.
 - `OUTSIDE_ATTEMPT`, run by plain Node 24 on the host: the marker arrived with
   the listener open, and `sent` was false with it closed.
 
