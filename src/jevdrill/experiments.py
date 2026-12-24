@@ -189,6 +189,9 @@ class Experiments:
         if request["action"] == "inspect":
             return self._result(job)
         if request["action"] == "cancel":
+            if job is None:
+                # Never read again: a run admitted since then is not this call's to advance (#300).
+                return self._result(None)
             self.storage.cancel_experiment_execution(scope, identity)
             job = self.storage.experiment_execution(scope, identity)
         if job:
