@@ -23,6 +23,13 @@ DRY_RUN_DIAGNOSTIC = "dry_run_decision"
 # deletion removed its comparison (#212).
 NIL_TASK_ID = "00000000-0000-0000-0000-000000000000"
 NIL_EXPERIMENT_DIGEST = "0" * 64
+# The tables of the layout before versions, with their columns in the order the upgrade reads.
+FIRST_LAYOUT = {
+    "decisions": ("scope", "key", "digest", "decision_id", "bundle"),
+    "events": ("scope", "event_id", "digest", "payload"),
+    "tombstones": ("scope", "task_id"),
+    "deleted_tasks": ("scope", "task_id"),
+}
 
 
 class NotAStore(sqlite3.DatabaseError):
@@ -50,6 +57,7 @@ class SQLiteStorage:
 
     def _initialize_experiments(self) -> None:
         with self._connect(True) as connection:
+            self._require_store(connection)
             for statement in (
                 "CREATE TABLE IF NOT EXISTS experiment_proposals (scope TEXT, identity TEXT, dedup TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope,identity), UNIQUE(scope,dedup))",
                 "CREATE TABLE IF NOT EXISTS experiment_occurrences (scope TEXT, identity TEXT, task TEXT, PRIMARY KEY(scope,identity,task))",
@@ -743,20 +751,22 @@ class SQLiteStorage:
             connection.close()
 
     @staticmethod
-    def _require_store(connection: sqlite3.Connection) -> None:
-        """Raise unless the file is empty or has the tables of a layout this version opens."""
-        version = connection.execute("PRAGMA user_version").fetchone()[0]
+    def _require_store(connection: sqlite3.Connection) -> int:
+        """Give the version of the store, or 0 for an empty file; raise for any other file.
+
+        Called in a transaction, so that the version and the tables are of one moment.
+        """
+        version = int(connection.execute("PRAGMA user_version").fetchone()[0])
         if version > 4:
             raise ContractError("unsupported storage version")
-        tables = {
-            row[0]
-            for row in connection.execute(
-                "SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite~_%' ESCAPE '~'"
-            )
-        }
+        tables = dict(
+            connection.execute(
+                "SELECT name,type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite~_%' ESCAPE '~'"
+            ).fetchall()
+        )
         if version >= 1:
             # Every version since the first has these seven, made in one transaction.
-            known = tables >= {
+            known = tables.keys() >= {
                 "tasks",
                 "decisions_v1",
                 "retries",
@@ -768,61 +778,37 @@ class SQLiteStorage:
         elif version == 0 and not tables:
             known = connection.execute("PRAGMA application_id").fetchone()[0] == 0
         else:
-            # The layout before versions. `_initialize` reads these tables and drops them, and
-            # their names are common, so their columns must be as it reads them too.
-            columns = {
-                name: [row[1] for row in connection.execute(f"PRAGMA table_info({name})")]
-                for name in tables & {"decisions", "events", "tombstones"}
-            }
-            known = (
-                version == 0
-                and bool(columns)
-                and tables <= {*columns, "deleted_tasks"}
-                and all("scope" in names for names in columns.values())
-                and len(columns.get("decisions", range(5))) == 5
-                and len(columns.get("events", range(4))) == 4
-                and "task_id" in columns.get("tombstones", ["task_id"])
+            # The names are common and `_initialize` drops these tables, so all must match.
+            known = version == 0 and all(
+                kind == "table"
+                and name in FIRST_LAYOUT
+                and FIRST_LAYOUT[name]
+                == tuple(row[1] for row in connection.execute(f"PRAGMA table_info({name})"))
+                for name, kind in tables.items()
             )
         if not known:
             raise NotAStore("the file is not a jevdrill store")
+        return version
 
     def _look(self) -> None:
-        """Require a store or an empty file, and change nothing in a file that is neither (#299)."""
-        name = os.path.realpath(self.path)
-        if not os.path.exists(name + "-journal"):
-            with self._connect() as connection:
-                if os.path.exists(name + "-wal"):
-                    # The last connection to close would write this log back into the file.
-                    connection.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
-                self._require_store(connection)
-            return
-        # An unfinished transaction may be rolled back by the first connection that may write.
-        # One that may not refuses to read the file then, and `immutable` reads it as it stands.
-        for mode in ("mode=ro", "mode=ro&immutable=1"):
-            connection = sqlite3.connect(
-                f"{Path(name).as_uri()}?{mode}",
-                uri=True,
-                timeout=self._remaining(),
-                isolation_level=None,
-            )
-            try:
-                self._require_store(connection)
-                return
-            except sqlite3.OperationalError as error:
-                if error.sqlite_errorcode != sqlite3.SQLITE_READONLY_ROLLBACK:
-                    raise
-            finally:
-                connection.close()
+        """Require a store or an empty file before the log mode is set (#299).
+
+        SQLite itself first rolls back a transaction that the file's program left unfinished:
+        until then nobody can tell what the file holds.
+        """
+        with self._connect() as connection:
+            if os.path.exists(os.path.realpath(self.path) + "-wal"):
+                # The last connection to close would write this log back into the file.
+                connection.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
+            connection.execute("BEGIN")
+            self._require_store(connection)
 
     def _initialize(self) -> None:
         self._look()
         with self._connect() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
         with self._connect(True) as connection:
-            version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version > 4:
-                raise ContractError("unsupported storage version")
-            if version >= 1:
+            if self._require_store(connection) >= 1:
                 return
             statements = (
                 "CREATE TABLE tasks (scope TEXT, task TEXT, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(scope,task))",
@@ -894,6 +880,7 @@ class SQLiteStorage:
 
     def _initialize_discovery(self) -> None:
         with self._connect(True) as connection:
+            self._require_store(connection)
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS discovery_objectives (scope TEXT, objective TEXT, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(scope,objective))"
             )
@@ -911,6 +898,7 @@ class SQLiteStorage:
 
     def _initialize_learning(self) -> None:
         with self._connect(True) as connection:
+            self._require_store(connection)
             for statement in (
                 "CREATE TABLE IF NOT EXISTS learning_context (scope TEXT, task TEXT, decision_id TEXT, payload TEXT NOT NULL, PRIMARY KEY(scope,decision_id))",
                 "CREATE TABLE IF NOT EXISTS learning_evidence (scope TEXT, revision TEXT, created REAL, valid INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope,revision))",

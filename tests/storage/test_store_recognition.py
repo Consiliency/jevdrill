@@ -54,6 +54,13 @@ os._exit(0)
         ("CREATE TABLE events (id INTEGER, name TEXT, at TEXT, body TEXT)",),
         ("CREATE TABLE decisions (scope, key, digest, decision_id, bundle)", "CREATE TABLE n (x)"),
         ("CREATE TABLE tombstones (scope, name)",),
+        ("CREATE TABLE events (id INTEGER, scope TEXT, name TEXT, body TEXT)",),
+        (
+            "CREATE TABLE tombstones (scope, task_id, why)",
+            "CREATE TABLE deleted_tasks (title, body)",
+        ),
+        ("CREATE TABLE tombstones (scope, task_id)", "CREATE TABLE deleted_tasks (title, body)"),
+        ("CREATE TABLE a (scope, task_id)", "CREATE VIEW tombstones AS SELECT * FROM a"),
         # The versions a store has, in a file that is none.
         *(
             ("CREATE TABLE tasks (id INTEGER, title TEXT)", f"PRAGMA user_version = {version}")
@@ -105,22 +112,112 @@ def test_another_programs_unfinished_log_is_left(tmp_path):
         assert after[name] == before[name]
 
 
-def test_another_programs_unfinished_transaction_is_left(tmp_path):
-    """Reading such a file by the usual connection rolls the transaction back in it."""
+def interrupted(path, *statements, torn=False):
+    """Leave the files of a program that ended just before its commit removed the journal.
+
+    With `torn` the first page of the file was not written whole. Returns the file as it was
+    before the transaction."""
+    journal = path.with_name(path.name + "-journal")
+    with closing(sqlite3.connect(path, isolation_level=None)) as connection:
+        connection.execute("PRAGMA journal_mode = DELETE")
+        before = path.read_bytes()
+        connection.execute("PRAGMA synchronous = OFF")  # The journal is then whole at once.
+        connection.execute("BEGIN")
+        for statement in statements:
+            connection.execute(statement)
+        saved = journal.read_bytes()
+        connection.execute("COMMIT")
+    if torn:
+        with open(path, "r+b") as stream:
+            stream.seek(100)
+            stream.write(bytes(1000))
+    assert path.read_bytes() != before
+    journal.write_bytes(saved)
+    return before
+
+
+@pytest.mark.parametrize("statement", ["DROP TABLE notes", "CREATE TABLE more (x)"])
+@pytest.mark.parametrize("torn", [False, True])
+def test_another_programs_unfinished_transaction_is_only_rolled_back(tmp_path, statement, torn):
+    """SQLite finishes its own recovery; a file whose only table was being dropped is not empty."""
     path = tmp_path / "other.db"
-    ended(
-        path,
-        "CREATE TABLE notes (body TEXT)",
-        "PRAGMA cache_size = 1",
-        "BEGIN",
-        "INSERT INTO notes WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<200)"
-        " SELECT hex(zeroblob(2000)) FROM n",
-    )
+    write(path, "CREATE TABLE notes (body TEXT)")
+    before = interrupted(path, statement, torn=torn)
+    with pytest.raises(sqlite3.DatabaseError, match="not a jevdrill store"):
+        SQLiteStorage(path)
+    assert contents(path) == {"other.db": before}
+
+
+@pytest.mark.parametrize("torn", [False, True])
+def test_a_store_with_an_unfinished_transaction_is_recovered(tmp_path, torn):
+    path = tmp_path / "store.db"
+    SQLiteStorage(path).commit_decision(SCOPE, "key", canonical_digest(BUNDLE), BUNDLE)
+    interrupted(path, "DELETE FROM decisions_v1", "DROP TABLE policy_uses", torn=torn)
+    assert usable(path).load_replay(SCOPE, "decision") == BUNDLE
+
+
+def test_a_closed_file_with_an_empty_journal_gains_no_files(tmp_path):
+    path = tmp_path / "other.db"
+    write(path, "PRAGMA journal_mode = WAL", "CREATE TABLE notes (body TEXT)")
+    (tmp_path / "other.db-journal").touch()
     before = contents(path)
-    assert before["other.db-journal"]
     with pytest.raises(sqlite3.DatabaseError, match="not a jevdrill store"):
         SQLiteStorage(path)
     assert contents(path) == before
+
+
+def test_a_store_made_during_the_look_is_not_refused(tmp_path, monkeypatch):
+    """Another process makes the store after the version is read and before the tables are."""
+    path = tmp_path / "new.db"
+    write(path, "PRAGMA journal_mode = WAL")
+    connect, made = sqlite3.connect, []
+
+    def traced(*arguments, **options):
+        connection = connect(*arguments, **options)
+        if not made:
+            connection.set_trace_callback(make)
+        return connection
+
+    def make(statement):
+        if "sqlite_master" in statement and not made:
+            made.append(None)
+            made.append(SQLiteStorage(path))
+
+    monkeypatch.setattr(sqlite3, "connect", traced)
+    SQLiteStorage(path)
+    assert len(made) == 2
+
+
+def test_a_file_put_in_place_after_the_look_is_refused(tmp_path, monkeypatch):
+    path, other = tmp_path / "new.db", tmp_path / "other.db"
+    write(other, "PRAGMA journal_mode = WAL", "CREATE TABLE notes (body TEXT)")
+    before = other.read_bytes()
+    look = SQLiteStorage._look
+
+    def replaced(store):
+        look(store)
+        os.replace(other, path)
+
+    monkeypatch.setattr(SQLiteStorage, "_look", replaced)
+    with pytest.raises(sqlite3.DatabaseError, match="not a jevdrill store"):
+        SQLiteStorage(path)
+    assert path.read_bytes() == before
+
+
+def test_every_connection_is_given_the_path_itself(tmp_path, monkeypatch):
+    """A URI made from a Windows network path has a host in it, which SQLite refuses."""
+    path = tmp_path / "store.db"
+    SQLiteStorage(path)
+    (tmp_path / "store.db-journal").touch()
+    connect, given = sqlite3.connect, []
+
+    def record(database, **options):
+        given.append((database, options.get("uri", False)))
+        return connect(database, **options)
+
+    monkeypatch.setattr(sqlite3, "connect", record)
+    SQLiteStorage(path)
+    assert set(given) == {(path, False)}
 
 
 def usable(path):
