@@ -57,8 +57,7 @@ RUNTIME_FAULTS = {
     "engine_not_linux": "development_resources_unavailable",
     "probe_fails": "development_container_unavailable",
 }
-# What a `docker info` that exits 0 prints when its JSON is not an engine's: no object, or a count
-# that is not a whole number. Each reads `development_runtime_unavailable`.
+# Docker engine details must be an object with integer resource counts.
 MALFORMED_ENGINES = {
     "null": None,
     "boolean": True,
@@ -66,6 +65,7 @@ MALFORMED_ENGINES = {
     "string": "linux",
     "array": [ENGINE],
     "empty_array": [],
+    "low_cpu_and_malformed_memory": ENGINE | {"NCPU": 1, "MemTotal": None},
 } | {
     f"{name}_{label}": ENGINE | {name: value}
     for name in ("NCPU", "MemTotal")
@@ -76,6 +76,7 @@ MALFORMED_ENGINES = {
         "string": str(4 * GIB),
         "array": [4 * GIB],
         "object": {"value": 4 * GIB},
+        "whole_float": float(4 * GIB),
         "fraction": 4 * GIB + 0.5,
         "nan": float("nan"),
         "infinity": float("inf"),
@@ -580,9 +581,16 @@ def test_prepare_refused_without_a_container_runtime(development, monkeypatch, f
 
 
 @pytest.mark.parametrize(
-    ("printed", "reason"),
+    ("stdout", "reason"),
     [
-        pytest.param(engine, reason, id=name)
+        pytest.param(
+            b"[" * 100_000 + b"]" * 100_000,
+            "development_runtime_unavailable",
+            id="deeply_nested",
+        ),
+    ]
+    + [
+        pytest.param(json.dumps(engine).encode(), reason, id=name)
         for engines, reason in (
             (MALFORMED_ENGINES, "development_runtime_unavailable"),
             (INSUFFICIENT_ENGINES, "development_resources_unavailable"),
@@ -591,22 +599,21 @@ def test_prepare_refused_without_a_container_runtime(development, monkeypatch, f
     ],
 )
 def test_docker_info_that_is_malformed_or_insufficient_is_refused_before_the_probe(
-    development, monkeypatch, printed, reason
+    development, monkeypatch, stdout, reason
 ):
-    """Consiliency/jevdrill#200: JSON from `docker info` that describes no engine is a refusal, not
-    an exception, and an engine that is too small keeps its own reason. Neither is probed."""
+    """Consiliency/jevdrill#200. Refuse malformed output and inadequate engines before probing."""
     service, runner, request, proposal, _, now, observed = development
     assert type(runner.container) is Container and runner.base_url.startswith("http://127.0.0.1:")
     del runner._runtime  # The fixture's replacement; the product's own check runs below.
     experiment = proposal["proposal"]["experiment"]
     deadline = now[0] + experiment["limits"]["max_duration_ms"]
-    engine, calls, probes, others = [printed], [], [], []
+    calls, probes, others = [], [], []
 
     def run(command, **kwargs):
         calls.append(command)
         if command != DOCKER_INFO:
             pytest.fail("a process other than `docker info` was started")
-        return SimpleNamespace(returncode=0, stdout=json.dumps(engine[0]).encode())
+        return SimpleNamespace(returncode=0, stdout=stdout)
 
     def popen(*args, **kwargs):
         others.append(args)
@@ -625,7 +632,7 @@ def test_docker_info_that_is_malformed_or_insufficient_is_refused_before_the_pro
     assert calls == [DOCKER_INFO] * 2 and probes == []
     assert observed["requests"] == [] and others == []
     # With a sound engine the same admission is recorded: nothing else refused it.
-    engine[0] = ENGINE
+    stdout = json.dumps(ENGINE).encode()
     assert service.execute(request)["status"] == "recorded"
     assert calls == [DOCKER_INFO] * 3 and probes == [[[1]]]
     assert observed["requests"] == [] and others == []

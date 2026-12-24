@@ -811,13 +811,16 @@ class DevelopmentRunner:
             )
         except subprocess.TimeoutExpired:
             raise ContractError("development_runtime_check_timed_out") from None
-        info = json.loads(result.stdout) if result.returncode == 0 else {}
+        try:
+            info = json.loads(result.stdout) if result.returncode == 0 else {}
+        except ValueError, RecursionError:
+            raise ContractError("development_runtime_unavailable") from None
         if type(info) is not dict:
             raise ContractError("development_runtime_unavailable")
         if info.get("OSType") != "linux":
             raise ContractError("development_resources_unavailable")
         cpus, memory = info.get("NCPU", 0), info.get("MemTotal", 0)
-        # Docker prints both as whole numbers; `type` also refuses booleans, NaN and infinities.
+        # Docker reports integer counts. An exact type check also rejects booleans.
         if type(cpus) is not int or type(memory) is not int:
             raise ContractError("development_runtime_unavailable")
         if cpus < 2 or memory < 2 * 1024**3:
