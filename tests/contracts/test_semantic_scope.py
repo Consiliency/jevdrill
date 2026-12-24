@@ -127,3 +127,25 @@ def test_a_recovered_discovery_has_guidance_exactly_when_its_status_says_so(
             "artifacts": [],
         }
     check_both(tmp_path, contract, value, accepted)
+
+
+def test_a_receipts_acceptance_checks_may_have_any_names(tmp_path):
+    result = {
+        "execution_plan_id": "11111111-1111-4111-8111-111111111111",
+        "status": "completed",
+        "measurements": [],
+        "acceptance_checks": {"envelope": True, "guidance_refs": True, "share_user_wide": True},
+        "evaluator_ref": "evaluator",
+        "rubric_revision": "1",
+    }
+    value = {
+        "schema_version": "1",
+        "dispatch_token": "22222222-2222-4222-8222-222222222222",
+        "experiment_digest": "0" * 64,
+        "host_status": "completed",
+        "cleanup_verified": True,
+        "candidates": [result],
+        "preferred_plan_id": None,
+        "preference_reason": None,
+    }
+    check_both(tmp_path, "ExperimentHostReceipt", value, True)
