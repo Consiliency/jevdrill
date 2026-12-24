@@ -76,6 +76,7 @@
       "tests/context/test_sanitizer_invariants.py::test_i1_i5_matrix_entries_are_returned_unchanged_or_refused_and_the_count_is_fixed",
       "tests/context/test_sanitizer_invariants.py::test_i2_a_label_then_an_operator_is_refused_in_every_presentation",
       "tests/privacy/test_sink_proof.py::test_a_refused_text_reaches_no_judge_and_no_storage",
+      "tests/privacy/test_sink_proof.py::test_the_sample_reaches_every_matrix_label_at_every_boundary",
       "tests/privacy/test_sink_proof.py::test_a_returned_text_reaches_the_judge_and_storage",
       "tests/privacy/test_sink_proof.py::test_refused_inventory_or_catalog_text_is_a_stored_failure_with_the_fixed_code",
       "tests/privacy/test_sink_proof.py::test_the_other_checked_entry_points_refuse_before_any_effect",
