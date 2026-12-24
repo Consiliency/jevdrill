@@ -142,15 +142,30 @@ def test_missing_failed_canceled_corrected_and_unknown_observations(tmp_path):
         4,
         done["event_id"],
     )
+    canceled = str(uuid4())
     report(
         app,
         scope,
         context,
-        str(uuid4()),
+        canceled,
         {"kind": "lifecycle", "event_type": "canceled", "applied_plan_id": None, "reason": None},
         5,
     )
-    groups = aggregate_observations(app.storage.learning_observations(scope))
+    observations = app.storage.learning_observations(scope)
+    groups = aggregate_observations(observations)
+    # Each outcome belongs to its own run: equal totals alone would not show two labels swapped.
+    assert {o["source"]["execution_run_id"]: o["status"] for o in observations} == {
+        run: "failed",
+        canceled: "canceled",
+    }
+    by_run = {s["execution_run_id"]: g for g in groups for s in g["sources"]}
+    assert len(groups) == len(by_run) == 2
+    for identity, outcome in ((run, "failed"), (canceled, "canceled")):
+        counted = {
+            name: by_run[identity][name + "_count"]
+            for name in ("completed", "failed", "canceled", "incomplete")
+        }
+        assert counted == dict.fromkeys(counted, 0) | {outcome: 1}
     assert sum(g["failed_count"] for g in groups) == 1
     assert sum(g["canceled_count"] for g in groups) == 1
     assert sum(g["completed_count"] for g in groups) == 0
@@ -165,6 +180,14 @@ def test_missing_failed_canceled_corrected_and_unknown_observations(tmp_path):
 def test_substitution_preference_and_evaluation_are_distinct(tmp_path):
     app, scope, context, decision = case(tmp_path)
     run = str(uuid4())
+
+    def outcomes():
+        (counted,) = aggregate_observations(app.storage.learning_observations(scope))
+        names = ("substituted", "retained", "declined", "accepted", "rejected")
+        return {name for name in names if counted[name + "_count"]}
+
+    # Counted after each report, so that no label can stand in for another.
+    assert outcomes() == set()
     report(
         app,
         scope,
@@ -177,6 +200,7 @@ def test_substitution_preference_and_evaluation_are_distinct(tmp_path):
             "reason": "host substitution",
         },
     )
+    assert outcomes() == {"substituted"}
     report(
         app,
         scope,
@@ -185,6 +209,7 @@ def test_substitution_preference_and_evaluation_are_distinct(tmp_path):
         {"kind": "host_choice", "selected_run_id": str(uuid4()), "reason": "decline"},
         2,
     )
+    assert outcomes() == {"substituted", "declined"}
     report(
         app,
         scope,
@@ -199,6 +224,7 @@ def test_substitution_preference_and_evaluation_are_distinct(tmp_path):
         },
         3,
     )
+    assert outcomes() == {"substituted", "declined", "rejected"}
     group = aggregate_observations(app.storage.learning_observations(scope))[0]
     assert group["substituted_count"] == group["declined_count"] == group["rejected_count"] == 1
     assert group["conditions"]["applied_configuration"] == "unknown"
@@ -287,24 +313,30 @@ def test_incompatible_contexts_never_aggregate_across_domains(tmp_path, dimensio
 
 
 def test_metric_revisions_units_methods_remain_separate(tmp_path):
-    app, scope, context, _ = case(tmp_path)
-    report(
-        app,
-        scope,
-        context,
-        str(uuid4()),
-        {
-            "kind": "usage",
-            "measurements": [
-                measurement(),
-                measurement(version="v2"),
-                measurement(unit="bytes"),
-                dict(measurement(), method="estimate-v2"),
-            ],
-        },
-    )
-    group = aggregate_observations(app.storage.learning_observations(scope))[0]
+    app, scope, context, decision = case(tmp_path)
+    run = str(uuid4())
+    reported = [
+        measurement(),
+        measurement(version="v2"),
+        measurement(unit="bytes"),
+        dict(measurement(), method="estimate-v2"),
+    ]
+    report(app, scope, context, run, {"kind": "usage", "measurements": reported})
+    observations = app.storage.learning_observations(scope)
+    group = aggregate_observations(observations)[0]
     assert len(group["metrics"]) == 4
+    # From an objective's assessment back to the measurements it rests on: its group, the group's
+    # source run and observation, and in that observation the measurements as reported.
+    (assessment,) = assess_objectives([group], [decision["details"]["optimization_objective"]])
+    assert assessment["group_ids"] == [group["group_id"]]
+    assert [s["execution_run_id"] for s in group["sources"]] == [run]
+    sources = {o["observation_ref"]: o for o in observations}
+    (reference,) = group["observation_refs"]
+    assert sources[reference]["source"] == group["sources"][0]
+    assert sources[reference]["measurements"] == reported
+    assert sorted(map(canonical_digest, reported)) == sorted(
+        canonical_digest(m["metric_definition"]) for m in group["metrics"]
+    )
 
 
 def test_source_digest_recheck_prevents_deleted_analysis_commit(tmp_path):
