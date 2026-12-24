@@ -246,6 +246,28 @@ def test_reduction_runs_only_after_every_native_job_succeeded(phase, native, var
     assert "if" not in steps[reduce]
 
 
+def test_route_selects_the_node_that_contracts_selects():
+    """Both run the shared fixtures through Node (Consiliency/jevdrill#72)."""
+
+    def selected(phase, job):
+        workflow = yaml.safe_load((ROOT / ".github/workflows" / f"{phase}.yml").read_text())
+        steps = workflow["jobs"][job]["steps"]
+        found = [
+            index
+            for index, step in enumerate(steps)
+            if step.get("uses", "").startswith("actions/setup-node@")
+        ]
+        assert len(found) == 1, phase
+        # Before the first use of Node.
+        install = next(index for index, step in enumerate(steps) if step.get("run") == "npm ci")
+        assert found[0] < install, phase
+        return steps[found[0]]
+
+    contracts = selected("contracts", "platform")
+    assert contracts["with"] == {"node-version": "22"}
+    assert selected("route", "native") == contracts
+
+
 def test_verifier_outputs_are_ignored_by_git():
     ignored = (ROOT / ".gitignore").read_text().splitlines()
     assert "evidence/ROUTE/platforms/" in ignored
