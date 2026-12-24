@@ -22,7 +22,7 @@ The pull request that first held this work was closed and replaced by a reviewed
 
 ## Existing research
 
-Source discovery, versioned ingestion, model triage, independent domain review and paired evaluation for a prospective Jev advisor router. Research began on 2026-09-26. No discovered skill has earned validated admission. The catalog, reviews and working notes are not published.
+Source discovery, versioned ingestion, model triage, independent domain review and paired evaluation for a prospective Jev advisor router. Research began on 2026-09-26. No discovered skill has earned validated admission: a four-fixture paired pilot showed no incremental benefit, with both arms passing 12 of 12 checks. The catalog, reviews and working notes are not published.
 
 What is published:
 
