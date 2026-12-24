@@ -268,7 +268,7 @@ def test_text_of_prepare_that_is_no_reason_is_not_returned(setup, step, text):
     result = service.execute(
         request | {"action": "advance" if step == "first_advance" else "admit"}
     )
-    assert (result["status"], result["reasons"]) == ("denied", ["experiment_readiness_invalid"])
+    assert (result["status"], result["reasons"]) == ("denied", ["experiment_runner_text_refused"])
     assert text not in json.dumps(result)
     if step == "admission":
         assert stored(service, request) is None

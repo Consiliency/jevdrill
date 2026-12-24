@@ -155,7 +155,7 @@ class Experiments:
         except ContractError as error:
             if _READINESS_REASON.fullmatch(str(error)):
                 raise
-            raise ContractError("experiment_readiness_invalid") from None
+            raise ContractError("experiment_runner_text_refused") from None
         ready = parse_contract("ExperimentReadiness", answer).payload()
         if _expires(ready["expires_at"]) < deadline:
             raise ContractError("experiment_readiness_expired")

@@ -485,6 +485,7 @@ The code has five more reasons at this place that a store written by this versio
 |`experiment_authority_changed`|Any field of the permission changed|
 |For `accepted`, the readiness checks|As above|
 |`experiment_cost_bound_increased`|The top cost is above `reserved_microusd`|
+|For `accepted`, `experiment_concurrency_exhausted`|The runner's `max_concurrency`, as the readiness before the start gives it, is reached by its other runs ("How the limits are counted"). As with every failed run check the run is canceled for good, and what it reserved still counts|
 
 The code has one more reason at this place that a store written by this version does not give, `experiment_context_deleted`: a deletion makes the run `cancel_pending` in its own step (read in the code).
 
@@ -609,6 +610,7 @@ Exit 4 does not say whether the runner got the call or something was written. `s
 - A run's `reserved_microusd` is counted from admission. A canceled run, and one whose task was deleted, still count.
 - The total may not pass `total_spend_microusd`, nor the day's sum the smaller `daily_spend` of the comparison and the permission. The day's sum starts again at the UTC day. Both are per project and workspace.
 - Runs at once are one count of the unfinished runs that are of the project and workspace or have the same `harness_id`: those that are `accepted`, `running` or `cancel_pending`. The limit is the smaller `max_concurrency` of the comparison and the readiness. The deletion of its task frees the place of a run that was `accepted`, and a run that was `completed` or `incomplete` takes none. A run that was `running` or `cancel_pending` keeps its place until it is `canceled`.
+- Just before a start the runs at once are counted again, in the same step that writes `running`: the other runs with the same `harness_id` that are `running`, or `cancel_pending` and still keep a place. The limit is then the `max_concurrency` of the readiness alone. A run that is only `accepted` is not counted, nor is one with another `harness_id`, even if the same runner serves it (`tests/experiments/test_dispatch_guards.py`).
 - The counts are kept in the one store the file names. They count top costs the runner states, not money spent.
 
 Read in the code: `admit_experiment` and `_cancel_experiment` in `src/jevdrill/storage.py`. `test_spend_reservations_survive_deletion_and_daily_rollover`, in its own process.
