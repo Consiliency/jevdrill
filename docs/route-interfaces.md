@@ -17,6 +17,10 @@ stable across moves while workspaces isolate execution.
 | `TokenCounter` | `count(text, model_revision)` | Count complete routed text against the exact selected revision. |
 | `JudgmentPort` | `judge(task, candidates, deadline)` | Judge only offered candidates before the shared deadline. Rows that a fixed constraint already excludes are not sent, and the capacity they free is not refilled. |
 
+When filtering removes rows, duplicate IDs are checked on the original bounded batch.
+The built-in or explicitly supplied `JevAdapter` applies its own limits, including
+any spending ceiling, to that batch. The judgment record binds only the rows sent.
+
 Database and provider effects do not enter pure routing. Missing values remain
 explicit in the BAML contracts; adapters must not invent a readiness result.
 

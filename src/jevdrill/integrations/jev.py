@@ -85,7 +85,9 @@ class JevAdapter:
         policy: Mapping[str, Any] | None = None,
         on_event: Callable[[object], None] | None = None,
     ) -> None:
-        self.policy = None if policy is None else parse_contract("JudgmentPolicy", policy).payload()
+        self.policy: Mapping[str, Any] | None = (
+            None if policy is None else parse_contract("JudgmentPolicy", policy).payload()
+        )
         self.on_event = on_event
 
     def bounded_candidates(
@@ -103,11 +105,20 @@ class JevAdapter:
                 remaining -= tokens
         return tuple(selected)
 
-    def check_batch(self, task: str, candidates: tuple[Mapping[str, Any], ...]) -> None:
-        """Validate candidate identities and budgets before dispatch."""
+    def check_batch(
+        self, task: str, candidates: tuple[Mapping[str, Any], ...]
+    ) -> Mapping[str, Any]:
+        """Validate the adapter policy, candidate identities and budgets before dispatch."""
         policy = self.policy
-        if policy is None:
+        if policy is None or not policy["enabled"] or not policy["cloud_allowed"]:
             raise ContractError("judgment not authorized")
+        if policy["function_revision"] != JUDGMENT_FUNCTION_REVISION:
+            raise ContractError("legacy judgment policy cannot dispatch current template")
+        if (
+            policy["model_revision"] != "jev-latest"
+            or policy["token_counter_revision"] != "utf8-bytes-upper-bound-v1"
+        ):
+            raise ContractError("unsupported judgment model or token counter revision")
         if len(candidates) > min(policy["max_calls"], policy["max_candidates"]):
             raise ContractError("judgment call budget exceeded")
         if len({row["candidate_id"] for row in candidates}) != len(candidates):
@@ -135,23 +146,14 @@ class JevAdapter:
             ) * Decimal(rates["output_rate"]) * len(candidates)
             if estimate > Decimal(ceiling["amount"]):
                 raise ContractError("judgment spend budget exceeded")
+        return policy
 
     def judge(
         self, task: str, candidates: tuple[Mapping[str, Any], ...], deadline: float
     ) -> Mapping[str, Any]:
         if deadline <= monotonic():
             raise ContractError("judgment deadline expired")
-        policy = self.policy
-        if policy is None or not policy["enabled"] or not policy["cloud_allowed"]:
-            raise ContractError("judgment not authorized")
-        if policy["function_revision"] != JUDGMENT_FUNCTION_REVISION:
-            raise ContractError("legacy judgment policy cannot dispatch current template")
-        if (
-            policy["model_revision"] != "jev-latest"
-            or policy["token_counter_revision"] != "utf8-bytes-upper-bound-v1"
-        ):
-            raise ContractError("unsupported judgment model or token counter revision")
-        self.check_batch(task, candidates)
+        policy = self.check_batch(task, candidates)
         results: dict[str, bool] = {}
         measurements: dict[str, list[dict[str, Any]]] = {}
 

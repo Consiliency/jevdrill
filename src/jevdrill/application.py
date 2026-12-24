@@ -889,7 +889,8 @@ class Application:
                         for row in offered
                         if not fixed_exclusion_reasons(request, row, row["cost"])
                     ]
-                    judge = self.judgments or JevAdapter(policy, observe)
+                    batch_validator = JevAdapter(policy, observe)
+                    judge = self.judgments or batch_validator
                     try:
                         if (
                             policy["model_revision"]
@@ -914,7 +915,6 @@ class Application:
                             },
                             sort_keys=True,
                         )
-                        batch_validator = JevAdapter(policy)
                         public = batch_validator.bounded_candidates(task_text, public)
                         if not public:
                             raise ContractError("required judgment context exceeds budget")
@@ -922,9 +922,11 @@ class Application:
                         offered = [row for row in offered if row["candidate_id"] in selected_ids]
                         offered_ids = {row["candidate_id"] for row in offered}
                         if offered_ids != selected_ids:
-                            # A smaller batch must not mask a duplicate or an exceeded ceiling.
-                            if self.judgments is None:
-                                batch_validator.check_batch(task_text, public)
+                            # The actual adapter may have stricter limits than the request.
+                            if isinstance(judge, JevAdapter):
+                                judge.check_batch(task_text, public)
+                            elif len(selected_ids) != len(public):
+                                raise ContractError("duplicate judgment candidate")
                             public = tuple(
                                 row for row in public if row["candidate_id"] in offered_ids
                             )

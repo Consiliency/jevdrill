@@ -10,7 +10,7 @@ import pytest
 from jevdrill.application import Application
 from jevdrill.context import redact
 from jevdrill.contracts import ContractError, canonical_digest, parse_contract
-from jevdrill.integrations.jev import JUDGMENT_CANDIDATE_FIELDS, candidate_request_shape
+from jevdrill.integrations.jev import JUDGMENT_CANDIDATE_FIELDS, JevAdapter, candidate_request_shape
 from jevdrill.storage import SQLiteStorage
 
 
@@ -627,6 +627,9 @@ def excluded_reasons(result):
             "provider_not_allowed",
         ),
         ({}, {}, EXCLUDED, "completion_time_limit"),
+        ({}, {}, {"completion_time_ms": None}, "completion_time_unknown"),
+        ({}, {}, {"expires_at": "2026-01-02T00:00:00Z"}, "unavailable"),
+        ({}, {"rates": rates("1") | {"subscription_multiplier": "1"}}, {}, "adjustment_unknown"),
         (
             {"execution_token_limits": {"input_tokens": 100, "output_tokens": 100}},
             {"execution_token_limits": {"input_tokens": 100, "output_tokens": 100}},
@@ -648,6 +651,11 @@ def excluded_reasons(result):
 def test_fixed_exclusion_is_not_judged(tmp_path, constraints, feasible, changes, reason):
     value = offers(a=changes, b=feasible)
     value["request"]["hard_constraints"].update(constraints)
+    if reason == "adjustment_unknown":
+        value["request"]["optimization_objective"]["routing_cost_basis"] = "adjusted"
+        value["settings_layers"] = [
+            {"source": "user", "values": {"routing_cost_basis": "adjusted"}}
+        ]
     if reason == "acceptance_unproven":
         value["request"]["optimization_objective"]["acceptance_requirements"] = [
             {
@@ -661,7 +669,7 @@ def test_fixed_exclusion_is_not_judged(tmp_path, constraints, feasible, changes,
     result = Application(SQLiteStorage(tmp_path / "route.db"), judgments=judge).route(value)
     assert judge.sent == ["b"]
     assert result["execution_plan"]["model_id"] == "model-b"
-    assert excluded_reasons(result) == {"a": [reason, "quality_unknown_or_insufficient"]}
+    assert excluded_reasons(result) == {"a": sorted([reason, "quality_unknown_or_insufficient"])}
 
 
 @pytest.mark.parametrize("known", [False, True])
@@ -708,10 +716,14 @@ def test_capacity_freed_by_an_excluded_row_is_not_refilled(tmp_path, bound):
     assert excluded_reasons(result)["c"] == ["quality_unknown_or_insufficient"]
 
 
+@pytest.mark.parametrize("adapter", ["builtin", "injected", "custom"])
+@pytest.mark.parametrize("mixed", [False, True])
 def test_exclusion_does_not_hide_duplicate_judgment_candidates(
-    tmp_path, discovery_inputs, monkeypatch
+    tmp_path, discovery_inputs, monkeypatch, adapter, mixed
 ):
-    value = offers({"max_candidates": 3, "max_calls": 3}, a=EXCLUDED)
+    value = offers(
+        {"max_candidates": 4, "max_calls": 4}, a=EXCLUDED, **({"b": {}} if mixed else {})
+    )
     value["catalog"] = discovery_inputs["catalog"]
     resource = value["catalog"]["resources"][0]
     option = {
@@ -723,8 +735,29 @@ def test_exclusion_does_not_hide_duplicate_judgment_candidates(
         "token_count": None,
     }
     value["inventory"]["candidates"][0]["guidance_options"] = [option, option]
-    monkeypatch.setattr("jevdrill.integrations.jev.JudgeCandidate", lambda *a, **kw: pytest.fail())
-    result = Application(SQLiteStorage(tmp_path / "route.db")).route(value)
+    judge = None
+    if adapter == "injected":
+        judge = JevAdapter(value["judgment_policy"])
+    elif adapter == "custom":
+        judge = RecordingJudge(error=AssertionError("unexpected call"))
+    monkeypatch.setattr(
+        "jevdrill.integrations.jev.JudgeCandidate", lambda *a, **kw: pytest.fail("unexpected call")
+    )
+    result = Application(SQLiteStorage(tmp_path / "route.db"), judgments=judge).route(value)
+    assert result["status"] == "routing_failed"
+    assert result["error_code"] == "judgment failed without verified fallback"
+
+
+@pytest.mark.parametrize(
+    "limits,second", [({"max_calls": 1}, {}), ({"cloud_allowed": False}, EXCLUDED)]
+)
+def test_injected_adapter_still_checks_its_own_policy(tmp_path, monkeypatch, limits, second):
+    value = offers(a=EXCLUDED, b=second)
+    judge = JevAdapter(value["judgment_policy"] | limits)
+    monkeypatch.setattr(
+        "jevdrill.integrations.jev.JudgeCandidate", lambda *a, **kw: pytest.fail("unexpected call")
+    )
+    result = Application(SQLiteStorage(tmp_path / "route.db"), judgments=judge).route(value)
     assert result["status"] == "routing_failed"
     assert result["error_code"] == "judgment failed without verified fallback"
 
