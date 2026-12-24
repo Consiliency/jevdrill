@@ -709,7 +709,7 @@ def test_documented_provider_context_cannot_be_replaced_by_request_bytes():
 
 
 def test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation(development):
-    service, runner, request, _, _, _, observed = development
+    service, runner, request, proposal, _, _, observed = development
     record = dispatch(development)
     observed["delay"] = 0.3
     with ThreadPoolExecutor() as pool:
@@ -728,6 +728,21 @@ def test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reser
         ]["reserved_microusd"]
         == record["reserved_microusd"]
     )
+    # The finished call is kept as a partial observation; no candidate is reported as compared.
+    first, second = proposal["proposal"]["experiment"]["candidate_plans"]
+    assert receipt["candidates"] == []
+    kept = runner.retained_observations(
+        record | {"execution_status": "incomplete", "receipt": receipt}
+    )["observations"]
+    assert [row["execution_plan_id"] for row in kept] == [first["execution_plan_id"]]
+    assert kept[0]["output"] == observed["body"]["choices"][0]["message"]["content"]
+    assert second["execution_plan_id"] not in json.dumps(kept)
+    # Once the pause is over, the host's record says the same: incomplete, not completed.
+    service.settings = enabled_settings
+    stored = service.execute(request | {"action": "advance"})["record"]
+    assert stored["execution_status"] == "incomplete" and stored["receipt"] == receipt
+    assert runner.retained_observations(stored)["observations"] == kept
+    assert len(observed["requests"]) == 1
 
 
 def immediate_request(development):

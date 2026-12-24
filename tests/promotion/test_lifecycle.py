@@ -343,6 +343,65 @@ def test_regression_restores_only_current_verified_previous_policy(setup):
     assert ordering(service, request)["status"] == "blocked"
 
 
+def test_a_regression_does_not_restore_a_previous_policy_that_went_stale_first(setup):
+    """The previous version is stale before the rollback, so the rollback has nothing to restore."""
+    service, request, _, evidence, now = setup
+    evaluate(setup)
+    action(service, request, "promote")
+    second = copy.deepcopy(request)
+    second["policy_revision"] = second["definition"]["policy_revision"] = "two"
+    second["definition"]["baseline_policy_revision"] = "one"
+    for case in second["definition"]["cases"]:
+        case["related_group"] += "-new"
+    assert service.handle(second)["status"] == "recorded"
+    now[0] += timedelta(seconds=1)
+    assert action(service, second, "evaluate")["status"] == "recorded"
+    promoted = action(service, second, "promote")["record"]
+    assert promoted["policy_status"] == "active"
+    assert promoted["previous_policy_revision"] == "one"
+    previous = action(service, request, "inspect")["record"]
+    assert previous["policy_status"] == "evaluated"
+    evidence.health.update(one="stale", two="critical_regression")
+    assert ordering(service, second) == {"status": "blocked"}
+    suspended = action(service, second, "inspect")["record"]
+    assert suspended["policy_status"] == "suspended"
+    assert suspended["reasons"] == ["policy_critical_regression"]
+    # It was never made active, not even for a moment: its record is as it was.
+    assert action(service, request, "inspect")["record"] == previous
+    assert ordering(service, request) == {"status": "blocked"}
+
+
+def test_a_task_outside_the_rollout_cohort_is_not_ordered_and_uses_no_route(setup):
+    service, request, authority, _, _ = setup
+    scope, definition = request["scope"], request["definition"]
+    evaluate(setup)
+
+    def cohort(task):
+        return int(canonical_digest([canonical_digest(definition), task])[:16], 16) % 10000
+
+    tasks = sorted((str(uuid4()) for _ in range(21)), key=cohort)
+    # The share is a task's own cohort, so that task is the first one outside it.
+    share = cohort(tasks[10])
+    inside = [task for task in tasks if cohort(task) < share]
+    outside = [task for task in tasks if cohort(task) >= share]
+    assert inside and tasks[10] in outside
+    authority.update(rollout_basis_points=share, max_routes=len(tasks))
+    assert action(service, request, "promote")["record"]["policy_status"] == "active"
+
+    def answers(selected):
+        return [
+            service.ordering(
+                scope, definition["task_group"], definition["objective"], str(uuid4()), task
+            )
+            for task in selected
+        ]
+
+    assert answers(outside) == [{"status": "inactive"}] * len(outside)
+    assert action(service, request, "inspect")["record"]["used_routes"] == 0
+    assert [a["status"] for a in answers(inside)] == ["ready"] * len(inside)
+    assert action(service, request, "inspect")["record"]["used_routes"] == len(inside)
+
+
 def test_concurrent_routes_cannot_exceed_rollout_cap(setup):
     service, request, authority, _, _ = setup
     evaluate(setup)
@@ -368,6 +427,19 @@ def test_promotion_authority_cannot_cross_declared_scope(setup, field):
         authority["scope"], **{field: "report" if field == "operation" else "other"}
     )
     assert action(service, request, "promote")["reasons"] == ["policy_promotion_not_authorized"]
+
+
+def test_promotion_authority_cannot_cross_project_or_workspace(setup):
+    service, request, authority, _, _ = setup
+    evaluated = evaluate(setup)["record"]
+    own = authority["scope"]
+    for field in ("project_id", "workspace_id"):
+        authority["scope"] = own | {field: str(uuid4())}
+        refused = action(service, request, "promote")
+        assert refused["reasons"] == ["policy_promotion_not_authorized"], field
+        assert refused["record"] == evaluated
+    authority["scope"] = own
+    assert action(service, request, "promote")["record"]["policy_status"] == "active"
 
 
 def test_optout_only_invalidates_policies_using_the_affected_task(setup):
