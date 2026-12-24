@@ -2536,14 +2536,26 @@ class SQLiteStorage:
 
     def recover_artifacts(self) -> None:
         # A short write transaction serializes replacement with deletion.
+        blocked: OSError | None = None
         with self._connect(True) as connection:
             deleted = connection.execute(
                 "SELECT artifacts.scope,artifact_id FROM artifacts JOIN tasks ON artifacts.scope=tasks.scope AND artifacts.task=tasks.task WHERE tasks.deleted=1 OR artifacts.retention='retired'"
             ).fetchall()
             for pair, identity in deleted:
                 directory = self._artifact_directory(pair)
-                (directory / identity).unlink(missing_ok=True)
-                (directory / (identity + ".pending")).unlink(missing_ok=True)
+                try:
+                    (directory / identity).unlink(missing_ok=True)
+                    (directory / (identity + ".pending")).unlink(missing_ok=True)
+                except OSError as error:
+                    # One file that cannot be removed keeps its row, for the next pass, and the
+                    # other items are finished first. The call still fails (#22). Content still
+                    # held in the row goes now, and so is not written out below.
+                    blocked = blocked or error
+                    connection.execute(
+                        "UPDATE artifacts SET pending=NULL WHERE scope=? AND artifact_id=?",
+                        (pair, identity),
+                    )
+                    continue
                 connection.execute(
                     "DELETE FROM artifacts WHERE scope=? AND artifact_id=?", (pair, identity)
                 )
@@ -2570,6 +2582,8 @@ class SQLiteStorage:
                     "UPDATE artifacts SET pending=NULL WHERE scope=? AND artifact_id=?",
                     (pair, identity),
                 )
+        if blocked is not None:
+            raise blocked
 
     def archive(
         self,
