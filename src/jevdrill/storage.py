@@ -1,5 +1,6 @@
 """Local transactional storage with scoped retries and deletion-safe recovery."""
 
+import errno
 import hashlib
 import hmac
 import json
@@ -2200,6 +2201,23 @@ class SQLiteStorage:
         return Path("\\\\?\\" + absolute)
 
     @staticmethod
+    def _sync_directory(path: Path) -> None:
+        """Make the names in a folder outlast a power loss, where the system can do that (#19)."""
+        if os.name == "nt":
+            return  # A folder cannot be opened there.
+        try:
+            descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        except PermissionError:
+            return  # A folder that may be written but not read.
+        try:
+            os.fsync(descriptor)
+        except OSError as error:
+            if error.errno not in {errno.EINVAL, errno.ENOTSUP}:
+                raise
+        finally:
+            os.close(descriptor)
+
+    @staticmethod
     def _admit(connection: sqlite3.Connection, scope: str, task: str) -> bool:
         connection.execute("INSERT OR IGNORE INTO tasks VALUES (?,?,0)", (scope, task))
         return bool(
@@ -2566,6 +2584,7 @@ class SQLiteStorage:
             rows = connection.execute(
                 "SELECT scope,artifact_id,digest,pending FROM artifacts WHERE pending IS NOT NULL"
             ).fetchall()
+            folders: set[Path] = set()
             for pair, identity, digest, content in rows:
                 if hashlib.sha256(content).hexdigest() != digest:
                     raise ContractError("artifact digest mismatch")
@@ -2578,10 +2597,15 @@ class SQLiteStorage:
                     stream.flush()
                     os.fsync(stream.fileno())
                 os.replace(temporary, directory / identity)
+                folders.update((directory, directory.parent, directory.parent.parent))
                 connection.execute(
                     "UPDATE artifacts SET pending=NULL WHERE scope=? AND artifact_id=?",
                     (pair, identity),
                 )
+            # Before the commit: it drops the only other copy of the content. The folders above
+            # are synced too, since an earlier pass that ended early may have made them.
+            for folder in folders:
+                self._sync_directory(folder)
         if blocked is not None:
             raise blocked
 

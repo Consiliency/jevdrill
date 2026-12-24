@@ -1,7 +1,9 @@
 """What the store says of an artifact's file when a removal fails or the power is lost."""
 
+import errno
 import os
 import sqlite3
+import stat
 from contextlib import closing
 from pathlib import Path
 
@@ -86,3 +88,53 @@ def test_deleted_content_still_held_in_the_store_is_not_written_out(tmp_path, mo
         store.delete_task(SCOPE, "held")
     assert rows(store) == {identity: None}
     assert identity not in files(store)
+
+
+@pytest.fixture
+def folder_sync(monkeypatch):
+    """Record each folder that is synced, and fail it with the error number given."""
+    synced, failure = [], []
+    fsync = os.fsync
+
+    def record(descriptor):
+        info = os.fstat(descriptor)
+        if stat.S_ISDIR(info.st_mode):
+            synced.append(info.st_ino)
+            if failure:
+                raise OSError(failure[0], "synthetic")
+        fsync(descriptor)
+
+    monkeypatch.setattr(os, "fsync", record)
+    return synced, failure
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows cannot sync a folder")
+def test_content_stays_in_the_store_until_its_files_name_is_on_disk(tmp_path, folder_sync):
+    synced, failure = folder_sync
+    store = SQLiteStorage(tmp_path / "route.db")
+    assert not synced  # Nothing was written, so nothing is synced.
+    failure.append(errno.EIO)
+    with pytest.raises(OSError, match="synthetic"):
+        stage(store, "task")
+    ((identity, pending),) = rows(store).items()
+    assert pending == b"task"
+    failure.clear()
+    synced.clear()
+    store = SQLiteStorage(store.path)
+    assert rows(store) == {identity: None} and files(store) == {identity}
+    folder = store._artifact_directory(store._task_scope(SCOPE))
+    assert sorted(synced) == sorted(
+        path.stat().st_ino for path in (folder, folder.parent, tmp_path)
+    )
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows cannot sync a folder")
+@pytest.mark.parametrize("number", [errno.EINVAL, errno.ENOTSUP])
+def test_a_file_system_that_cannot_sync_a_folder_still_keeps_artifacts(
+    tmp_path, folder_sync, number
+):
+    folder_sync[1].append(number)
+    store = SQLiteStorage(tmp_path / "route.db")
+    identity = stage(store, "task")
+    assert folder_sync[0]
+    assert rows(store) == {identity: None} and files(store) == {identity}
