@@ -43,6 +43,8 @@ def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def _input(deadline: float) -> dict[str, Any]:
+    if sys.stdin is None:
+        raise OSError("no standard input")
     result: queue.Queue[bytes | Exception] = queue.Queue()
 
     def read() -> None:
