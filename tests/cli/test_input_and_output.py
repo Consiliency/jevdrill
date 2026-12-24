@@ -5,12 +5,19 @@ import os
 import subprocess
 import sys
 import time
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
+from cryptography.fernet import Fernet
 
-from jevdrill import cli
+from jevdrill import cli, maintenance
+from jevdrill.integrations.archive import encode_archive
+from jevdrill.maintenance import DAY
+from jevdrill.storage import SQLiteStorage
+from tests.analysis.test_observations import case
 from tests.cli.test_cli import ROOT, STORAGE_FAILURE, failure_class, invoke
+from tests.retention.test_retention import artifact, request
 
 COMMAND = [sys.executable, "-m", "jevdrill.cli"]
 INVALID = {"schema_version": "1", "status": "invalid", "code": "invalid_input"}
@@ -207,3 +214,47 @@ def test_an_answer_that_cannot_be_written_leaves_no_traceback(tmp_path, kind):
     finally:
         os.close(writer)
     assert (result.returncode, result.stderr) == (4, b"")
+
+
+@pytest.mark.parametrize("damage", ["another content", "not an archive"])
+def test_an_archive_that_fails_its_readback_is_a_storage_failure(
+    tmp_path, capfd, monkeypatch, damage
+):
+    """Consiliency/jevdrill#137. The request is valid; the store gives back other bytes."""
+    app, scope, context, _ = case(tmp_path)
+    artifact(app, scope, context)
+    key = Fernet.generate_key()
+    now = [100 + 30 * DAY]
+    stage = SQLiteStorage.stage_artifact
+
+    def damaged(store, *arguments, **options):
+        identity = stage(store, *arguments, **options)
+        path = store._artifact_directory(store._task_scope(scope)) / identity
+        path.write_bytes(
+            encode_archive({"not": "the content"}, key)
+            if damage == "another content"
+            else path.read_bytes()[:-8]
+        )
+        return identity
+
+    def run():
+        monkeypatch.setattr(cli, "_STARTED", time.monotonic())
+        capfd.readouterr()
+        code = cli.main(["--storage", str(app.storage.path), *options, "maintenance"])
+        output = capfd.readouterr()
+        return code, json.loads(output.out), output.err
+
+    path = tmp_path / "request.json"
+    path.write_text(json.dumps(request(scope)))
+    options = ["--request-file", str(path)]
+    monkeypatch.setattr(
+        maintenance,
+        "Maintenance",
+        partial(maintenance.Maintenance, key_provider=lambda _: key, clock=lambda: now[0]),
+    )
+    assert run()[0] == 0
+    now[0] += 7 * DAY
+    monkeypatch.setattr(SQLiteStorage, "stage_artifact", damaged)
+    code, body, error = run()
+    assert (code, body) == (4, STORAGE_FAILURE)
+    assert failure_class(error) == "OSError"

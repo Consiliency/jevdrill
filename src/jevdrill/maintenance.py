@@ -267,18 +267,7 @@ class Maintenance:
                                     archived_at=now,
                                 )
                                 assert archive_id is not None
-                                if (
-                                    json.loads(
-                                        decrypt_archive(
-                                            (
-                                                self.storage._artifact_directory(pair) / archive_id
-                                            ).read_bytes(),
-                                            key,
-                                        )
-                                    )
-                                    != body
-                                ):
-                                    raise ContractError("durable archive verification failed")
+                                self._verify_durable(pair, archive_id, body, key)
                                 self._retire(scope, identity)
                                 result["processed"] += 1
                 with self.storage._connect(True) as c:
@@ -334,6 +323,18 @@ class Maintenance:
         if json.loads(decrypt_archive(encrypted, key)) != body:
             raise ContractError("archive verification failed")
         return body, encrypted, expired
+
+    def _verify_durable(
+        self, pair: str, archive_id: str, body: Mapping[str, Any], key: bytes
+    ) -> None:
+        """Read a stored archive back; OSError if it is not `body`: the store failed, not the request."""
+        stored = (self.storage._artifact_directory(pair) / archive_id).read_bytes()
+        try:
+            verified = json.loads(decrypt_archive(stored, key)) == body
+        except ValueError:
+            verified = False
+        if not verified:
+            raise OSError("durable archive verification failed")
 
     def _retire(self, scope: Mapping[str, str], identity: str) -> None:
         pair = self.storage._task_scope(scope)
