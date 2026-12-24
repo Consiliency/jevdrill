@@ -599,7 +599,7 @@ Exit 4 does not say whether the runner got the call or something was written. `s
 - **An answer that cannot be written,** because standard output is closed or its reader is gone, is exit 4 with nothing more on standard output or standard error (`test_an_answer_that_cannot_be_written_is_exit_4_and_nothing_more`, `test_without_standard_output_the_exit_is_4`).
 - **The help.** `experiment-run -h` and `--help` print the parser's help, not a result, and exit 0.
 - **A help that cannot be written.** The exit code can then be the interpreter's own, 120.
-- **No standard input at all.** When the command is started without one, it exits 4 at once, with the `storage_failure` body and nothing on standard error (`tests/cli/test_input_and_output.py`).
+- **No standard input at all.** When the command is started without one, it exits 4 at once, with the `storage_failure` body and, on standard error, the one line that names the kind of failure (`tests/cli/test_input_and_output.py`).
 - **An interrupt while the answer is being written** can leave a part of a line; nothing follows it, and the exit is 4.
 
 `tests/cli/test_experiment_run.py`. The last four, and what is said of standard error: read in the code, `main`, `_input` and `_write_line` in `src/jevdrill/cli.py`.
