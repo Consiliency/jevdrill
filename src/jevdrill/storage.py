@@ -291,10 +291,21 @@ class SQLiteStorage:
         return True
 
     def use_policy(
-        self, scope: Mapping[str, str], record: Mapping[str, Any], request_id: str, observed_at: str
+        self,
+        scope: Mapping[str, str],
+        record: Mapping[str, Any],
+        request_id: str,
+        observed_at: str,
+        task: str,
     ) -> bool:
         pair, revision = self._task_scope(scope), record["definition"]["policy_revision"]
         with self._connect(True) as connection:
+            # The task may have been deleted since the caller looked (#51).
+            deleted = connection.execute(
+                "SELECT deleted FROM tasks WHERE scope=? AND task=?", (pair, task)
+            ).fetchone()
+            if deleted is not None and deleted[0]:
+                return False
             current = connection.execute(
                 "SELECT payload FROM policy_records WHERE scope=? AND revision=? AND status='active'",
                 (pair, revision),
