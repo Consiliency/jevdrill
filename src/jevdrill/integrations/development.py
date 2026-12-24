@@ -815,7 +815,7 @@ class DevelopmentRunner:
             info = json.loads(result.stdout) if result.returncode == 0 else {}
         except ValueError, RecursionError:
             raise ContractError("development_runtime_unavailable") from None
-        if type(info) is not dict:
+        if type(info) is not dict or type(info.get("OSType", "")) is not str:
             raise ContractError("development_runtime_unavailable")
         if info.get("OSType") != "linux":
             raise ContractError("development_resources_unavailable")

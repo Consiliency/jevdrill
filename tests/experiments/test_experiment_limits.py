@@ -44,10 +44,10 @@ RESERVED = 600_000  # What the fixture host reserves for one run, in microdollar
 DOCKER_INFO = ["docker", "info", "--format", "{{json .}}"]
 ENGINE = {"OSType": "linux", "NCPU": 2, "MemTotal": 2 * GIB}
 # Each fault and the reason `DevelopmentRunner.prepare` gives for it. The reasons `_runtime` states
-# itself pass through (four are here, one of them for a `docker info` that times out, and the fifth
-# is in `PROBE_REASONS`), and so does an error the container probe raises itself; a missing
-# `docker` and output that is not JSON read `development_runtime_unavailable`, and so does a
-# timeout that the container probe raises (a test of its own, below).
+# itself pass through (one more is in `PROBE_REASONS`), and so does an error the container probe
+# raises itself; a missing `docker` and output that is not JSON or is malformed (below) read
+# `development_runtime_unavailable`, and so does a timeout that the container probe raises (a test
+# of its own, below).
 RUNTIME_FAULTS = {
     "not_linux": "development_linux_worker_required",
     "docker_missing": "development_runtime_unavailable",
@@ -57,7 +57,7 @@ RUNTIME_FAULTS = {
     "engine_not_linux": "development_resources_unavailable",
     "probe_fails": "development_container_unavailable",
 }
-# Docker engine details must be an object with integer resource counts.
+# Docker engine details must be an object with a text OS type and integer resource counts.
 MALFORMED_ENGINES = {
     "null": None,
     "boolean": True,
@@ -66,6 +66,8 @@ MALFORMED_ENGINES = {
     "array": [ENGINE],
     "empty_array": [],
     "low_cpu_and_malformed_memory": ENGINE | {"NCPU": 1, "MemTotal": None},
+    "null_os": ENGINE | {"OSType": None},
+    "number_os": ENGINE | {"OSType": 5},
 } | {
     f"{name}_{label}": ENGINE | {name: value}
     for name in ("NCPU", "MemTotal")
