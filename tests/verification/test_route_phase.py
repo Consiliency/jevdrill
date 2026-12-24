@@ -743,3 +743,27 @@ def test_windows_collection_overlaps_checks_without_resetting_deadline(
     assert checks["lint"]["exit_code"] == 0
     assert checks["cold_cli"]["response_status"] == "ready"
     assert checks["tests"]["exit_code"] == (125 if test_timeout else 0)
+
+
+@pytest.mark.parametrize(("spent", "allowed"), [(1, 30), (590, 10), (601, 0.001)])
+def test_the_compiler_probe_stays_inside_the_ten_minutes(tmp_path, monkeypatch, spent, allowed):
+    """Collection is bounded to ten minutes, its last command included (Consiliency/jevdrill#67)."""
+    clock = [100.0]
+    probes = []
+    fixture = tmp_path / "tests/contracts/fixtures/route-application.json"
+    fixture.parent.mkdir(parents=True)
+    fixture.write_text('[{"payload": {}}]')
+    commands = {"lint": ["static-command"]}
+    monkeypatch.setattr(runner, "commands_for", lambda *a, **k: commands)
+    monkeypatch.setattr(runner.time, "monotonic", lambda: clock[0])
+
+    def run(args, **kwargs):
+        if args == commands["lint"]:
+            clock[0] += spent
+            return runner.subprocess.CompletedProcess(args, 0, b"passed", b"")
+        probes.append((args[1:], kwargs["timeout"]))
+        return runner.subprocess.CompletedProcess(args, 0, stdout="baml-cli 0.28.0\n")
+
+    monkeypatch.setattr(runner.subprocess, "run", run)
+    assert runner.collect(tmp_path)["compiler_version"] == "baml-cli 0.28.0"
+    assert probes == [(["--version"], allowed)]

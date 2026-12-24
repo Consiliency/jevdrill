@@ -650,7 +650,7 @@ def collect(root: Path, *, extra_test_paths: tuple[str, ...] = ()) -> dict[str, 
             capture_output=True,
             text=True,
             check=True,
-            timeout=30,
+            timeout=max(0.001, min(30, 600 - (time.monotonic() - collection_started))),
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         compiler = "unavailable"
