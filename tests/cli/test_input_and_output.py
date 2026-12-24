@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,6 +14,15 @@ from tests.cli.test_cli import STORAGE_FAILURE, failure_class
 
 COMMAND = [sys.executable, "-m", "jevdrill.cli"]
 INVALID = {"schema_version": "1", "status": "invalid", "code": "invalid_input"}
+NOTICES = {
+    "schema_version": "1",
+    "scope": {
+        "project_id": "11111111-1111-4111-8111-111111111111",
+        "workspace_id": "22222222-2222-4222-8222-222222222222",
+        "producer": "host",
+        "operation": "report",
+    },
+}
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the descriptor is closed by a POSIX shell")
@@ -107,3 +117,58 @@ def test_a_request_file_with_invalid_input_is_exit_2(tmp_path, raw):
     result = maintain_from(path, tmp_path)
     assert (result.returncode, result.stderr) == (2, b"")
     assert json.loads(result.stdout) == INVALID
+
+
+def test_on_windows_standard_input_is_set_to_binary_before_it_is_read(monkeypatch):
+    """Consiliency/jevdrill#63, with stand-ins for the platform and its C runtime module."""
+    calls = []
+    read = os.read
+
+    def setmode(descriptor, mode):
+        calls.append(("setmode", descriptor, mode))
+
+    def recorded(descriptor, length):
+        calls.append(("read", descriptor))
+        return read(descriptor, length)
+
+    reader, writer = os.pipe()
+    try:
+        os.write(writer, b'{"x":1}')
+        os.close(writer)
+        monkeypatch.setattr(os, "O_BINARY", 0x8000, raising=False)
+        monkeypatch.setattr(os, "read", recorded)
+        monkeypatch.setitem(sys.modules, "msvcrt", SimpleNamespace(setmode=setmode))
+        monkeypatch.setattr(
+            cli,
+            "sys",
+            SimpleNamespace(platform="win32", stdin=SimpleNamespace(fileno=lambda: reader)),
+        )
+        assert cli._input(time.monotonic() + 30) == {"x": 1}
+    finally:
+        os.close(reader)
+    assert calls[0] == ("setmode", reader, 0x8000)
+    assert calls.count(calls[0]) == 1 and ("read", reader) in calls
+
+
+def test_standard_input_is_read_past_a_control_z(tmp_path):
+    """Consiliency/jevdrill#63. A text-mode descriptor on Windows ends at Ctrl-Z, and the bytes
+    before this one are a whole request; elsewhere no descriptor has such a mode."""
+    child = (
+        "import os, sys\n"
+        "if sys.platform == 'win32':\n"
+        "    import msvcrt\n"
+        "    msvcrt.setmode(0, os.O_TEXT)\n"
+        "from jevdrill import cli\n"
+        "sys.exit(cli.main())\n"
+    )
+    request = json.dumps(NOTICES).encode()
+    for raw, code in ((request, 0), (request + b"\x1a", 2)):
+        result = subprocess.run(
+            [sys.executable, "-c", child, "--storage", str(tmp_path / "route.db"), "notices"],
+            input=raw,
+            capture_output=True,
+            cwd=tmp_path,
+            timeout=30,
+            check=False,
+        )
+        assert (result.returncode, result.stderr) == (code, b""), result.stdout

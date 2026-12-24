@@ -64,7 +64,13 @@ def _input(deadline: float, path: Path | None = None) -> dict[str, Any]:
     def read() -> None:
         try:
             if path is None:
-                result.put(_bounded(sys.stdin.fileno()))
+                descriptor = sys.stdin.fileno()
+                if sys.platform == "win32":
+                    import msvcrt
+
+                    # In text mode, line ends would be translated and Ctrl-Z would end the input.
+                    msvcrt.setmode(descriptor, os.O_BINARY)
+                result.put(_bounded(descriptor))
             else:
                 with path.open("rb", buffering=0) as stream:
                     result.put(_bounded(stream.fileno()))
