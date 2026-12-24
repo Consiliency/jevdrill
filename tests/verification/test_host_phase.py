@@ -1131,8 +1131,8 @@ class Children:
         self.calls.append((list(args), kwargs))
         if args[0] == "git":
             command = next(a for a in args[1:] if a in ("rev-parse", "status", "remote", "config"))
-            output = {"rev-parse": "a" * 40, "status": "", "remote": "", "config": ""}[command]
-            return subprocess.CompletedProcess(args, 0, stdout=output)
+            output = b"a" * 40 if command == "rev-parse" else b""
+            return subprocess.CompletedProcess(args, 0, output, b"")
         if args[1:3] == ["-c", runner.INHERITED_CALL]:
             # The inherited call writes the ROUTE collector's receipt where it is told to.
             route_receipt = {"assertions": [], "checks": [], "runner_identity": "machine"}
@@ -1189,7 +1189,9 @@ def collection(tmp_path, monkeypatch):
         pytest.fail(f"the installed jevdrill CLI is not beside this interpreter: {cli}", False)
     seen = []
 
-    def run_child(command, *, cwd, env, timeout, capture=True, launched=None):
+    def run_child(
+        command, *, cwd, env, timeout, capture=True, launched=None, stderr=subprocess.STDOUT
+    ):
         """The collector's one way to start a child, through `subprocess.run` as stood in for."""
         if launched is not None:
             launched.append(list(command))
@@ -1298,7 +1300,7 @@ def test_collector_stops_when_the_companion_does_not_import(collection, tmp_path
     def children(args, **kwargs):
         calls.append(args)
         if args[0] == "git":
-            return subprocess.CompletedProcess(args, 0, stdout="")
+            return subprocess.CompletedProcess(args, 0, b"", b"")
         return subprocess.CompletedProcess(args, 1, b"", b"ModuleNotFoundError: fcntl")
 
     monkeypatch.setattr(runner.subprocess, "run", children)
@@ -1608,7 +1610,7 @@ def test_requirement_6_the_order_is_fixed_and_checkouts_are_read_again_after_the
             and "status" in args
             and any(kind(call) == "static" for call, _ in children.calls)
         ):
-            return subprocess.CompletedProcess(args, 0, stdout=" M scripts/verify_host_phase.py")
+            return subprocess.CompletedProcess(args, 0, b" M scripts/verify_host_phase.py", b"")
         return result
 
     monkeypatch.setattr(runner.subprocess, "run", dirtied_at_the_end)
@@ -2672,6 +2674,120 @@ def test_final_a_a_filter_added_during_the_collection_is_not_run_at_the_second_r
     after = runner.checkout_state(repository, env, expected_config=before)
     assert not marker.exists()
     assert after["clean"] is False and after["git_config_sha256"] != before
+
+
+# Consiliency/jevdrill#147: a git call's bound covers what git started, on every platform.
+
+
+def test_a_git_call_past_its_bound_stops_what_git_started(tmp_path, monkeypatch):
+    """A filter configured in the checkout hangs and holds git's error stream open. When the call's
+    bound is reached the filter is stopped with git, so nothing is left to wait for.
+
+    With pipes, `subprocess.run` on Windows waits for the filter after it has killed git. The
+    filter holds a loopback connection open, so its end is seen as the connection closing. The
+    bound is reached when the filter is known to be running; nothing here waits on a deadline.
+    """
+    import signal
+    import socket
+
+    repository = git_repository(tmp_path / "repository")
+    listener = socket.create_server(("127.0.0.1", 0))
+    listener.settimeout(GIT_TIMEOUT_SECONDS)
+    code = (
+        "import os,socket,time;"
+        f"c=socket.create_connection(('127.0.0.1',{listener.getsockname()[1]}));"
+        "c.sendall(str(os.getpid()).encode()+bytes([10]));time.sleep(300)"
+    )
+    command = f'"{Path(runner.sys.executable).as_posix()}" -c "{code}"'
+    set_config(tmp_path, "filter.x.clean", command, repository=repository)
+    (repository / ".git" / "info").mkdir(exist_ok=True)
+    (repository / ".git" / "info" / "attributes").write_text("* filter=x\n")
+    force_rehash(repository / "file.txt")
+    held = {}
+
+    def accept():
+        connection, _ = listener.accept()
+        connection.settimeout(GIT_TIMEOUT_SECONDS)
+        held.update(connection=connection, pid=int(connection.makefile("rb").readline()))
+
+    real_await_exit = runner._await_exit
+
+    def await_exit(child, timeout):
+        if "status" not in child.args:
+            return real_await_exit(child, timeout)
+        accept()
+        raise subprocess.TimeoutExpired(child.args, timeout)
+
+    monkeypatch.setattr(runner, "_await_exit", await_exit)
+    try:
+        state = runner.checkout_state(repository, runner.child_environment(tmp_path))
+        if not held:
+            accept()
+        assert state["commit"] and state["clean"] is False
+        held["connection"].settimeout(60)
+        try:
+            ended = held["connection"].recv(64) == b""
+        except ConnectionResetError, ConnectionAbortedError:
+            ended = True
+        except TimeoutError:
+            ended = False
+        assert ended, "the filter outlived the git call that started it"
+    finally:
+        listener.close()
+        if held:
+            held["connection"].close()
+            with contextlib.suppress(OSError):
+                runner.os.kill(held["pid"], getattr(signal, "SIGKILL", signal.SIGTERM))
+
+
+def test_no_git_call_reads_its_output_from_a_pipe(tmp_path, monkeypatch):
+    """A pipe a surviving process holds open is what an unbounded read would wait on."""
+    repository = git_repository(tmp_path / "repository")
+    real_popen = runner.subprocess.Popen
+    calls = []
+
+    class Popen(real_popen):
+        def __init__(self, args, **kwargs):
+            calls.append((args, kwargs))
+            super().__init__(args, **kwargs)
+
+    monkeypatch.setattr(runner.subprocess, "Popen", Popen)
+    state = runner.checkout_state(repository, runner.child_environment(tmp_path))
+    assert state["commit"] and state["clean"] is True
+    git_calls = [kwargs for args, kwargs in calls if args[0] == "git"]
+    assert len(git_calls) == 4
+    for kwargs in git_calls:
+        for stream in ("stdout", "stderr"):
+            assert kwargs[stream] not in (None, subprocess.PIPE), stream
+
+
+def test_git_warnings_are_not_read_as_changes(tmp_path):
+    """Git's error stream is kept apart from its output: a warning leaves a clean checkout clean."""
+    repository = git_repository(tmp_path / "repository")
+    env = {**runner.child_environment(tmp_path), "GIT_TRACE": "1"}
+    state = runner.checkout_state(repository, env)
+    assert state["clean"] is True and state["commit"]
+
+
+def test_the_taskkill_fallback_reads_nothing_from_a_pipe(monkeypatch):
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append((args, kwargs))
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(runner, "os", AsWindows())
+    monkeypatch.setattr(runner, "_windows_job", lambda _pid: None)
+    monkeypatch.setattr(runner.subprocess, "run", run)
+
+    class Child:
+        pid = 4242
+
+    assert runner.ProcessTree(Child()).stop() is True
+    ((args, kwargs),) = calls
+    assert args[0] == "taskkill" and kwargs["timeout"] == 30
+    assert "capture_output" not in kwargs
+    assert kwargs["stdout"] == kwargs["stderr"] == subprocess.DEVNULL
 
 
 def test_final_b_a_path_with_dot_segments_is_not_a_test_id(evidence):

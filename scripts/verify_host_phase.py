@@ -15,6 +15,7 @@ import contextlib
 import errno
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import platform
@@ -1071,6 +1072,8 @@ _TEST_ID = re.compile(
 # Given to every git call of the cleanness check: no file-system monitor, which a checkout's own
 # configuration could name as a command to run.
 GIT_SAFE_OPTIONS = ("-c", "core.fsmonitor=false")
+# The bound of each of those calls. It covers every process git started and git's output.
+GIT_CALL_SECONDS = 30
 
 
 def git_config_digest(root):
@@ -1129,23 +1132,23 @@ def checkout_state(root, env, expected_config=None):
     `expected_config` is given (the second reading) and the configuration has changed since,
     `git status` is not run at all, so that nothing a collection added to the configuration (a
     filter, say) can run, and the checkout is not reported clean.
+
+    Each call is a child of `_run`: a filter git started is stopped with it and cannot keep the
+    collection waiting for git's output. A call past its bound, or a failed one, reads as None.
     """
     with tempfile.TemporaryDirectory(prefix="jevdrill-git-home-") as home:
         git_env = git_environment(env, home)
 
         def git(*args):
-            try:
-                result = subprocess.run(
-                    ["git", *GIT_SAFE_OPTIONS, "-C", str(root), *args],
-                    capture_output=True,
-                    text=True,
-                    env=git_env,
-                    timeout=30,
-                    check=False,
-                )
-            except OSError, subprocess.SubprocessError:
-                return None
-            return result.stdout.strip() if result.returncode == 0 else None
+            code, output, _ = _run(
+                ["git", *GIT_SAFE_OPTIONS, "-C", str(root), *args],
+                cwd=None,
+                env=git_env,
+                timeout=GIT_CALL_SECONDS,
+                stderr=subprocess.DEVNULL,
+            )
+            # Decoded as `subprocess` decodes text: the locale's encoding, any line ending.
+            return io.TextIOWrapper(io.BytesIO(output)).read().strip() if code == 0 else None
 
         effective = git("config", "--list", "--show-origin", "--includes", "-z")
         files = git_config_digest(root)
@@ -1267,7 +1270,8 @@ class ProcessTree:
         try:
             result = subprocess.run(
                 ["taskkill", "/F", "/T", "/PID", str(self.child.pid)],
-                capture_output=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
                 env=_system_environment(),
                 timeout=30,
                 check=False,
@@ -1414,14 +1418,15 @@ def _await_exit(child, timeout):
     child.wait(timeout=timeout)
 
 
-def _run(command, *, cwd, env, timeout, capture=True, launched=None):
+def _run(command, *, cwd, env, timeout, capture=True, launched=None, stderr=subprocess.STDOUT):
     """Run one child once: (exit code, output, whether its deadline expired). No retry.
 
     When the child returns or its deadline expires, every process it started is stopped
     (ProcessTree). Output goes to a temporary file, not a pipe, so that a descendant still
     holding it cannot keep the collection waiting; with `capture=False` it goes to this
     process's own output instead. A child whose bound is already spent is not started.
-    `launched`, when given, receives the argument list exactly as it was launched.
+    `launched`, when given, receives the argument list exactly as it was launched. The captured
+    output holds the error stream too, unless `stderr` sends that elsewhere.
     """
     if timeout <= 0:
         return 125, b"TimeoutExpired\nthe bound was reached before this child started\n", True
@@ -1433,7 +1438,7 @@ def _run(command, *, cwd, env, timeout, capture=True, launched=None):
                 cwd=cwd,
                 env=env,
                 stdout=sink if capture else None,
-                stderr=subprocess.STDOUT if capture else None,
+                stderr=stderr if capture else None,
                 **ProcessTree.POPEN_OPTIONS,
             )
         except OSError as error:
