@@ -113,7 +113,11 @@ def main(argv: list[str] | None = None) -> int:
     def answer(text: str) -> bool:
         if comparison:
             return _write_line(text)
-        print(text)
+        try:
+            print(text)
+        except OSError, ValueError:
+            # Raised from here, it would show the failure being answered, whose text may hold a path.
+            return False
         return True
 
     def failure(error: BaseException) -> int:
@@ -275,10 +279,8 @@ def main(argv: list[str] | None = None) -> int:
                         response = app.delete_task(scope, args.task_id)
             except ContractError as error:
                 if "conflict" in str(error):
-                    print(
-                        json.dumps({"schema_version": "1", "status": "conflict", "durable": False})
-                    )
-                    return 3
+                    body = {"schema_version": "1", "status": "conflict", "durable": False}
+                    return 3 if answer(json.dumps(body)) else 4
                 raise
         if monotonic() >= deadline:
             raise TimeoutError("commit deadline expired")

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from jevdrill import cli
-from tests.cli.test_cli import STORAGE_FAILURE, failure_class
+from tests.cli.test_cli import ROOT, STORAGE_FAILURE, failure_class, invoke
 
 COMMAND = [sys.executable, "-m", "jevdrill.cli"]
 INVALID = {"schema_version": "1", "status": "invalid", "code": "invalid_input"}
@@ -172,3 +172,38 @@ def test_standard_input_is_read_past_a_control_z(tmp_path):
             check=False,
         )
         assert (result.returncode, result.stderr) == (code, b""), result.stdout
+
+
+@pytest.mark.parametrize("kind", ["result", "invalid", "arguments", "failure", "conflict"])
+def test_an_answer_that_cannot_be_written_leaves_no_traceback(tmp_path, kind):
+    """Consiliency/jevdrill#239. Python is unbuffered and nobody reads standard output, so the
+    write itself fails, also while a caught failure is being answered."""
+    storage, command, payload = tmp_path / "route.db", "notices", NOTICES
+    refused = ["x"] if kind == "arguments" else []
+    if kind == "invalid":
+        payload = {}
+    elif kind == "failure":
+        (tmp_path / "file").write_text("synthetic")
+        storage = tmp_path / "file" / "route.db"
+    elif kind == "conflict":
+        rows = json.loads((ROOT / "tests/contracts/fixtures/route-application.json").read_text())
+        command, payload = "route", rows[0]["payload"]
+        assert invoke(tmp_path, command, payload).returncode == 0
+        payload["request"]["hard_constraints"]["local_only"] = True
+        assert invoke(tmp_path, command, payload).returncode == 3
+    reader, writer = os.pipe()
+    os.close(reader)
+    try:
+        result = subprocess.run(
+            [*COMMAND, "--storage", str(storage), command, *refused],
+            input=json.dumps(payload).encode(),
+            stdout=writer,
+            stderr=subprocess.PIPE,
+            env=os.environ | {"PYTHONUNBUFFERED": "1"},
+            cwd=tmp_path,
+            timeout=30,
+            check=False,
+        )
+    finally:
+        os.close(writer)
+    assert (result.returncode, result.stderr) == (4, b"")
