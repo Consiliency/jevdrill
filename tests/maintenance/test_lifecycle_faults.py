@@ -739,6 +739,64 @@ def test_135_an_archive_that_fails_its_readback_is_retired(tmp_path, monkeypatch
     kept_for_a_year_from(app, scope, clock, source, original, tmp_path, archival)
 
 
+def test_135_a_new_archive_that_is_locked_is_kept_and_used_by_the_next_run(tmp_path, monkeypatch):
+    """A lock says nothing of the archive's bytes, and could also stop its deletion."""
+    app, scope, clock, source, _, _, archived_at = restored_copy(tmp_path, "before", 330)
+    store = app.storage
+    maintenance = Maintenance(store, lambda _: KEY, lambda: clock[0])
+    clock[0] = archived_at + 368 * DAY
+    locked = []
+
+    def refuse(pair, identity, body, key):
+        locked.append(identity)
+        raise PermissionError("synthetic lock")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(maintenance, "_verify_durable", refuse)
+        with pytest.raises(PermissionError):
+            maintenance.run(request(scope))
+    assert archive_of(store, scope, source) == (locked[0], clock[0])
+    assert source in active(store)
+    made = clock[0]
+    clock[0] += 3600
+    maintenance.run(request(scope))
+    assert archive_of(store, scope, source) == (locked[0], made)
+    assert source not in active(store)
+
+
+def test_135_a_retired_archive_that_could_not_be_deleted_is_not_used_again(tmp_path, monkeypatch):
+    """Its row stays until the file goes; the next run makes the item an archive of its own."""
+    app, scope, clock, source, _, _, archived_at = restored_copy(tmp_path, "before", 330)
+    store = app.storage
+    directory = store._artifact_directory(store._task_scope(scope))
+    stage, unlink, failed = store.stage_artifact, Path.unlink, []
+
+    def staged_damaged(*args, **kwargs):
+        identity = stage(*args, **kwargs)
+        failed.append(identity)
+        (directory / identity).write_bytes(b"damaged")
+        return identity
+
+    def refuse(path, *args, **kwargs):
+        if failed and path.name == failed[0]:
+            raise PermissionError("synthetic lock")
+        return unlink(path, *args, **kwargs)
+
+    maintenance = Maintenance(store, lambda _: KEY, lambda: clock[0])
+    clock[0] = archived_at + 368 * DAY
+    with monkeypatch.context() as patched:
+        patched.setattr(store, "stage_artifact", staged_damaged)
+        patched.setattr(Path, "unlink", refuse)
+        with pytest.raises(PermissionError):
+            maintenance.run(request(scope))
+    clock[0] += 3600
+    maintenance.run(request(scope))
+    assert failures(store, scope) == []
+    archive, archival = archive_of(store, scope, source)
+    assert (archive != failed[0], archival) == (True, clock[0])
+    assert source not in active(store)
+
+
 def test_135_a_reused_archive_that_fails_its_readback_is_left(tmp_path, monkeypatch):
     """Archived again before its archive expires, the content keeps that archive and its
     expiry (#46), so a fault while that archive is read back does not retire it."""

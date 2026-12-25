@@ -269,6 +269,12 @@ class Maintenance:
                                 assert archive_id is not None
                                 try:
                                     self._verify_durable(pair, archive_id, body, key)
+                                except PermissionError:
+                                    # The archive could not be opened, which says nothing
+                                    # of its bytes. The same lock could keep it from being
+                                    # deleted, and a retired file that stays stops every
+                                    # opening of the store. A later run verifies it again.
+                                    raise
                                 except Exception:
                                     # The item stays as it is, so nothing is lost with an
                                     # archive made by this run. Kept, it would fail the item
@@ -319,7 +325,7 @@ class Maintenance:
         }
         with self.storage._connect() as c:
             existing = c.execute(
-                "SELECT a.artifact_id,l.archived FROM artifacts a JOIN artifact_lifecycle l ON a.scope=l.scope AND a.artifact_id=l.artifact_id WHERE a.scope=? AND l.source_id=? AND a.kind='archive'",
+                "SELECT a.artifact_id,l.archived FROM artifacts a JOIN artifact_lifecycle l ON a.scope=l.scope AND a.artifact_id=l.artifact_id WHERE a.scope=? AND l.source_id=? AND a.kind='archive' AND a.retention!='retired'",
                 (pair, identity),
             ).fetchone()
         expired = None
