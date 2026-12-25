@@ -136,6 +136,17 @@ notices. Clock rollback pauses retention. Supported stores are macOS Keychain,
 Windows Credential Locker and Linux Secret Service; no plaintext fallback or
 automatic key provisioning exists.
 
+Keep each store file in a folder of its own, with no copy of it beside it.
+Retained content is kept as files in the folder `artifacts` beside the store
+file, and their names do not say which store they belong to. Two stores in one
+folder that hold the same content, of the same kind, for the same project,
+workspace and task share one file. When one store deletes or archives that content, the file is gone for
+the other too, whose records still name it. In that other store an export of the
+project and workspace, and maintenance once the item is due for archival and the
+archive key is available, then answer `storage_failure`. A schedule generated from one of the two also replaces
+the other's for the same project and workspace. Nothing checks for a second store
+(Consiliency/jevdrill#20, Consiliency/jevdrill#298).
+
 `jevdrill recovery` consumes `RecoveryRequest`: export/backup/import require an
 explicit portable Fernet key; restore requires an archive identity and
 configured OS archive key. An export or backup is not metadata only. It carries
@@ -157,3 +168,11 @@ does not reconstruct planning instructions or authorize a fresh discovery
 replay. Existing tombstones remain authoritative. Import and restore write the
 saved text back to local storage as it was saved: it is not passed through the
 credential check, and it is written back even if raw retention is now off.
+
+After an import, `restored_count` is the number of content items in the bundle,
+less those that a deletion keeps out. It includes items the store already held.
+An item that was held both restored and archived at the export is in the bundle
+twice and counts twice. A restore that succeeds answers 1
+(Consiliency/jevdrill#25). The 30 days of an item start again at the import or
+restore that writes it. An item that the store already holds unarchived keeps its
+age (Consiliency/jevdrill#145).
