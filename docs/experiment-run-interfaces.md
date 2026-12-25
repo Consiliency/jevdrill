@@ -216,7 +216,7 @@ Read in `schemas/` and `src/jevdrill/settings.py`.
 
 A comparison that breaks one gets exit 2 from `experiment`, without the text. A receipt that does gets `experiment_receipt_invalid`. For a readiness, the first two give their text as the whole reason.
 
-Read in the code: `_walk` and `_semantic_rules` in `src/jevdrill/contracts.py`.
+Read in the code: `_walk`, `_semantic_rules` and `_object_rules` in `src/jevdrill/contracts.py`.
 
 ## Units
 
@@ -485,10 +485,11 @@ The code has five more reasons at this place that a store written by this versio
 |`experiment_authority_changed`|Any field of the permission changed|
 |For `accepted`, the readiness checks|As above|
 |`experiment_cost_bound_increased`|The top cost is above `reserved_microusd`|
+|For `accepted`, `experiment_concurrency_exhausted`|The runner's `max_concurrency`, as the readiness before the start gives it, is reached by its other runs ("How the limits are counted"). As with every failed run check the run is canceled for good, and what it reserved still counts|
 
 The code has one more reason at this place that a store written by this version does not give, `experiment_context_deleted`: a deletion makes the run `cancel_pending` in its own step (read in the code).
 
-**Receipt checks,** all `experiment_receipt_invalid`: the layout; the token and the digest equal the record's; `absent` and `running` have `cleanup_verified` false, no candidates and no preference; the two preference fields are both given or both null. Unless the task was deleted: each result and the preference name one of its plans, no plan twice; `evaluator_ref` and `rubric_revision` equal the comparison's; `completed` has one result for every plan, each `completed`. Some names in `acceptance_checks` are checked as if each were the field of that name (read in the code, `_semantic_rules`). `envelope`, `optional_guidance`, `minimum_batch`, `experiment_state` and `guidance_refs` fail the receipt. `share_user_wide` fails it when it is true, unless `local_analysis_enabled` is there and true too. `supersedes_event_id` fails it when `event_id` is there with the same value. `code`, `counting_semantics`, `schema_version` and `details` are checked so and pass. A runner must use none of these names there.
+**Receipt checks,** all `experiment_receipt_invalid`: the layout; the token and the digest equal the record's; `absent` and `running` have `cleanup_verified` false, no candidates and no preference; the two preference fields are both given or both null. Unless the task was deleted: each result and the preference name one of its plans, no plan twice; `evaluator_ref` and `rubric_revision` equal the comparison's; `completed` has one result for every plan, each `completed`. The names in `acceptance_checks` are data: a name that is also a field of a contract gets no check of its own (`test_a_receipts_acceptance_checks_may_have_any_names` in `tests/contracts/test_semantic_scope.py`).
 
 **At any step:** `experiment_concurrent_update` (this call's own write of the run lost to another call's; `record` is the stored one, read again after that write), `experiment_host_unavailable` (no answer, or the program fails a check or does not start), `experiment_runner_text_refused`, and the runner's own code. No code of JEV Drill's begins `runner_`. JEV Drill's own reasons contain no path and nothing of the file.
 
@@ -595,11 +596,11 @@ Of what the command prints, only `ExperimentRunResult` has `command_version`. Th
 
 Exit 4 does not say whether the runner got the call or something was written. `show` gives what was written.
 
-- **A call refused before the command's name is read,** such as one with a budget that is no number written before the name, a short form of an option that fits two options, or an option with no value, is no command's: it gets the body and exit 2 of the table when the answer can be written, and what Python gives when it cannot, as every command's refused call does (`test_a_refused_call_that_is_not_the_commands_is_answered_as_before`).
+- **A call refused before the command's name is read,** such as one with a budget that is no number written before the name, a short form of an option that fits two options, or an option with no value, is no command's: it gets the body and exit 2 of the table when the answer can be written. When it cannot, the exit is 4 if the write itself fails, and what Python gives if the failure shows only as Python ends, as for every command's refused call (`test_a_refused_call_that_is_not_the_commands_is_answered_as_before`).
 - **An answer that cannot be written,** because standard output is closed or its reader is gone, is exit 4 with nothing more on standard output or standard error (`test_an_answer_that_cannot_be_written_is_exit_4_and_nothing_more`, `test_without_standard_output_the_exit_is_4`).
 - **The help.** `experiment-run -h` and `--help` print the parser's help, not a result, and exit 0.
 - **A help that cannot be written.** The exit code can then be the interpreter's own, 120.
-- **No standard input at all.** When the command is started without one, Python writes a traceback of a thread on standard error, and the command exits 4 at the end of its budget.
+- **No standard input at all.** When the command is started without one, it exits 4 at once, with the `storage_failure` body and, on standard error, the one line that names the kind of failure (`tests/cli/test_input_and_output.py`).
 - **An interrupt while the answer is being written** can leave a part of a line; nothing follows it, and the exit is 4.
 
 `tests/cli/test_experiment_run.py`. The last four, and what is said of standard error: read in the code, `main`, `_input` and `_write_line` in `src/jevdrill/cli.py`.
@@ -609,6 +610,7 @@ Exit 4 does not say whether the runner got the call or something was written. `s
 - A run's `reserved_microusd` is counted from admission. A canceled run, and one whose task was deleted, still count.
 - The total may not pass `total_spend_microusd`, nor the day's sum the smaller `daily_spend` of the comparison and the permission. The day's sum starts again at the UTC day. Both are per project and workspace.
 - Runs at once are one count of the unfinished runs that are of the project and workspace or have the same `harness_id`: those that are `accepted`, `running` or `cancel_pending`. The limit is the smaller `max_concurrency` of the comparison and the readiness. The deletion of its task frees the place of a run that was `accepted`, and a run that was `completed` or `incomplete` takes none. A run that was `running` or `cancel_pending` keeps its place until it is `canceled`.
+- Just before a start the runs at once are counted again, in the same step that writes `running`: the other runs with the same `harness_id` that are `running`, or `cancel_pending` and still keep a place. The limit is then the `max_concurrency` of the readiness alone. A run that is only `accepted` is not counted, nor is one with another `harness_id`, even if the same runner serves it (`tests/experiments/test_dispatch_guards.py`).
 - The counts are kept in the one store the file names. They count top costs the runner states, not money spent.
 
 Read in the code: `admit_experiment` and `_cancel_experiment` in `src/jevdrill/storage.py`. `test_spend_reservations_survive_deletion_and_daily_rollover`, in its own process.

@@ -129,7 +129,9 @@ def test_content_stays_in_the_store_until_its_files_name_is_on_disk(tmp_path, fo
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows cannot sync a folder")
-@pytest.mark.parametrize("number", [errno.EINVAL, errno.ENOTSUP])
+@pytest.mark.parametrize(
+    "number", sorted({errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EBADF})
+)
 def test_a_file_system_that_cannot_sync_a_folder_still_keeps_artifacts(
     tmp_path, folder_sync, number
 ):

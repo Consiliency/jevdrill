@@ -29,6 +29,7 @@ from tests.application.test_learning import analysis_request
 from tests.cli.test_experiment_host_contract import INSTALLED
 from tests.cli.test_experiment_run import outcome
 from tests.cli.test_experiment_run import world as world  # noqa: PLC0414
+from tests.clock import still_clock
 from tests.experiments.test_runner_process import (
     python_program as python_program,  # noqa: PLC0414
 )
@@ -133,12 +134,12 @@ def test_the_command_gives_run_comparison_no_folder():
 def test_sixteen_commands_and_the_twelve_that_read_standard_input():
     commands = names_of(source())
     assert len(commands) == len(set(commands)) == 16 and "experiment-run" in commands
-    (read,) = [
-        node
+    sets = [
+        {element.value for element in node.elts}
         for node in ast.walk(ast.parse(source()))
         if isinstance(node, ast.Set) and len(node.elts) > 1
     ]
-    read = {element.value for element in read.elts}
+    (read,) = [names for names in sets if names & set(commands)]
     others = {"inspect", "delete", "inspect-discovery", "delete-discovery"}
     assert len(read) == 12 and read == set(commands) - others
     assert callable(cli.main)
@@ -177,7 +178,9 @@ def fifteen(world, discovery_inputs):
     )
     earlier = copy.deepcopy(discovery_inputs)
     earlier["envelope"]["idempotency_key"] = str(uuid4())
-    discovered = Application(world.store).discover(earlier)["details"]["discovery_id"]
+    with still_clock():
+        discovered = Application(world.store).discover(earlier)["details"]["discovery_id"]
+    world.store.deadline = None
     with closing(sqlite3.connect(world.path)) as connection:
         (routed,) = connection.execute("SELECT decision_id FROM decisions_v1").fetchone()
     scope = json.dumps(world.scope)

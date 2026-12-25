@@ -213,3 +213,30 @@ def test_discovery_forbidden_provider_traffic_never_dispatches(
     ).discover(discovery_inputs)
     assert result["status"] == "discovery_failed"
     assert not discovery_observer.calls
+
+
+def test_an_excluded_attachment_is_neither_sent_nor_stored_by_discover(
+    tmp_path, discovery_inputs, discovery_observer
+):
+    discovery_inputs["attachment_refs"] = [
+        {
+            "reference": "/" + folder + "/notes.txt",
+            "authorized": True,
+            "modality": "document",
+            "text_representation": text,
+            "representation_source": "synthetic",
+        }
+        for folder, text in (("private", "EXCLUDED_ATTACHMENT"), ("public", "OFFERED_ATTACHMENT"))
+    ]
+    # Raw retention is on, so whatever `discover` keeps of its context is on disk.
+    discovery_inputs["settings_layers"].append(
+        {"source": "request", "values": {"excluded_paths": ["/private"], "retain_raw_tasks": True}}
+    )
+    app = Application(SQLiteStorage(tmp_path / "route.db"), discovery_judgments=discovery_observer)
+    result = app.discover(discovery_inputs)
+    assert result["status"] == "needs_context"
+    assert not discovery_observer.calls
+    stored = [path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()]
+    assert any(b"OFFERED_ATTACHMENT" in content for content in stored)
+    assert not any(b"EXCLUDED_ATTACHMENT" in content for content in stored)
+    assert "EXCLUDED_ATTACHMENT" not in json.dumps(result)

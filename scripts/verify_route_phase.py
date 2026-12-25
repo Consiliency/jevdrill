@@ -54,6 +54,7 @@ REQUIRED_CONTROLS = {
         "tests/context/test_sanitizer_invariants.py::test_i1_i5_matrix_entries_are_returned_unchanged_or_refused_and_the_count_is_fixed",
         "tests/context/test_sanitizer_invariants.py::test_i2_a_label_then_an_operator_is_refused_in_every_presentation",
         "tests/privacy/test_sink_proof.py::test_a_refused_text_reaches_no_judge_and_no_storage",
+        "tests/privacy/test_sink_proof.py::test_the_sample_reaches_every_matrix_label_at_every_boundary",
         "tests/privacy/test_sink_proof.py::test_a_returned_text_reaches_the_judge_and_storage",
         "tests/privacy/test_sink_proof.py::test_refused_inventory_or_catalog_text_is_a_stored_failure_with_the_fixed_code",
         "tests/privacy/test_sink_proof.py::test_the_other_checked_entry_points_refuse_before_any_effect",
@@ -66,11 +67,15 @@ REQUIRED_CONTROLS = {
         "tests/privacy/test_round41_learning.py::test_report_sensitive_map_key_rejects_before_persistence",
         "tests/privacy/test_round41_learning.py::test_route_optout_survives_failure_immediately_after_commit",
         "tests/privacy/test_round41_learning.py::test_second_objective_for_same_task_invalidates_learning",
+        "tests/privacy/test_round41_learning.py::test_a_refused_recorded_context_stores_nothing",
+        "tests/privacy/test_application_privacy.py::test_a_ready_route_with_retention_off_stores_no_task_text",
+        "tests/privacy/test_discovery_privacy.py::test_an_excluded_attachment_is_neither_sent_nor_stored_by_discover",
     ],
     "EC-ROUTE-5": [
         "tests/contracts/test_discovery_contracts.py::test_discovery_contract_parity",
         "tests/discovery/test_navigation.py::test_binding_unknown_duplicate_and_stale_answers",
         "tests/storage/test_discovery_recovery.py::test_late_answer_cannot_replace_terminal_failure",
+        "tests/application/test_discovery_edges.py::test_a_success_after_the_deadline_is_neither_returned_nor_stored",
     ],
     "EC-ROUTE-6": [
         "tests/discovery/test_navigation.py::test_successive_questions_false_categories_recover_and_permutations",
@@ -89,6 +94,7 @@ REQUIRED_CONTROLS = {
         "tests/verification/test_route_phase.py::test_reducer_rejects_inputs_changed_during_collection",
     ],
 }
+# The exact number of cases of each control that is not a single test.
 CONTROL_COUNTS = {
     "tests/privacy/test_sink_proof.py::test_a_refused_text_reaches_no_judge_and_no_storage": 600,
     "tests/privacy/test_sink_proof.py::test_a_returned_text_reaches_the_judge_and_storage": 6,
@@ -98,12 +104,14 @@ CONTROL_COUNTS = {
     "tests/privacy/test_sink_proof.py::test_a_report_with_a_refused_identifier_is_refused_before_it_is_stored": 2,
     "tests/cli/test_cli.py::test_text_that_cannot_be_checked_in_time_ends_in_the_deadline_outcome": 2,
     "tests/privacy/test_round41_learning.py::test_second_objective_for_same_task_invalidates_learning": 2,
+    "tests/application/test_discovery_edges.py::test_a_success_after_the_deadline_is_neither_returned_nor_stored": 2,
     "tests/integrations/test_discovery_jev.py::test_discovery_call_rechecks_authorization_before_http": 3,
+    "tests/verification/test_route_phase.py::test_reducer_requires_executed_controls": 5,
     "tests/verification/test_route_phase.py::test_reducer_rejects_inputs_changed_during_collection": 2,
     "tests/application/test_discovery_application.py::test_bad_links_never_enter_prepare": 8,
     "tests/privacy/test_discovery_privacy.py::test_discovery_forbidden_provider_traffic_never_dispatches": 5,
     "tests/integrations/test_discovery_jev.py::test_unsupported_requested_bounds_reject_before_http": 5,
-    "tests/contracts/test_discovery_contracts.py::test_discovery_contract_parity": 25,
+    "tests/contracts/test_discovery_contracts.py::test_discovery_contract_parity": 27,
     "tests/application/test_discovery_application.py::test_all_discovery_statuses_gate_quality_sufficient_route": 5,
 }
 REQUIRED_TEST_PATHS = (
@@ -510,8 +518,11 @@ def reduce_manifests(
                         for row in assertions
                         if row["node_id"] == control or row["node_id"].startswith(control + "[")
                     ]
-                    if len(matched) < CONTROL_COUNTS.get(control, 1):
+                    declared = CONTROL_COUNTS.get(control, 1)
+                    if len(matched) < declared:
                         errors.append("missing executed control: " + control)
+                    elif len(matched) > declared:
+                        errors.append("more cases than the declared control: " + control)
         if (
             type(manifest.get("duration_seconds")) not in (int, float)
             or not 0 < manifest["duration_seconds"] <= 600
@@ -644,7 +655,7 @@ def collect(root: Path, *, extra_test_paths: tuple[str, ...] = ()) -> dict[str, 
             capture_output=True,
             text=True,
             check=True,
-            timeout=30,
+            timeout=max(0.001, min(30, 600 - (time.monotonic() - collection_started))),
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         compiler = "unavailable"

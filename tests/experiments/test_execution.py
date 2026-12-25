@@ -12,6 +12,7 @@ from jevdrill.contracts import ContractError, canonical_digest
 from jevdrill.experiments import Experiments
 from jevdrill.settings import resolve_settings
 from jevdrill.storage import SQLiteStorage
+from tests.clock import still_clock
 
 
 def enabled_settings(scope):
@@ -237,7 +238,9 @@ def test_portable_recovery_cannot_replenish_experiment_authority(setup, tmp_path
     value["settings_layers"].append(
         {"source": "request", "values": {"local_analysis_enabled": True}}
     )
-    assert Application(service.storage).route(value)["status"] == "ready"
+    with still_clock():
+        assert Application(service.storage).route(value)["status"] == "ready"
+    service.storage.deadline = None
     service.handle(proposal)
     authority["total_spend_microusd"] = 600_000
     service.execute(request)
@@ -317,6 +320,51 @@ def test_current_host_readiness_required(setup, change, reason):
     assert host.starts == 0
 
 
+def test_a_grant_that_ends_before_the_requested_end_is_refused(setup):
+    """The grant is current at admission and ends before the run could."""
+    service, request, authority, host, now, proposal = setup
+    limit = proposal["proposal"]["experiment"]["limits"]["max_duration_ms"]
+    assert (now[0], limit) == (1_000_000, 120_000)  # From 00:16:40 to 00:18:40.
+    for expires_at in ("1970-01-01T00:17:40Z", "1970-01-01T00:18:39Z"):
+        authority["expires_at"] = expires_at
+        result = service.execute(request)
+        assert result["status"] == "denied"
+        assert result["reasons"] == ["experiment_authority_expired"]
+        assert (
+            service.storage.experiment_execution(
+                request["scope"], request["comparison_experiment_id"]
+            )
+            is None
+        )
+    assert host.prepares == host.starts == 0
+    authority["expires_at"] = "1970-01-01T00:18:40Z"
+    assert service.execute(request)["status"] == "recorded"
+
+
+def test_readiness_needs_each_host_capability(setup):
+    """One capability missing from one of the two sets is enough to refuse.
+    `test_internal_readiness_needs_container_and_no_network` covers the other two."""
+    service, request, _, host, _, proposal = setup
+    complete = host.prepare(proposal["proposal"]["experiment"], 0)["runtime_capabilities"]
+    needed = [
+        "bounded_execution",
+        "durable_dispatch",
+        "cancel_before_start",
+        "verified_cleanup",
+        "shadow_side_effects_disabled",
+    ]
+    assert set(complete) - set(needed) == {"restricted_container", "network_disabled"}
+    for capability in needed:
+        for missing_from in ("declared_capabilities", "runtime_capabilities"):
+            host.readiness_change = {missing_from: [c for c in complete if c != capability]}
+            result = service.execute(request)
+            assert result["status"] == "denied", (capability, missing_from)
+            assert result["reasons"] == ["experiment_capability_mismatch"]
+    assert host.starts == 0
+    host.readiness_change = {}
+    assert service.execute(request)["status"] == "recorded"
+
+
 def test_default_has_no_authority_or_runner(setup):
     service, request, authority, _, _, _ = setup
     assert Experiments(service.storage).execute(request)["reasons"] == [
@@ -359,6 +407,16 @@ def test_recheck_before_dispatch_cancels_safely(setup, trigger):
         host.readiness_change["upper_cost_microusd"] = 700_000
     result = advance(service, request)
     assert result["status"] == "denied"
+    # What changed is what is reported: missing context is not reported as anything else.
+    assert result["reasons"] == [
+        {
+            "deadline": "experiment_deadline_or_clock_invalid",
+            "clock": "experiment_deadline_or_clock_invalid",
+            "authority": "experiment_disabled",
+            "context": "experiment_context_unavailable",
+            "cost": "experiment_cost_bound_increased",
+        }[trigger]
+    ]
     assert result["record"]["execution_status"] == "canceled"
     assert host.starts == 0 and host.cancels == 1
 
@@ -438,6 +496,18 @@ def test_completed_receipt_keeps_preference_separate_and_checks_binding(setup):
     assert result["record"]["execution_status"] == "completed"
     assert not result["record"]["receipt"]["candidates"][0]["acceptance_checks"]["correct"]
     assert result["record"]["reserved_microusd"] == 600_000
+    # The preference is stored as the host gave it, beside the preferred plan's failed check.
+    stored = service.storage.experiment_execution(
+        request["scope"], request["comparison_experiment_id"]
+    )["record"]
+    assert stored == result["record"]
+    preferred = experiment["candidate_plans"][0]["execution_plan_id"]
+    assert stored["receipt"]["preferred_plan_id"] == preferred
+    assert stored["receipt"]["preference_reason"] == "host selected"
+    assert {
+        row["execution_plan_id"]: row["acceptance_checks"]
+        for row in stored["receipt"]["candidates"]
+    } == {p["execution_plan_id"]: {"correct": False} for p in experiment["candidate_plans"]}
 
 
 def test_spend_reservations_survive_deletion_and_daily_rollover(setup):
@@ -602,3 +672,47 @@ def test_a_cancel_that_fails_after_a_refused_start_is_tried_again_on_the_next_ca
     del host.refusals["cancel"]
     assert advance(service, request)["record"]["execution_status"] == "canceled"
     assert host.starts == 1
+
+
+@pytest.mark.parametrize("admit_after", ["first_read", "cancel_write"])
+def test_a_cancel_that_finds_no_run_leaves_a_concurrent_admission_alone(
+    setup, monkeypatch, admit_after
+):
+    service, request, _, host, _, _ = setup
+    other = Experiments(
+        SQLiteStorage(service.storage.path),
+        service.authority,
+        host,
+        service.clock,
+        service.settings,
+    )
+    read = service.storage.experiment_execution
+    write = service.storage.cancel_experiment_execution
+    calls = []
+
+    def admit():
+        assert other.execute(request)["record"]["execution_status"] == "accepted"
+
+    def reading(scope, identity):
+        found = read(scope, identity)
+        calls.append("read")
+        if admit_after == "first_read" and len(calls) == 1:
+            admit()
+        return found
+
+    def writing(scope, identity):
+        write(scope, identity)
+        calls.append("write")
+        if admit_after == "cancel_write":
+            admit()
+
+    monkeypatch.setattr(service.storage, "experiment_execution", reading)
+    monkeypatch.setattr(service.storage, "cancel_experiment_execution", writing)
+    canceled = service.execute(request | {"action": "cancel"})
+    if admit_after == "cancel_write" and "write" not in calls:
+        admit()  # With no cancel write, the other caller goes next.
+
+    assert (host.starts, host.cancels) == (0, 0)
+    assert calls == ["read"]
+    assert canceled == {"schema_version": "1", "status": "not_found", "reasons": [], "record": None}
+    assert stored_status(service, request) == "accepted"

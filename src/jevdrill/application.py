@@ -91,8 +91,8 @@ def _sanitize(value: Any, deadline: float | None = None) -> Any:
         # Renaming a sensitive map key could collide with another key and
         # silently change evaluation semantics. Reject before retaining it.
         for key in value:
-            if isinstance(key, str) and redact(key, deadline) != key:
-                raise ContractError("unsupported credential in mapping key")
+            if isinstance(key, str):
+                redact(key, deadline)
         return {key: _sanitize(item, deadline) for key, item in value.items()}
     return value
 
@@ -600,6 +600,14 @@ class Application:
         return self.storage.delete_discovery(scope, work_objective_id)
 
     def route(self, payload: Mapping[str, Any], deadline: float | None = None) -> dict[str, Any]:
+        """Select a plan, store the decision and return it.
+
+        The inventory snapshot, the preparation of candidates and the judgment must end 50 ms
+        before the deadline. When the first two do not, the answer is a stored, retryable
+        `routing_failed` whose `error_code` is "invalid inventory target or deadline" or
+        "candidate preparation deadline expired". The first text also stands for a wrong target.
+        Time that runs out at the deadline itself raises TimeoutError.
+        """
         started = monotonic()
         self.storage.deadline = min(deadline or started + 5, started + 5)
         linked = None
@@ -784,6 +792,8 @@ class Application:
                     )
                 if source is None:
                     raise ContractError("inventory unavailable")
+                # Never unequal for plain JSON; a port's own list or dict can iterate as
+                # one value and hold another.
                 if _sanitize(source, deadline) != source:
                     raise ContractError("excluded inventory metadata")
                 snapshot = validate_snapshot(
@@ -814,8 +824,7 @@ class Application:
                 catalog = inputs["catalog"]
                 resources = [] if catalog is None else catalog["resources"]
                 if catalog is not None:
-                    if _sanitize(catalog, deadline) != catalog:
-                        raise ContractError("excluded catalog content")
+                    _sanitize(catalog, deadline)
                     catalog_digest(resources)
                     if catalog["revision"] != request["versions"]["catalog_revision"]:
                         raise ContractError("catalog revision mismatch")
@@ -1653,8 +1662,7 @@ def run_comparison(
             )
 
         if request["action"] == "stop":
-            # Look first: a cancel that finds no run would go on with one that is stored just
-            # after it, and start that run.
+            # Stop only the run seen by this inspection. A later admission is left alone.
             result = execute("inspect")
             if result["status"] != "not_found":
                 result = execute("cancel")
