@@ -6,7 +6,7 @@ Where the later phases stand ([roadmap status](docs/roadmap-status.md) has the r
 
 - **HOST** (host integration) and **LEARN** (local learning): the owner closed both gates on 2026-12-01, each on a passing run on Linux, macOS and Windows. The evidence is synthetic software conformance: no model was called, and there is no live evaluation or performance claim. One clause of LEARN is deferred: its evidence does not inform later discovery or task selection.
 - **EXPERIMENT**: blocked. The code and its verifier are on `main`, but no criterion is verified. Some clauses wait for owner decisions, others for host integration or tests that do not exist.
-- **PREPARE** (release preparation): not started. Only its plan exists.
+- **PREPARE** (release preparation): begun. The decision map and one dry-run check are on `main`. No PREPARE criterion is met and its gate stays open.
 
 For local development, install CPython 3.14 and run `uv sync --locked` and `npm ci`. Set `BAML_CLI` to the verified BAML 0.28.0 compiler, then run `uv run python scripts/verify_contract_phase.py`. Missing platform evidence keeps the phase open. [Toolchain details](docs/toolchain.md) and [contract rules](docs/contracts.md) describe the generated package and strict validation boundary.
 
