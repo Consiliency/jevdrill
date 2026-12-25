@@ -144,7 +144,7 @@ def test_both_calls_are_the_readiness_checks_with_30_seconds_and_a_new_run_id(ru
 def test_the_products_readiness_check_passes_the_same_source_and_inputs():
     text = (ROOT / "src/jevdrill/integrations/development.py").read_text(encoding="utf-8")
     call = re.findall(
-        r"self\.container\.evaluate\(\s*(.*?),\s*(\[.*?\]),\s*monotonic\(\) \+ 2,", text
+        r"self\.container\.evaluate\(\s*(.*?),\s*(\[.*?\]),\s*monotonic\(\) \+ 5,", text
     )
     assert call == [(f'"{probe.SOURCE}"', repr(probe.INPUTS))]
 

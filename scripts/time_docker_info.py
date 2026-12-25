@@ -3,7 +3,7 @@
 The runtime job of `.github/workflows/experiment-phase.yml` runs this between the step that
 starts the image twice and the runtime proof (Consiliency/jevdrill#279). It runs the command that
 `src/jevdrill/integrations/development.py` runs, `docker info --format '{{json .}}'`, with 30
-seconds where the product allows 1; then once more, to compare. For each call it prints one line:
+seconds where the product allows 5; then once more, to compare. For each call it prints one line:
 the exit code, or the class name of the exception alone; whether the output read as a JSON object
 (read at exit 0 only, as the product reads it); and the time this script measured around the
 whole call (`wall_ms`). It never prints the command's output or its error text. It returns 0
@@ -11,7 +11,7 @@ whatever the command returns or raises. It writes no file, reads no environment 
 imports nothing of `jevdrill`.
 
 The time is the command's alone, in this script's own process, with 30 seconds allowed. It is not
-the product's decision at 1 second, and it is not the time of any call the proof makes.
+the product's decision at 5 seconds, and it is not the time of any call the proof makes.
 """
 
 import json

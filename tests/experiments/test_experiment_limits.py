@@ -131,14 +131,14 @@ IMAGE_ID_REFUSALS = {
     "long": "sha256:" + "a" * 65,
     "other_algorithm": "sha512:" + "a" * 64,
 }
-# Runs of the container runner's own `evaluate` on a stand-in command and clock, with 2 seconds
+# Runs of the container runner's own `evaluate` on a stand-in command and clock, with 5 seconds
 # allowed: the seconds the command takes to start, the seconds it then runs, and the status and
 # `duration_ms` returned. `not_ended` is still running when the wait for it ends.
 PROBE_RUNS = {
     "in_time": (0.25, 1.0, "completed", 1250),
-    "at_the_deadline": (0.5, 1.5, "completed", 2000),
-    "late": (0.5, 2.0, "timeout", 2500),
-    "not_ended": (0.5, 3.0, "timeout", None),
+    "at_the_deadline": (0.5, 4.5, "completed", 5000),
+    "late": (0.5, 5.0, "timeout", 5500),
+    "not_ended": (0.5, 6.0, "timeout", None),
 }
 # Runs of the same `evaluate` whose `docker rm --force` then exits 1: the run of `PROBE_RUNS`,
 # what the removal prints as its error, and whether the runner then raises in place of a result.
@@ -684,6 +684,48 @@ def test_a_timeout_the_container_probe_raises_keeps_the_runtime_unavailable_reas
     assert observed["requests"] == [] and others == []
 
 
+@pytest.mark.parametrize("seconds", [4.5, 5.5])
+@pytest.mark.parametrize("slow", ["docker_info", "container_probe"])
+def test_docker_and_the_container_check_have_five_seconds_each(
+    development, monkeypatch, slow, seconds
+):
+    """Consiliency/jevdrill#250: on a host that has not started the image yet, either step can
+    take more than 2 seconds. Each has 5 of its own, and one that needs longer is refused."""
+    _, runner, _, proposal, _, now, _ = development
+    del runner._runtime  # The fixture's replacement; the product's own check runs below.
+    experiment = proposal["proposal"]["experiment"]
+    clock = [100.0]
+
+    def run(command, **kwargs):
+        assert command == DOCKER_INFO
+        needed = seconds if slow == "docker_info" else 4.5  # The other step is slow too.
+        clock[0] += min(needed, kwargs["timeout"])
+        if needed > kwargs["timeout"]:
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        return SimpleNamespace(returncode=0, stdout=json.dumps(ENGINE).encode())
+
+    def probe(source, inputs, deadline, *, run_id=None, custody_fd=None):
+        needed = seconds if slow == "container_probe" else 4.5
+        if needed > deadline - clock[0]:
+            return dict(PROBE_REFUSALS["timeout"])
+        return {"status": "completed", "answers": [1]}
+
+    monkeypatch.setattr(development_module, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(development_module, "subprocess", processes(run, None))
+    monkeypatch.setattr(development_module, "monotonic", lambda: clock[0])
+    runner.container.evaluate = probe
+    deadline = now[0] + experiment["limits"]["max_duration_ms"]
+    if seconds < 5:
+        assert runner.prepare(experiment, deadline)["context_available"] is True
+        return
+    reason = {
+        "docker_info": "development_runtime_check_timed_out",
+        "container_probe": "development_container_check_timed_out",
+    }[slow]
+    with pytest.raises(ContractError, match=f"^{reason}$"):
+        runner.prepare(experiment, deadline)
+
+
 @pytest.mark.parametrize("refusal", PROBE_REFUSALS)
 def test_the_same_admission_is_recorded_once_the_container_check_passes(
     development, monkeypatch, refusal
@@ -856,7 +898,7 @@ def test_the_container_runner_returns_the_answers_it_read_in_time_or_late(monkey
     def popen(command, **kwargs):
         started.append(command)
         clock[0] += starts
-        ended = runs <= 2.0
+        ended = runs <= 5.0
         payload = json.dumps({"answers": [1], "inputs_unchanged": True}).encode() if ended else b""
         commands.append(StandInCommand(clock, runs, payload))
         return commands[-1]
@@ -869,7 +911,7 @@ def test_the_container_runner_returns_the_answers_it_read_in_time_or_late(monkey
     monkeypatch.setattr(container_module, "subprocess", processes(run, popen))
     monkeypatch.setattr(container_module, "monotonic", lambda: clock[0])
     runner = container_module.RestrictedContainerRunner(IMAGE_ID)
-    result = runner.evaluate("function solve(x) { return x; }", [[1]], 102.0)
+    result = runner.evaluate("function solve(x) { return x; }", [[1]], 105.0)
     if case == "not_ended":
         assert result == PROBE_REFUSALS["timeout"]
         assert commands[0].killed == 1
@@ -903,7 +945,7 @@ def test_the_container_runner_gives_no_result_when_its_container_is_not_removed(
     def popen(command, **kwargs):
         started.append(command)
         clock[0] += starts
-        ended = runs <= 2.0
+        ended = runs <= 5.0
         payload = json.dumps({"answers": [1], "inputs_unchanged": True}).encode() if ended else b""
         commands.append(StandInCommand(clock, runs, payload))
         return commands[-1]
@@ -919,11 +961,11 @@ def test_the_container_runner_gives_no_result_when_its_container_is_not_removed(
     run_id = str(uuid4())
     if raises:
         with pytest.raises(ContractError) as refusal:
-            runner.evaluate("function solve(x) { return x; }", [[1]], 102.0, run_id=run_id)
+            runner.evaluate("function solve(x) { return x; }", [[1]], 105.0, run_id=run_id)
         assert str(refusal.value) == CLEANUP_UNVERIFIED
         assert commands[0].killed == (1 if probe_run == "not_ended" else 0)
     else:
-        result = runner.evaluate("function solve(x) { return x; }", [[1]], 102.0, run_id=run_id)
+        result = runner.evaluate("function solve(x) { return x; }", [[1]], 105.0, run_id=run_id)
         assert result == {
             "status": "completed",
             "answers": [1],
@@ -969,7 +1011,7 @@ def test_an_admission_refused_for_an_unremoved_container_is_checked_afresh_when_
         calls.append(command)
         starts, runs = PROBE_RUNS[stand_in["run"]][:2]
         clock[0] += starts
-        ended = runs <= 2.0
+        ended = runs <= 5.0
         payload = json.dumps({"answers": [1], "inputs_unchanged": True}).encode() if ended else b""
         commands.append(StandInCommand(clock, runs, payload))
         return commands[-1]
@@ -1058,7 +1100,7 @@ def test_the_container_check_made_again_before_an_admitted_run_is_started(
         calls.append(command)
         starts, runs = PROBE_RUNS[stand_in["run"]][:2]
         clock[0] += starts
-        ended = runs <= 2.0
+        ended = runs <= 5.0
         payload = json.dumps({"answers": [1], "inputs_unchanged": True}).encode() if ended else b""
         commands.append(StandInCommand(clock, runs, payload))
         return commands[-1]
