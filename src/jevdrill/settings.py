@@ -49,9 +49,9 @@ def resolve_settings(layers: Sequence[tuple[str, Mapping[str, Any]]]) -> dict[st
                 denied.add(key)
             if key == "excluded_paths":
                 value = sorted(set(result[key]) | set(value))
-            if key in {"routing_deadline_ms", "max_description_utf8_bytes"}:
-                if value > result[key]:
-                    continue  # The built-in default or an earlier layer's value stands.
+            # The smallest wins: the built-in default or an earlier layer's value stands.
+            if key in {"routing_deadline_ms", "max_description_utf8_bytes"} and value > result[key]:
+                continue
             result[key] = value
             result["setting_sources"][key] = layer["source"]
     result["settings_revision"] = canonical_digest(
