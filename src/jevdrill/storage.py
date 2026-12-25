@@ -7,6 +7,8 @@ import json
 import os
 import secrets
 import sqlite3
+import stat
+import sys
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from decimal import Decimal
@@ -40,6 +42,27 @@ def _open_private(path: str, flags: int) -> int:
     return os.open(path, flags, 0o600)
 
 
+def _tighten(path: str | Path, kind: int, private: int) -> bool:
+    """Take the permissions beyond `private` from an older store's file or folder (#23).
+
+    Only from the current account's own, of this kind, and not through a link. One that cannot be
+    tightened stays as it is. The file is not opened: closing it would drop the locks this process's
+    SQLite connections hold on it. True if the account's own is at `path`.
+    """
+    if sys.platform == "win32":
+        return False
+    try:
+        info = os.lstat(path)
+        if stat.S_IFMT(info.st_mode) != kind or info.st_uid != os.geteuid():
+            return False
+        mode = stat.S_IMODE(info.st_mode)
+        if mode & ~private:
+            os.chmod(path, mode & private, follow_symlinks=False)
+    except OSError, NotImplementedError:
+        return False
+    return True
+
+
 class SQLiteStorage:
     def __init__(self, path: Path, deadline: float | None = None) -> None:
         self.path = path
@@ -53,6 +76,7 @@ class SQLiteStorage:
         self._initialize_discovery()
         self._initialize_learning()
         self._initialize_experiments()
+        self._tighten_store()
         self.recover_artifacts()
 
     def _initialize_experiments(self) -> None:
@@ -837,6 +861,26 @@ class SQLiteStorage:
                 connection.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
             connection.execute("BEGIN")
             self._require_store(connection)
+
+    def _tighten_store(self) -> None:
+        """Make an older store private: the file, its log files and its folders of kept material.
+
+        Nothing if the store's file is a link or another account's: that account may need the rest.
+        """
+        if not _tighten(self.path, stat.S_IFREG, 0o600):
+            return
+        for end in ("-wal", "-shm"):
+            _tighten(f"{self.path}{end}", stat.S_IFREG, 0o600)
+        artifacts = self.path.parent / "artifacts"
+        if artifacts.is_symlink():
+            return
+        # By the store's own scopes, so that another program's `artifacts` is left alone.
+        with self._connect() as connection:
+            pairs = connection.execute("SELECT DISTINCT scope FROM tasks").fetchall()
+        folders = [self._artifact_directory(pair) for (pair,) in pairs]
+        if any(folder.is_dir() for folder in folders):
+            for folder in (artifacts, *folders):
+                _tighten(folder, stat.S_IFDIR, 0o700)
 
     def _initialize(self) -> None:
         self._look()

@@ -162,3 +162,14 @@ The import is committed by then, and the same request finishes the erasure. A
 bundle that carries no deletion is not held up by this. Import and restore write the
 saved text back to local storage as it was saved: it is not passed through the
 credential check, and it is written back even if raw retention is now off.
+
+On Linux and macOS a store's file, its log files and its folders of kept
+material are made for the owning account only (0600 and 0700). When a command
+opens a store of an earlier version, it takes any wider permissions away from
+these. The files inside the kept-material folders keep their mode, and the
+folder closes them to other accounts. It changes only what belongs to the account
+that runs the command, and nothing through a symbolic link: a store opened by a
+link to it keeps its modes. It never changes the folder that the store is in. A
+store that cannot be tightened opens as before. Another account that used the
+store through the wider permissions can no longer open it. Nothing of this is
+done on Windows.
