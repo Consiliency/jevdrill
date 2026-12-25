@@ -320,6 +320,51 @@ def test_current_host_readiness_required(setup, change, reason):
     assert host.starts == 0
 
 
+def test_a_grant_that_ends_before_the_requested_end_is_refused(setup):
+    """The grant is current at admission and ends before the run could."""
+    service, request, authority, host, now, proposal = setup
+    limit = proposal["proposal"]["experiment"]["limits"]["max_duration_ms"]
+    assert (now[0], limit) == (1_000_000, 120_000)  # From 00:16:40 to 00:18:40.
+    for expires_at in ("1970-01-01T00:17:40Z", "1970-01-01T00:18:39Z"):
+        authority["expires_at"] = expires_at
+        result = service.execute(request)
+        assert result["status"] == "denied"
+        assert result["reasons"] == ["experiment_authority_expired"]
+        assert (
+            service.storage.experiment_execution(
+                request["scope"], request["comparison_experiment_id"]
+            )
+            is None
+        )
+    assert host.prepares == host.starts == 0
+    authority["expires_at"] = "1970-01-01T00:18:40Z"
+    assert service.execute(request)["status"] == "recorded"
+
+
+def test_readiness_needs_each_host_capability(setup):
+    """One capability missing from one of the two sets is enough to refuse.
+    `test_internal_readiness_needs_container_and_no_network` covers the other two."""
+    service, request, _, host, _, proposal = setup
+    complete = host.prepare(proposal["proposal"]["experiment"], 0)["runtime_capabilities"]
+    needed = [
+        "bounded_execution",
+        "durable_dispatch",
+        "cancel_before_start",
+        "verified_cleanup",
+        "shadow_side_effects_disabled",
+    ]
+    assert set(complete) - set(needed) == {"restricted_container", "network_disabled"}
+    for capability in needed:
+        for missing_from in ("declared_capabilities", "runtime_capabilities"):
+            host.readiness_change = {missing_from: [c for c in complete if c != capability]}
+            result = service.execute(request)
+            assert result["status"] == "denied", (capability, missing_from)
+            assert result["reasons"] == ["experiment_capability_mismatch"]
+    assert host.starts == 0
+    host.readiness_change = {}
+    assert service.execute(request)["status"] == "recorded"
+
+
 def test_default_has_no_authority_or_runner(setup):
     service, request, authority, _, _, _ = setup
     assert Experiments(service.storage).execute(request)["reasons"] == [
@@ -362,6 +407,16 @@ def test_recheck_before_dispatch_cancels_safely(setup, trigger):
         host.readiness_change["upper_cost_microusd"] = 700_000
     result = advance(service, request)
     assert result["status"] == "denied"
+    # What changed is what is reported: missing context is not reported as anything else.
+    assert result["reasons"] == [
+        {
+            "deadline": "experiment_deadline_or_clock_invalid",
+            "clock": "experiment_deadline_or_clock_invalid",
+            "authority": "experiment_disabled",
+            "context": "experiment_context_unavailable",
+            "cost": "experiment_cost_bound_increased",
+        }[trigger]
+    ]
     assert result["record"]["execution_status"] == "canceled"
     assert host.starts == 0 and host.cancels == 1
 
@@ -441,6 +496,18 @@ def test_completed_receipt_keeps_preference_separate_and_checks_binding(setup):
     assert result["record"]["execution_status"] == "completed"
     assert not result["record"]["receipt"]["candidates"][0]["acceptance_checks"]["correct"]
     assert result["record"]["reserved_microusd"] == 600_000
+    # The preference is stored as the host gave it, beside the preferred plan's failed check.
+    stored = service.storage.experiment_execution(
+        request["scope"], request["comparison_experiment_id"]
+    )["record"]
+    assert stored == result["record"]
+    preferred = experiment["candidate_plans"][0]["execution_plan_id"]
+    assert stored["receipt"]["preferred_plan_id"] == preferred
+    assert stored["receipt"]["preference_reason"] == "host selected"
+    assert {
+        row["execution_plan_id"]: row["acceptance_checks"]
+        for row in stored["receipt"]["candidates"]
+    } == {p["execution_plan_id"]: {"correct": False} for p in experiment["candidate_plans"]}
 
 
 def test_spend_reservations_survive_deletion_and_daily_rollover(setup):

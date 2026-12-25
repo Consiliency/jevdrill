@@ -8,6 +8,7 @@ import pytest
 
 from jevdrill.analysis import PolicyLifecycle, RecordedPolicyEvidence, RecordedPolicyStudy
 from jevdrill.contracts import ContractError, canonical_digest
+from jevdrill.evaluation import evaluate_policy
 from jevdrill.integrations.development import IndependentDevelopmentGrader
 from jevdrill.routing import candidate_fingerprint
 from tests.experiments.test_development import (
@@ -25,6 +26,8 @@ def recorded(development, request):
     execution, worker, original, proposal, authority, _ticks, provider_state = development
     mode = getattr(request, "param", False)
     runtime_grader = mode in ("runtime_good", "runtime_bad")
+    # The study is declared controlled, with few enough pairs that its outcomes are assessed.
+    controlled = mode == "controlled"
     if runtime_grader:
         assert os.environ.get("JEVDRILL_DEVELOPMENT_IMAGE"), "Explicit real Linux image required"
     assignments, comparisons, requests = [], {}, []
@@ -99,7 +102,7 @@ def recorded(development, request):
             "critical_requirements": ["answers_match" if runtime_grader else "independent-test"],
             "quality_floor": 0.7,
             "maximum_quality_loss": 0.1,
-            "minimum_pairs": 100,
+            "minimum_pairs": 2 if controlled else 100,
             "confidence": 0.95,
         },
         "cases": assignments,
@@ -128,7 +131,7 @@ def recorded(development, request):
         "1970-01-01T00:00:01Z",
         "2099-01-01T00:00:00Z",
         grader.revision if grader else "local-blind-grader-v1",
-        "synthetic",
+        "controlled" if controlled else "synthetic",
     )
     execution.storage.freeze_policy_study(original["scope"], RecordedPolicyEvidence.protocol(study))
     if mode:
@@ -146,6 +149,14 @@ def recorded(development, request):
             provider_state["body"]["choices"][0]["message"]["content"] = (
                 "function solve(a, b) { return " + expression + "; }"
             )
+            if controlled:
+                # The two plans use different amounts, so one's measurements are not the other's.
+                output = 5 if profile.model_revision.endswith("1") else 10
+                provider_state["body"]["usage"] = {
+                    "prompt_tokens": 100,
+                    "completion_tokens": output,
+                    "total_tokens": 100 + output,
+                }
             return complete(prompt, profile, deadline)
 
         worker._complete = contrasted
@@ -374,6 +385,51 @@ def test_independent_grades_preserve_roles_and_veto_critical_failure(recorded):
     for case in result["record"]["evaluation"]["cases"]:
         assert case["baseline_quality"] == 1.0 and case["candidate_quality"] == 0.0
     assert len(calls) == 4
+
+
+@pytest.mark.parametrize("recorded", ["controlled"], indirect=True)
+def test_the_recorded_outcomes_decide_the_classification(recorded):
+    """Real recorded comparisons of a study declared controlled: the classification follows from
+    what was recorded and graded, not from where the evidence came from."""
+    service, request, study, _, calls, _, _, execution, *_ = recorded
+    service.evidence.grade = lambda _case, outputs: (
+        calls.append(outputs)
+        or [
+            {
+                "quality": 0.5 if "return 0;" in output else 1.0,
+                "critical": {"independent-test": True},
+            }
+            for output in outputs
+        ]
+    )
+    record = evaluate(recorded)["record"]
+    assert len(calls) == 4
+    assessment = record["assessment"]
+    assert assessment["classification"] == "quality_regression"
+    assert assessment["reasons"] == ["observed_quality_floor_or_loss_breached"]
+    for case in record["evaluation"]["cases"]:
+        assert (case["baseline_quality"], case["candidate_quality"]) == (1.0, 0.5)
+        binding = study.comparisons[case["case_id"]]
+        receipt = execution.storage.experiment_execution(
+            request["scope"], binding["comparison_experiment_id"]
+        )["record"]["receipt"]
+        measured = {r["execution_plan_id"]: r["measurements"] for r in receipt["candidates"]}
+        for role, tokens in (("baseline", 10), ("candidate", 5)):
+            assert (
+                case[role + "_measurements"]
+                == measured[binding[role + "_plan"]["execution_plan_id"]]
+            )
+            assert {
+                m["measurement_value"]["value"]
+                for m in case[role + "_measurements"]
+                if m["metric_id"] == "output_tokens"
+            } == {tokens}
+    assert service.handle(request | {"action": "promote", "definition": None})["status"] == "denied"
+    # The same evaluation with equal outcomes is no regression: four pairs prove nothing more.
+    equal = copy.deepcopy(record["evaluation"])
+    for case in equal["cases"]:
+        case["candidate_quality"] = 1.0
+    assert evaluate_policy(equal)["reasons"] == ["uncertainty_exceeds_quality_limits"]
 
 
 def test_cross_dataset_alias_cannot_reuse_exposed_local_groups(recorded):
