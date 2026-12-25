@@ -7,6 +7,8 @@ import json
 import os
 import secrets
 import sqlite3
+import stat
+import sys
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from decimal import Decimal
@@ -40,6 +42,27 @@ def _open_private(path: str, flags: int) -> int:
     return os.open(path, flags, 0o600)
 
 
+def _tighten(path: str | Path, kind: int, private: int) -> bool:
+    """Take the permissions beyond `private` from an older store's file or folder (#23).
+
+    Only from the current account's own, of this kind, and not through a link. One that cannot be
+    tightened stays as it is. The file is not opened: closing it would drop the locks this process's
+    SQLite connections hold on it. True if the account's own is at `path`.
+    """
+    if sys.platform == "win32":
+        return False
+    try:
+        info = os.lstat(path)
+        if stat.S_IFMT(info.st_mode) != kind or info.st_uid != os.geteuid():
+            return False
+        mode = stat.S_IMODE(info.st_mode)
+        if mode & ~private:
+            os.chmod(path, mode & private, follow_symlinks=False)
+    except OSError, NotImplementedError:
+        return False
+    return True
+
+
 class SQLiteStorage:
     def __init__(self, path: Path, deadline: float | None = None) -> None:
         self.path = path
@@ -53,6 +76,7 @@ class SQLiteStorage:
         self._initialize_discovery()
         self._initialize_learning()
         self._initialize_experiments()
+        self._tighten_store()
         self.recover_artifacts()
 
     def _initialize_experiments(self) -> None:
@@ -837,6 +861,26 @@ class SQLiteStorage:
                 connection.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
             connection.execute("BEGIN")
             self._require_store(connection)
+
+    def _tighten_store(self) -> None:
+        """Make an older store private: the file, its log files and its folders of kept material.
+
+        Nothing if the store's file is a link or another account's: that account may need the rest.
+        """
+        if not _tighten(self.path, stat.S_IFREG, 0o600):
+            return
+        for end in ("-wal", "-shm"):
+            _tighten(f"{self.path}{end}", stat.S_IFREG, 0o600)
+        artifacts = self.path.parent / "artifacts"
+        if artifacts.is_symlink():
+            return
+        # By the store's own scopes, so that another program's `artifacts` is left alone.
+        with self._connect() as connection:
+            pairs = connection.execute("SELECT DISTINCT scope FROM tasks").fetchall()
+        folders = [self._artifact_directory(pair) for (pair,) in pairs]
+        if any(folder.is_dir() for folder in folders):
+            for folder in (artifacts, *folders):
+                _tighten(folder, stat.S_IFDIR, 0o700)
 
     def _initialize(self) -> None:
         self._look()
@@ -1639,10 +1683,10 @@ class SQLiteStorage:
                     "INSERT INTO tasks VALUES (?,?,?) ON CONFLICT(scope,task) DO UPDATE SET deleted=max(deleted,excluded.deleted)",
                     (pair, task, int(deleted)),
                 )
-            # The bundle carries a discovery deletion record, new to this store or not.
-            # While a reader blocks the checkpoint, the store cannot tell whether the log
-            # still holds what such a record erases (#21, SL-9).
-            erasing = False
+            # The bundle carries a deletion record of a task or a discovery, new to this store
+            # or not. While a reader blocks the checkpoint, the store cannot tell whether the
+            # log still holds what such a record erases (#21, SL-9).
+            erasing = any(body["tasks"].values())
             for objective, deleted in body["objectives"].items():
                 parent = self._objective_scope(scope)
                 c.execute(
@@ -1853,10 +1897,10 @@ class SQLiteStorage:
         with self._connect() as c:
             busy, _, _ = c.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
         if busy and erasing:
-            # A discovery deletion record was applied and committed, but its erased rows
-            # may remain in the database file or the write-ahead log: as `delete_discovery`,
-            # this fails as a storage failure, and the same import finishes the erasure. A
-            # bundle with no discovery deletion record ignores it, as before (#21's remainder).
+            # A deletion record was applied and committed, but its erased rows may remain in
+            # the database file or the write-ahead log: as `delete_task` and
+            # `delete_discovery`, this fails as a storage failure, and the same import finishes
+            # the erasure. A bundle with no deletion record ignores it, as before (#21).
             raise sqlite3.OperationalError("deleted content not yet erased; retry the request")
         return restored
 

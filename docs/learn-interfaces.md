@@ -154,6 +154,24 @@ other task's. Import validates integrity and conflicts transactionally, merges
 permanent deletion/opt-out before restoring sources, and leaves policy
 validation stale. Recovered discovery metadata supports analysis linkage; it
 does not reconstruct planning instructions or authorize a fresh discovery
-replay. Existing tombstones remain authoritative. Import and restore write the
+replay. Existing tombstones remain authoritative. An import whose bundle carries
+the deletion of a task or an objective answers as a deletion does: while deleted
+content has not yet been erased from the store's files, because another
+connection is using the store, it fails as a storage failure with exit code 4.
+The import is committed by then, and the same request finishes the erasure. This
+also holds for a deletion that the store had applied long before. A
+bundle that carries no deletion is not held up by this. Import and restore write the
 saved text back to local storage as it was saved: it is not passed through the
 credential check, and it is written back even if raw retention is now off.
+
+On Linux and macOS a store's file, its log files and its folders of kept
+material are made for the owning account only (0600 and 0700). Whenever a command
+opens a store, it takes any wider permissions away from these, also ones that you
+gave on purpose. The files inside the kept-material folders keep their mode, and the
+folder closes them to other accounts. It changes only what belongs to the account
+that runs the command. A store opened by a link to its file keeps all its modes,
+and a log file, the folder `artifacts` or a folder in it that is itself a link is
+left alone; links higher in the path are followed. It never changes the folder that the store is in. A
+store that cannot be tightened opens as before. Another account that used the
+store through the wider permissions can no longer open it. Nothing of this is
+done on Windows.

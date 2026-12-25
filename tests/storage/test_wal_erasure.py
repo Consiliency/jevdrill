@@ -3,7 +3,8 @@
 A deletion answers `deleted` only once the task's deleted payload rows are erased
 from the database file and its write-ahead log. Until then it fails as a storage
 failure, after committing the deletion. The test holds another connection's read
-transaction open itself, so nothing here depends on timing.
+transaction open itself, so nothing here depends on timing. A recovery import that
+carries a task's deletion answers the same way.
 """
 
 import json
@@ -13,7 +14,9 @@ import sys
 from uuid import uuid4
 
 import pytest
+from cryptography.fernet import Fernet
 
+from jevdrill.integrations.archive import encode_archive
 from tests.analysis.test_observations import case, report
 
 LIFECYCLE = {"kind": "lifecycle", "event_type": "completed", "applied_plan_id": None}
@@ -155,3 +158,76 @@ def test_the_command_line_answers_a_storage_failure_then_deleted(task):
         keeper.close()
     assert pending == (4, STORAGE_FAILURE)
     assert finished == (0, {"schema_version": "1", "status": "deleted", "task_id": task_id})
+
+
+def backup(store, scope, tasks):
+    """A recovery bundle that holds these task records (true means deleted) and no more."""
+    empty = ("decisions", "events", "contexts", "discoveries", "artifacts")
+    return {
+        "schema_version": "1",
+        "scope": store._task_scope(scope),
+        "tasks": tasks,
+        "objectives": {},
+        "learning_policy": {},
+        **{name: [] for name in empty},
+    }
+
+
+def test_an_import_that_deletes_a_task_answers_a_storage_failure_then_imported(task):
+    store, scope, task_id, sentinel = task
+    key = Fernet.generate_key()
+    request = {
+        "schema_version": "1",
+        "scope": scope,
+        "action": "import",
+        "artifact_id": None,
+        "recovery_key": key.decode("ascii"),
+        "encrypted_bundle": encode_archive(backup(store, scope, {task_id: True}), key).decode(
+            "ascii"
+        ),
+    }
+
+    def recovery():
+        result = subprocess.run(
+            [sys.executable, "-m", "jevdrill.cli", "--storage", str(store.path), "recovery"],
+            input=json.dumps(request),
+            text=True,
+            capture_output=True,
+            cwd=store.path.parent,
+            check=False,
+        )
+        return result.returncode, json.loads(result.stdout)
+
+    imported = {
+        "schema_version": "1",
+        "status": "imported",
+        "encrypted_bundle": None,
+        "restored_count": 0,
+    }
+    keeper, held = idle(store), reader(store)
+    try:
+        pending = recovery()
+        assert found(store, sentinel)
+        assert store.is_deleted(scope, task_id)  # committed, as a deletion's is
+        repeated = recovery()  # nothing new to delete, but the content is still on disk
+        held.close()
+        assert found(store, sentinel)
+        finished = recovery()
+        assert found(store, sentinel) == []  # before the last close, which would checkpoint
+    finally:
+        held.close()
+        keeper.close()
+    assert pending == (4, STORAGE_FAILURE)
+    assert repeated == (4, STORAGE_FAILURE)
+    assert finished == (0, imported)
+
+
+def test_an_import_that_deletes_nothing_is_finished_while_a_reader_holds_the_log(task):
+    store, scope, task_id, sentinel = task
+    held = reader(store)
+    try:
+        assert store.import_recovery(scope, backup(store, scope, {task_id: False}), 0.0) == 0
+        assert not store.is_deleted(scope, task_id)
+        assert found(store, sentinel)
+    finally:
+        held.close()
