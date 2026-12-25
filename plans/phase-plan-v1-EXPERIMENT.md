@@ -91,7 +91,10 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > changed by the pull request that adds this clause, read by two seats; the
 > lane index's line for SL-25, SL-25's item and three sentences of SL-24's
 > item were added or changed by the pull request that adds this clause, read
-> by three seats.
+> by three seats; SL-1b's words for Consiliency/jevdrill#78, its row of the
+> attached backlog, the lines cited in EC-EXPERIMENT-4's table and the lines
+> cited for the driver's two credentials were changed again by the pull request
+> that adds this clause, read by two seats.
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -273,10 +276,10 @@ clause. Protocol:
 | 3 | A preregistered development evaluation tests discovery and routing decisions against applicable CONTRACT baselines | The protocol's `baselines` and per-case `baseline_applicability`; marked `exposed`, not `promotion_eligible` | — | — |
 | 3 | Ambiguous/cross-domain discovery, no useful optional guidance, objective changes, a skill with differing task needs | The cases' `scenario` values | — | — |
 | 3 | Predeclare acceptable choices and independent outcome checks | Each case's acceptable guidance, model ids and expected result; `evaluation.py:102` | — | — |
-| 3 | Known unsuitable controls must expose always-admit/all-default behavior | The protocol's `unsuitable_controls`, derived offline from its own checks without the application (`:315-336`) | — | — |
-| 1, 3 | Report selection errors, downstream outcomes, total routing overhead and objective-specific cost/time/quality with uncertainty | `:491`, `:568` | main `tests/verification/test_discovery_calibration.py::test_produced_duration_accepts_complete_overhead_and_rejects_omission` [2], `::test_critical_regression_is_observed_but_missing_outcome_remains_unknown` | An omitted overhead component accepted; a missing outcome counted as a critical failure |
-| 1, 3 | Executor bug-fixing scores alone cannot close this criterion | Each row needs discovery lineage (`:788-792`) | main `tests/verification/test_discovery_calibration.py::test_linked_study_rejects_provenance_configuration_overhead_and_executor_substitutes` [17] (its cases `lineage` and `executor_only`, on a complete synthetic record that the driver makes against a loopback stand-in; `executor_only` is refused as malformed, with no reason of its own) | A record without discovery lineage accepted |
-| 3 | Null results cannot justify benefit or promotion claims | The protocol's `performance_claims` is `insufficient_evidence` (`:46`); `promotion_authorized` must be false (`:763`) | — | — |
+| 3 | Known unsuitable controls must expose always-admit/all-default behavior | The protocol's `unsuitable_controls`, derived offline from its own checks without the application (`:317-337`) | — | — |
+| 1, 3 | Report selection errors, downstream outcomes, total routing overhead and objective-specific cost/time/quality with uncertainty | `:561`, `:638` | main `tests/verification/test_discovery_calibration.py::test_produced_duration_accepts_complete_overhead_and_rejects_omission` [2], `::test_critical_regression_is_observed_but_missing_outcome_remains_unknown` | An omitted overhead component accepted; a missing outcome counted as a critical failure |
+| 1, 3 | Executor bug-fixing scores alone cannot close this criterion | Each row needs discovery lineage (`:863-867`) | main `tests/verification/test_discovery_calibration.py::test_linked_study_rejects_provenance_configuration_overhead_and_executor_substitutes` [17] (its cases `lineage` and `executor_only`, on a complete synthetic record that the driver makes against a loopback stand-in; `executor_only` is refused as malformed, with no reason of its own) | A record without discovery lineage accepted |
+| 3 | Null results cannot justify benefit or promotion claims | The protocol's `performance_claims` is `insufficient_evidence` (`:48`); `promotion_authorized` must be false (`:838`) | — | — |
 
 **Part 2: the restricted-runtime proof** (D, SL-3; a real container, a
 loopback stand-in provider). For
@@ -442,7 +445,7 @@ its evidence read to its last request and reads the queue once for each task
   the development runner and judge default to public endpoints
   (`integrations/development.py:136`, `:604`); the driver takes two provider
   credentials from its process environment
-  (`scripts/verify_discovery_calibration.py:1647-1648`). Each lane says how it
+  (`scripts/verify_discovery_calibration.py:1773-1774`). Each lane says how it
   keeps this true.
 - **No diagnostic mode.** The held `--software-only` mode goes (declared
   change 1).
@@ -536,7 +539,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   tests reach the script's study code). Each fix has a test that fails without
   it. Tests use synthetic keys and a stand-in server at an explicit `127.0.0.1`
   URL; none routes through a command line.
-- **On `main`, the first of its two lanes** (Consiliency/jevdrill#77, by the
+- **On `main`, the first of its three lanes** (Consiliency/jevdrill#77, by the
   pull request that adds this item):
   `tests/verification/test_discovery_calibration.py` only; no script changed.
   The 17 fault cases are applied to a complete synthetic record, made once by
@@ -550,7 +553,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   bytes changed) are refused only as malformed; where
   Consiliency/jevdrill#78's lane changes a reason, it changes the assertion
   and says so.
-- **On `main`, the second of its two lanes** (Consiliency/jevdrill#78, by the
+- **On `main`, the second of its three lanes** (Consiliency/jevdrill#78, by the
   pull request that adds this item). Built: the script holds no authority, and
   the driver refuses every one before it reads the file it is given; the
   validator reports a malformed authority and does not raise; a study directory
@@ -560,16 +563,29 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   do not raise; the offline diagnostic reports `failed` when a call runs past
   its deadline; the benchmark wrapper reports the calibration state from the
   protocol. Each has a test that fails without it. Three of
-  Consiliency/jevdrill#77's assertions changed with the reasons. Not built, and
-  owed before a driver that can dispatch is added: nothing binds a study record
-  to a provider receipt, a signature or a clock; the study code does not check
-  the container before its first provider call; the source digest covers every
-  matching file under the root, tracked or not; the numbers named under
-  "Delivers" are still written in code. The offline diagnostic's store is still
-  in the default temporary directory. `--study` still ends in a traceback, with
-  no report, when the record file or the authority file cannot be read as JSON.
-  The tests reach the study code by replacing the function that returns the
-  accepted authority.
+  Consiliency/jevdrill#77's assertions changed with the reasons. The offline
+  diagnostic's store is still in the default temporary directory. The tests
+  reach the study code by replacing the function that returns the accepted
+  authority.
+- **On `main`, the third of its three lanes** (Consiliency/jevdrill#78, by the
+  pull request that adds this item). Every study record is refused, whatever
+  authority is accepted, because nothing in a record proves that a provider
+  wrote its receipts: whoever writes a record can recompute every digest in it.
+  How to prove it is the owner's to choose, and is open. Built: that refusal,
+  with its own reason; a record's exposure, deadline and reservations are
+  checked against its authority's length and expiry and the clock, and a study
+  that ran in time stays checkable after its authority expires; the files that
+  the source digest counts and Git does not track are named when the source
+  differs, and the driver refuses them; the driver checks both credentials and
+  the container, then the authority again, before it makes the study's
+  directory or calls a provider; a deeply nested artifact or authority is
+  reported as malformed; `--study` reports `blocked` when the record file or
+  the authority file cannot be read as JSON. Not built, and owed before a
+  driver that can dispatch is added: a proof that a provider wrote the
+  receipts; a refusal to spend while no record can validate; a start time in
+  the authority, so that a record made before it is refused; times on the
+  judgment calls, which carry none; the numbers named under "Delivers", which
+  are still written in code.
 
 ### SL-2 — Admission and runtime controls
 
@@ -1709,7 +1725,7 @@ never committed.
 | Item | Disposition |
 | --- | --- |
 | Consiliency/jevdrill#77 | Its tests fixed by SL-1b's first lane (the pull request that changes this row) |
-| Consiliency/jevdrill#78 | Its eight items built or stated by SL-1b's second lane (the pull request that changes this row). What is left waits, with no lane: it is owed before a driver that can dispatch is added, and that needs a study authority, which does not exist; open |
+| Consiliency/jevdrill#78 | Its eight items built or stated by SL-1b's second lane, and more of what that lane left by its third (the pull request that changes this row). Every study record is refused until something proves that a provider wrote its receipts; how is the owner's to choose. What is left is listed under SL-1b and waits, with no lane: it is owed before a driver that can dispatch is added, and that needs a study authority, which does not exist; open |
 | Consiliency/jevdrill#79, #47, #188 | Fixed by SL-1a (Consiliency/jevdrill#199); closed |
 | Consiliency/jevdrill#80 | EC-EXPERIMENT-4's controls named afresh; declared change 4 |
 | Consiliency/jevdrill#50 | Stated limit; no row rests on the flag |

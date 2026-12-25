@@ -885,21 +885,13 @@ def collect(root, companion_root):
             witness = json.loads((tmp / "witness.json").read_text(encoding="utf-8"))
         except OSError, ValueError:
             witness = None
-        prefixes = sorted(
-            {
-                (str(path), name)
-                for location, name in (
-                    (tmp, "<temporary>"),
-                    (given.get("RUNNER_TEMP"), "<runner-temp>"),
-                    (tempfile.gettempdir(), "<system-temp>"),
-                    (companion_root, "<companion>"),
-                    (root, "<jevdrill>"),
-                    (Path.home(), "<home>"),
-                )
-                if location
-                for path in (Path(location), Path(location).as_posix())
-            },
-            key=lambda item: -len(item[0]),
+        prefixes = host.redaction_prefixes(
+            (tmp, "<temporary>"),
+            (given.get("RUNNER_TEMP"), "<runner-temp>"),
+            (tempfile.gettempdir(), "<system-temp>"),
+            (companion_root, "<companion>"),
+            (root, "<jevdrill>"),
+            (Path.home(), "<home>"),
         )
         witness = host._redacted(witness, prefixes)
     companion_stable = host.source_digest(runtime) == companion_before

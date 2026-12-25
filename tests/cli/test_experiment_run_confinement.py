@@ -134,12 +134,12 @@ def test_the_command_gives_run_comparison_no_folder():
 def test_sixteen_commands_and_the_twelve_that_read_standard_input():
     commands = names_of(source())
     assert len(commands) == len(set(commands)) == 16 and "experiment-run" in commands
-    (read,) = [
-        node
+    sets = [
+        {element.value for element in node.elts}
         for node in ast.walk(ast.parse(source()))
         if isinstance(node, ast.Set) and len(node.elts) > 1
     ]
-    read = {element.value for element in read.elts}
+    (read,) = [names for names in sets if names & set(commands)]
     others = {"inspect", "delete", "inspect-discovery", "delete-discovery"}
     assert len(read) == 12 and read == set(commands) - others
     assert callable(cli.main)

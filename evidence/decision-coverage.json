@@ -1,0 +1,1671 @@
+{
+ "schema_version": 1,
+ "status": "decision_map_not_a_verdict",
+ "derived_from": "evidence/CONTRACT/coverage.json",
+ "notes": [
+  "One entry for each requirement of evidence/CONTRACT/coverage.json. This map reports no run: whether a control passed is for the PREPARE verifier to decide from its own run.",
+  "implemented: the named controls, each read by the lane that named it, exercise every statement of the entry. A control under tests/conformance needs the host integration.",
+  "planned: blocks EC-PREPARE-2. open names something in the entry that no control named here covers. It is not a finding that the code is wrong, nor a decision to defer.",
+  "amended_by: a paragraph of docs/contract-decisions.md that takes precedence over the entry's own text. JD-060 cites the JD-043 paragraph as the PREPARE plan's reading, not as an owner decision.",
+  "context, superseded and deferred entries keep the status they have in evidence/CONTRACT/coverage.json. No deferral is decided here."
+ ],
+ "requirements": [
+  {
+   "id": "JD-001",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "86b76acf9686e167f562e2e6cb788a4b0bbb68e0da5649dae819e8434ae72639",
+   "status": "planned",
+   "open": "No control finds a concept without a definition, or two concepts with one term."
+  },
+  {
+   "id": "JD-002",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "3d66454c6952a1e1eea4d3c8a6a8e37e1cb5c67e15d893823d8ac5d3d7097023",
+   "status": "planned",
+   "open": "No control requires the twelve listed identifiers to be in the vocabulary registry."
+  },
+  {
+   "id": "JD-003",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "c495291b525fb20538af6183e20b37b8995973b6d64d9066f1a680191b2faaf4",
+   "status": "implemented",
+   "controls": [
+    "tests/contracts/test_package.py::test_installed_wheel_cli_outside_checkout",
+    "tests/contracts/test_package.py::test_distribution_contains_only_application_files",
+    "tests/conformance/test_launch_paths.py::test_real_main_delegated_lane_constructors"
+   ]
+  },
+  {
+   "id": "JD-004",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "e67dba8611837a2c08370139dc28287324ae1450a8c1c056c8f1b276d8cbd408",
+   "status": "planned",
+   "open": "No control checks that tests mirror the module names."
+  },
+  {
+   "id": "JD-005",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "568ee96053ded29d3ce7a164cd5ba129038322b33fe21e1017994254cdb247fb",
+   "status": "planned",
+   "open": "Formatting, lint and strict types run as verifier commands, not as a control with an id."
+  },
+  {
+   "id": "JD-006",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "1cc0400c4305f595b1850b321584a8051558b7705f046ec1c727034a79ce714f",
+   "status": "planned",
+   "open": "The registry is not registered as an authority; that belongs to adoption."
+  },
+  {
+   "id": "JD-007",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "334defd4991b449e9376aadd63dbb15fff5b02c7fe11b58051d265463b4bf00d",
+   "status": "planned",
+   "open": "Three-platform distribution: the wheel with its locked dependencies is SL-2's control."
+  },
+  {
+   "id": "JD-008",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "9171d7cb0ce6549aded1620ae0273b8e654782d86ba5eb6346872e01ffea7f78",
+   "status": "planned",
+   "open": "The comparison that finds a stale generated schema runs only as the command scripts/check_generated_contracts.py."
+  },
+  {
+   "id": "JD-009",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "7c14ed2475259ea9530f65d68fb6d36612a65768fba4729bcc2e886d2693ee46",
+   "status": "planned",
+   "open": "No control shows that extensions leave execution behavior unchanged."
+  },
+  {
+   "id": "JD-010",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "5c6b0ef0abc2fd5e45a0a6a5b642f38747b608f2a3328a1640e722eb9056707a",
+   "status": "planned",
+   "open": "No control gives a non-ready result a selected plan, or a ready result none."
+  },
+  {
+   "id": "JD-011",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "416a7c50dbd662693798870215df478b378d47bbfe503fa233e4e314365e5592",
+   "status": "planned",
+   "open": "No control changes effort, access route or guidance and requires a linked replacement plan."
+  },
+  {
+   "id": "JD-012",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "782312b2d07a612bb2e4f9d58eb1c0e27be3e8e7ef5ae654373ccef5d8f65522",
+   "status": "planned",
+   "open": "No control in this checkout shows the harness deduplicating its execution."
+  },
+  {
+   "id": "JD-013",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "a7bc14367f4983810747e946a2055c682f973ee839094796c4ad46c1b547b1bc",
+   "status": "planned",
+   "open": "The bounded queue's own controls are in the host integration's checkout, which this lane did not read."
+  },
+  {
+   "id": "JD-014",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "e13d082ef1cc0acb4be6c6d3b4bc94d7cc1fd82df871d44928710cfc82380ead",
+   "status": "planned",
+   "open": "No control cancels a routing request, and startup overhead is not measured by one."
+  },
+  {
+   "id": "JD-015",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "2fce10e3d08221dc34b82d754000380a7a9931bfb7ceaa357a44bb3db85c0d97",
+   "status": "planned",
+   "open": "No control finds analysis run inside a write transaction."
+  },
+  {
+   "id": "JD-016",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "41ad2aea480496793af74f23f3ae1e8833f3a80788676d897333a4acb6ff40dd",
+   "status": "planned",
+   "open": "No control routes under an overridden objective."
+  },
+  {
+   "id": "JD-017",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "358fb40d235ea3b0f2d15227e5be652fb195fc0d9cca4eecfe8544e388dee060",
+   "status": "planned",
+   "open": "No control covers labeled inferred criteria or versioned task-family defaults."
+  },
+  {
+   "id": "JD-018",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "27a6aca19d0ddec7190aa871942b670a88d57500022847fb43e79760c8b45d72",
+   "status": "planned",
+   "open": "No control covers trying cheaper plans by consequence and checkability."
+  },
+  {
+   "id": "JD-019",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "80c99698e4f3769ff871fada4cd81766ae65e277834b7c32d77a7cb758ad9be5",
+   "status": "planned",
+   "open": "No control ranks measured evidence above a JEV judgment."
+  },
+  {
+   "id": "JD-020",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "838b15df4e046626bf7d5e490de1b175191669634cdc19d7307598727601e4d8",
+   "status": "planned",
+   "open": "No control shows changed content refused under its earlier admission."
+  },
+  {
+   "id": "JD-021",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "1397e3ac991a9904640f5951ed4b32566fcbb1edc7c381ed55ac279c2e9ad751",
+   "status": "planned",
+   "open": "No control asserts the explicit order of two optional resources."
+  },
+  {
+   "id": "JD-022",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "dd0e867d89e7f7cf3a41cb8b0451f600892778f023bd9ee5b614d61cf1f2aafd",
+   "status": "planned",
+   "open": "No control covers rules for optional guidance on a fallback."
+  },
+  {
+   "id": "JD-023",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "178b3c908daa06582e0dbd7252a918621af56de3270e143184c4da35daeb0b12",
+   "status": "planned",
+   "open": "No control ranks by raw cost while a subscription discount is present."
+  },
+  {
+   "id": "JD-024",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "a0161fd43d2e03635915c525dd5bd6629cddef13a22f929a4dd085ba9184893f",
+   "status": "planned",
+   "open": "No control shows routing overhead reported apart from the execution estimate."
+  },
+  {
+   "id": "JD-025",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "3069aca3402ffa04fcc074b25ef85ae79c1a2823dec37ba2258054a028307ceb",
+   "status": "planned",
+   "open": "Provider refresh adapters and refresh by maintenance have no control."
+  },
+  {
+   "id": "JD-026",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "f204277547e437578b99741d832f89149a120663834e57ef0c936e5b0fc6f795",
+   "status": "planned",
+   "open": "No control records a tie as a comparison opportunity."
+  },
+  {
+   "id": "JD-027",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "ed6247b9f306399b000635328ed343d88c1b988aee70975dc06e9878cb81b800",
+   "status": "planned",
+   "open": "No control replays filtering, costing and tie-breaking from recorded inputs for a route."
+  },
+  {
+   "id": "JD-028",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "de7a4f034f1a4c92b4bf6e27d11dac2dc045a3ccf3e5f4fe1ed218297b6052fd",
+   "status": "planned",
+   "open": "No control covers proposing a policy from evidence."
+  },
+  {
+   "id": "JD-029",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "7160d0a0d02a57112d49ed8e9e70262f110046a6df9ee6f61aef6d531b2d9de5",
+   "status": "planned",
+   "open": "No control schedules analysis only when resources permit."
+  },
+  {
+   "id": "JD-030",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "3e204fef90e78040bfbbb812c7b39aeb491ebb9e09465d588e30b2383f607e19",
+   "status": "planned",
+   "open": "No control covers difficulty, context size, or model, effort and guidance as comparison variables."
+  },
+  {
+   "id": "JD-031",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "410c5f7792a63fe9f9a4e9fe99b1b0307abd970e877ac58fae9b6fb4a9f944a5",
+   "status": "planned",
+   "open": "No control shows updated evidence changing a selection under an unchanged policy."
+  },
+  {
+   "id": "JD-032",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "70806d1e5af8cc6f836e0e2c4248e6c727794ef27a33e8fd066867f226a8e1e4",
+   "status": "planned",
+   "open": "No control covers a delay limit or separate authority for deliberate variation."
+  },
+  {
+   "id": "JD-033",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "9e30115562fa106af6b8ee4b5de18ca097aba3bdae2e76350d00c738e46a4852",
+   "status": "planned",
+   "open": "The restricted container is proven by a runtime job, not by a control with an id here."
+  },
+  {
+   "id": "JD-034",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "ac6ad477b9b76713b7f16606a9a0b1cf68f305fa72a9a6728fe36ac85bb0c5be",
+   "status": "planned",
+   "open": "The host's side of an immediate comparison has no control (evidence/EXPERIMENT/coverage.json)."
+  },
+  {
+   "id": "JD-035",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "d9e8cfe749673bb728a619609bcb679e2d2d492cdfb25bdb8f15d3af7bc62f85",
+   "status": "planned",
+   "open": "No control uses a completed acceptable result after another candidate fails."
+  },
+  {
+   "id": "JD-036",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "44a349daaa99fc5c49d75bcc745733104fa2353e78449b4b619abec554752ea1",
+   "status": "planned",
+   "open": "Reading capabilities from .jevdrill/harnesses.yaml and .jevdrill/local.yaml is not built (Consiliency/jevdrill#103)."
+  },
+  {
+   "id": "JD-037",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "acef271882bc76edf01518b7a930e118bc825a069861104037e4eff36741f358",
+   "status": "planned",
+   "open": "No control separates measurements by source alone."
+  },
+  {
+   "id": "JD-038",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "e197750da153220abb6d1955a29bab074b89ec6a55901cec8d521b3b4611d4df",
+   "status": "planned",
+   "open": "Uncertainty and recency are not built (Consiliency/jevdrill#97)."
+  },
+  {
+   "id": "JD-039",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "528217dd41b668a222187b42a33315add60c3f98e5b897b1a0171ef17b8bce20",
+   "status": "planned",
+   "open": "No control assesses a comparison experiment, rather than observed groups, under several objectives."
+  },
+  {
+   "id": "JD-040",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "7b654bdc196b4cd882d7a6eddca4ceefcb8c660bb28d0a14795f4bb1279ebe74",
+   "status": "planned",
+   "open": "No control covers proposing policies automatically."
+  },
+  {
+   "id": "JD-041",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "c273b12a29a69d4af4e744a760902b3d53a7fd590c858a405004dfc4ede4d7a7",
+   "status": "planned",
+   "open": "No control covers the whole baseline list of measurements."
+  },
+  {
+   "id": "JD-042",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "c72b28d0daeed53bcf97ccfaac1e44cd86955eaad66486b5962050b270460d1b",
+   "status": "planned",
+   "open": "Practical-difference thresholds and uncertainty are not built (Consiliency/jevdrill#97)."
+  },
+  {
+   "id": "JD-043",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "e37ff00d866d4c5dc537e67985774a7f91202b92c5e4e99f2a44f0d462dc829e",
+   "status": "planned",
+   "open": "No control resolves settings with nothing set and finds retention and analysis both off through the application.",
+   "amended_by": {
+    "source": "docs/contract-decisions.md",
+    "paragraph": "JD-043",
+    "paragraph_sha256": "f6bf95059f263f7516717fcc2a2dcdf9d0fd13f3bc38fcf8b85c061e737e3f06",
+    "basis": "owner_decision"
+   }
+  },
+  {
+   "id": "JD-044",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "87862599d50e3d6c99bb7614816fb01655b51f5cbb98d18cba75f060d541b0a3",
+   "status": "planned",
+   "open": "Retention periods are constants in src/jevdrill/maintenance.py; configurable retention has no control."
+  },
+  {
+   "id": "JD-045",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "fad6976965ad4be5f5b0c5c4b524e1eeb1e7146d98a60160a60c36e5aa47a2cd",
+   "status": "planned",
+   "open": "Refresh and experiment scheduling by maintenance have no control.",
+   "amended_by": {
+    "source": "docs/contract-decisions.md",
+    "paragraph": "JD-045",
+    "paragraph_sha256": "01099ab28e5b898b8e02c9def9c68835af8066b300416d9414fe56935211aa42",
+    "basis": "owner_decision"
+   }
+  },
+  {
+   "id": "JD-046",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "0c37c64006fdfb880deed1855ba12e99980f5ffa594e3bdc634778399b00a5a0",
+   "status": "planned",
+   "open": "Acceptance of the later deliveries: the HOST to EXPERIMENT verifiers in one run are SL-5's."
+  },
+  {
+   "id": "JD-047",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "17bae1bf83fd582d03ded2291ba4e7b86fa28b39335659610ae4bf0e44d05539",
+   "status": "planned",
+   "open": "No control covers verified defaults with disclosed gaps outside the three families."
+  },
+  {
+   "id": "JD-048",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "b781a482ffec792cf603797611c9e38e8048b65c5bfddb482fe1514f7360c720",
+   "status": "planned",
+   "open": "No control shows conflicting objective checks, feedback and judgments kept visible together."
+  },
+  {
+   "id": "JD-049",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "a8d985a5db973d459498fcc9ce80f593f8ab09ea565cdc0f272d917651db5684",
+   "status": "implemented",
+   "controls": [
+    "tests/evaluation/test_metrics.py::test_dataset_leakage_and_exposure",
+    "tests/evaluation/test_host_acceptance.py::test_frozen_groups_are_disjoint_and_holdouts_unopened",
+    "tests/promotion/test_lifecycle.py::test_frozen_exposure_precedes_evaluator_and_cannot_be_repeated",
+    "tests/promotion/test_lifecycle.py::test_reusing_related_holdout_groups_for_new_revision_is_rejected",
+    "tests/promotion/test_recorded_evidence.py::test_cross_dataset_alias_cannot_reuse_exposed_local_groups",
+    "tests/promotion/test_recorded_evidence.py::test_changed_grader_revision_prevents_exposure"
+   ]
+  },
+  {
+   "id": "JD-050",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "3ab62af23a7ca5e350ed44febb97fcac808a1baf17f2d73fd704a21cd140b3f2",
+   "status": "planned",
+   "open": "No control compares with all four baselines."
+  },
+  {
+   "id": "JD-051",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "4f0b9fb03ba82d655cf99816c42d4aebf6351db6337af771962f2739a3cc81bc",
+   "status": "planned",
+   "open": "The release gate is not built and needs values from the owner."
+  },
+  {
+   "id": "JD-052",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "c01d9633286245a71fcfb4100dc39301b1d9211d15ce559bacfad6b93ef9884f",
+   "status": "planned",
+   "open": "The dry run covers only YAML/BAML authority; no public source-role contract or HTML check exists."
+  },
+  {
+   "id": "JD-053",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "efca019cded0d95f18ab039d1bf95e1e9dd48171e0f711d73aa325e16ed0caa2",
+   "status": "planned",
+   "open": "The dry run covers only YAML/BAML authority; brownfield classification has no control."
+  },
+  {
+   "id": "JD-054",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "e56ec7d03ffd5f5ec64d9fd4a038e1b946a9a222c52416d963443c74befdc87d",
+   "status": "planned",
+   "open": "A rule for documents; no control compares stated intent with current behavior."
+  },
+  {
+   "id": "JD-055",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "27338f48e8282de33c6f6bc64a8394c4ccb1c26931f451a2032e309e67142251",
+   "status": "planned",
+   "open": "No control requires a rationale for each supersession or that unresolved conflicts are kept."
+  },
+  {
+   "id": "JD-056",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "2444290eae0fa9b6f4b4ddad495a48a43dbb6be5e319db5ce66c32521d3bf26d",
+   "status": "planned",
+   "open": "No control requires an owner, affected requirements and a stage for each open question."
+  },
+  {
+   "id": "JD-057",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "896fd2d0c5fdc4adb3ea778e98121cdf1808347d1a8ab016a15ce121fa174227",
+   "status": "planned",
+   "open": "A record of a past checkpoint; no control applies."
+  },
+  {
+   "id": "JD-058",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "f019c125a8409b933db60792dd67cbeb7c689b8bfba56609de618e8b054935b0",
+   "status": "planned",
+   "open": "No control ranks by raw cost while a subscription discount is present."
+  },
+  {
+   "id": "JD-059",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "1c13fbec721b5cb9b911e38f1e9c69c21b404d37a943272b8000e7ea092cf76b",
+   "status": "planned",
+   "open": "Rests on JD-028, JD-033, JD-034 and JD-036, which stay planned."
+  },
+  {
+   "id": "JD-060",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "295c9ec546bc66650bcbdf2a37f2b5e7b418bc01edadcb7a01f0b50878e2af4e",
+   "status": "planned",
+   "open": "Rests on JD-043 and JD-044, which stay planned.",
+   "amended_by": {
+    "source": "docs/contract-decisions.md",
+    "paragraph": "JD-043",
+    "paragraph_sha256": "f6bf95059f263f7516717fcc2a2dcdf9d0fd13f3bc38fcf8b85c061e737e3f06",
+    "basis": "plan_reading"
+   }
+  },
+  {
+   "id": "JD-061",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "0c26bbd09c295d2268872a018c98ef302833dfd26d58a70e8f1a27e41b9e1993",
+   "status": "planned",
+   "open": "The dry run covers only YAML/BAML authority; the harness roadmap bridge has no control."
+  },
+  {
+   "id": "JD-062",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "b03856871699e031382874d759fbe4e2bf49377c4e461ace21c760f073399962",
+   "status": "planned",
+   "open": "Rests on JD-046, which stays planned."
+  },
+  {
+   "id": "JD-063",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "9ae28cd1602068edd07bcb64dda242622bbfd0a3f087a03cbffe54927500123e",
+   "status": "planned",
+   "open": "Rests on JD-039 to JD-042, which stay planned."
+  },
+  {
+   "id": "JD-064",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "9a68ea1760664a2926f35607fe1c92a35857fadd64ab959558e480b637f200e7",
+   "status": "planned",
+   "open": "Takes over JD-004's duties; no control covers policy proposals by analysis (JD-028, JD-040)."
+  },
+  {
+   "id": "JD-065",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "e57a2fd6d4db11b7e732026dc671e205161bd2686f2bd3ba77a48027ab20edad",
+   "status": "planned",
+   "open": "The host's side of an immediate comparison has no control (evidence/EXPERIMENT/coverage.json)."
+  },
+  {
+   "id": "JD-066",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "48195dde1b2c9d3ae516fe23ca684b103ee7e659785baccc4857b659af2de5a1",
+   "status": "planned",
+   "open": "The optional desktop notifications have no control."
+  },
+  {
+   "id": "JD-067",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "e8a180dbdae93223910f482c39ea3ce80db6e61e0a60d1c89c5c77c561806eb2",
+   "status": "planned",
+   "open": "Reading a declared project identity from .jevdrill/project.yaml has no control."
+  },
+  {
+   "id": "JD-068",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "a781178c5f9d553861d59ea4b082a9a4eae2280ea12c28cac4a6223f29097211",
+   "status": "planned",
+   "open": "The default scope tested is one workspace; no control shares evidence across a project's workspaces."
+  },
+  {
+   "id": "JD-069",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "aacfc73c3f3910594e0c890798f576728f5296e551fb7d4d55e75b21688aff1b",
+   "status": "implemented",
+   "controls": [
+    "tests/storage/test_storage.py::test_delete_prevents_delayed_event_resurrection",
+    "tests/storage/test_learning.py::test_deletion_preserves_unrelated_project_evidence_and_objective_history",
+    "tests/storage/test_task_deletion_rows.py::test_deletion_removes_the_row_in_a_scope_that_shared_the_tasks_evidence",
+    "tests/application/test_learning_limits.py::test_backup_deletion_records_are_honoured_in_a_fresh_store",
+    "tests/promotion/test_lifecycle.py::test_deleted_supporting_data_invalidates_active_policy",
+    "tests/application/test_learning_limits.py::test_deleted_supporting_data_restores_no_earlier_verified_policy",
+    "tests/promotion/test_policy_limits.py::test_a_new_revision_is_registered_evaluated_and_activated_after_a_policy_went_stale",
+    "tests/retention/test_retention.py::test_active_grace_encrypted_archive_one_year_expiry_and_measurement_persistence"
+   ]
+  },
+  {
+   "id": "JD-070",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "55c81739aa0dff40fe3ed63c87fc25ffcea8ea340928204f9a49945836adb9ad",
+   "status": "planned",
+   "open": "Every key-store state is simulated; no control uses an operating system's credential store."
+  },
+  {
+   "id": "JD-071",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "f3c48907bba762c8e7c6c68a182e406d23a42c3962f9685cb7cbd8a69af3ba85",
+   "status": "planned",
+   "open": "The host queue's exclusions are tested in the host integration's checkout, which this lane did not read."
+  },
+  {
+   "id": "JD-072",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "58d326647823243e047ae3d787f23566d58e3a82e914e3946b1611bc32c7ecac",
+   "status": "planned",
+   "open": "No control asks the harness for missing context or skips an exact replay without it."
+  },
+  {
+   "id": "JD-073",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "a5ae06393edf243d0d47e2c1b88863acb137a545c1e36be256641dc1921e2317",
+   "status": "planned",
+   "open": "Resolved settings only lower the deadline (src/jevdrill/settings.py); a longer one has no control."
+  },
+  {
+   "id": "JD-074",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "bd91edddb84926dd0c8ced2145fa95593412d7efd12faada37163ea01e36170f",
+   "status": "planned",
+   "open": "A contention report to experiments is not built (Consiliency/jevdrill#103)."
+  },
+  {
+   "id": "JD-075",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "ed87583e6d6e2734dc1c61fdb8f3ee7175ecb67e1ed379b2d5ed830692637efe",
+   "status": "planned",
+   "open": "Notifying the user of a rollback is not built (Consiliency/jevdrill#103)."
+  },
+  {
+   "id": "JD-076",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "097dab19a2f8a7c418af8697e02f66b58309c4530d39f592cbc3a227f68ccb04",
+   "status": "planned",
+   "open": "No control covers an enabled, verified analysis model, or thresholds found without one."
+  },
+  {
+   "id": "JD-077",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "1122fee7d9d3354782ad25e4ee7bfc2e8a6fd10393317a2d16c61a4befcbf308",
+   "status": "planned",
+   "open": "No control asserts a setup proposal's contents."
+  },
+  {
+   "id": "JD-078",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "09d14a48106536bc1dd0e38cd3586855dee705dfd1624fa3203c2efcd2b52386",
+   "status": "planned",
+   "open": "No control covers a common access interface for later direct routes."
+  },
+  {
+   "id": "JD-079",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "628b81fe1e9357b47464b0d6f9698c727bc58ca9f190746a0e70bca515900974",
+   "status": "planned",
+   "open": "No control covers the host's remaining task budget, or refuses a stated count below two candidates or a concurrency of one.",
+   "amended_by": {
+    "source": "docs/contract-decisions.md",
+    "paragraph": "JD-079",
+    "paragraph_sha256": "fd3e5a1063bed359d2c7eaf8c6db097b9fe2dcce53c7c89d0d75144d161de648",
+    "basis": "owner_decision"
+   }
+  },
+  {
+   "id": "JD-080",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "5690e652542a19cf98baf1c3cd80575f4aa455fa604a2906a721de5e011c6b6f",
+   "status": "planned",
+   "open": "The tolerances are the owner's to set; the rule alone is built."
+  },
+  {
+   "id": "JD-081",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "8aa1a9d82acd88a0db8052e13aed88d979a9f77c6bc678f7d48d898795fd7b10",
+   "status": "planned",
+   "open": "No control finds a direct HTTP client. The study-only DevelopmentJudge sends its request with one, and no design change is recorded for it."
+  },
+  {
+   "id": "JD-082",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "461c09c4343e3e116809ee0a43e765fb888672a3fb5b4cf242ae1463ec4566f6",
+   "status": "planned",
+   "open": "The comparison of generated files with the BAML source runs only as the command scripts/check_generated_contracts.py."
+  },
+  {
+   "id": "JD-083",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "d3fa217044ad4621414379b1947657f1eab0166615a2c0bdf06df0bf2b936ffe",
+   "status": "planned",
+   "open": "Final enforcement by the host is tested in the host integration's checkout, which this lane did not read."
+  },
+  {
+   "id": "JD-084",
+   "source": "specs/jevdrill-design-input.md",
+   "source_sha256": "c7b0365c75fbe00e9bf080fb71169ff1bbcc7b03daea7a7ae188ed5fa84ff6aa",
+   "status": "planned",
+   "open": "The leased-launch controls are in the host integration's checkout, which this lane did not read."
+  },
+  {
+   "id": "DRAFT-1.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "a4fe4c5297a28fa864afd45fef6e1a8e2e070f4218e1f6181ac81606ce8327f2",
+   "status": "planned",
+   "open": "Describes the product's purpose; no control applies to the text itself."
+  },
+  {
+   "id": "DRAFT-1.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "180f110f9f97860db186350800fa1973a8e6b97ace08882149f72d0c1520f6c5",
+   "status": "planned",
+   "open": "Describes the product's purpose; no control applies to the text itself."
+  },
+  {
+   "id": "DRAFT-1.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "6fbd04d5c4db64df22bf7933ccdb29e7ce4676d85536d2a3a40c7b77228c5c66",
+   "status": "planned",
+   "open": "Describes the product's purpose; no control applies to the text itself."
+  },
+  {
+   "id": "DRAFT-1.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "58ad00a820acc650104dfe6f49c8591467864850c49f6409f58d1fc123baefc8",
+   "status": "planned",
+   "open": "Describes the product's purpose; no control applies to the text itself."
+  },
+  {
+   "id": "DRAFT-1.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "dc609493a259cd32a09678ca7bad43113e58c173d3bfc8994ab9395febb58e76",
+   "status": "planned",
+   "open": "States the document's intent; no control applies."
+  },
+  {
+   "id": "DRAFT-2.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "40dc63394e8b8ccf58a61107bc09d22793ad5fecc1e0f362cb26cbb265a6c5e9",
+   "status": "planned",
+   "open": "No control checks the draft's glossary; the registry's terms are JD-001's."
+  },
+  {
+   "id": "DRAFT-3.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "e585654dfc828a5c1d4cf0c176f3c96091dc7f8f7e6188dd6214831fa81bd700",
+   "status": "planned",
+   "open": "Describes the whole flow; no one control or set read here covers every step."
+  },
+  {
+   "id": "DRAFT-3.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "544d86e105b9db9adf2369f86c36c8350053acb4f80bbb534c67e5280d892b9a",
+   "status": "planned",
+   "open": "Describes the whole flow; no one control or set read here covers every step."
+  },
+  {
+   "id": "DRAFT-4.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "c32eaec1d98de9ae1bd5964e0f185e0a0b684847fd04ce1f0a7c3b473968b3f9",
+   "status": "planned",
+   "open": "First-release scope; its acceptance is JD-046's and SL-5's."
+  },
+  {
+   "id": "DRAFT-4.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "f80e19155065295fa4fb720c1c17020c7623f401a414d43b6512eed365dc3e05",
+   "status": "planned",
+   "open": "First-release scope; its acceptance is JD-046's and SL-5's."
+  },
+  {
+   "id": "DRAFT-4.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "b2062ccbc13a05a3107fa178fbb25cae94f38bb1a7fb4bc6f643542cc8b64ec5",
+   "status": "planned",
+   "open": "First-release scope; its acceptance is JD-046's and SL-5's."
+  },
+  {
+   "id": "DRAFT-4.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "29d1e0d2f1636cfb4fb44991506d347c6eef4be38ed5e70c64d0a3bcfe4339d9",
+   "status": "planned",
+   "open": "First-release scope; its acceptance is JD-046's and SL-5's."
+  },
+  {
+   "id": "DRAFT-5.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "51c87c7ffce1f81cc278991e66d5a46366813bdd0cfb9447bd0878ecd8e2c891",
+   "status": "planned",
+   "open": "Triggers and adapter abilities are the host's; its controls are in a checkout this lane did not read."
+  },
+  {
+   "id": "DRAFT-5.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "13f38fedb67468ac23aa33817d7e05386fac5e603b43bb8129cb6e9257ece521",
+   "status": "planned",
+   "open": "Triggers and adapter abilities are the host's; its controls are in a checkout this lane did not read."
+  },
+  {
+   "id": "DRAFT-5.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "cd122ddcc037b8b63cb366aa3d331db2ef7a1f977105baf501f279b4fca5b8bf",
+   "status": "planned",
+   "open": "Triggers and adapter abilities are the host's; its controls are in a checkout this lane did not read."
+  },
+  {
+   "id": "DRAFT-5.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "1e6a0148c0af1cb0681b222c1aab8e79c8b4699d7786b34beaeefcaa36c0f8a8",
+   "status": "planned",
+   "open": "Triggers and adapter abilities are the host's; its controls are in a checkout this lane did not read."
+  },
+  {
+   "id": "DRAFT-6.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "a46668f0ac9ccf7b67566b62b9bcfad835a875ae11999f680b3813a0e6c1508b",
+   "status": "planned",
+   "open": "No control covers this context rule as a whole."
+  },
+  {
+   "id": "DRAFT-6.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "ac99c3811068806258594f459b60af755f8e50e8acf194503bd0b2d7239ab52c",
+   "status": "planned",
+   "open": "No control covers this context rule as a whole."
+  },
+  {
+   "id": "DRAFT-6.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "feac7e310674236ab5e1bd25cb1ab5a72658e7875bd10c4ccdfbc1615a2a1f10",
+   "status": "planned",
+   "open": "No control covers this context rule as a whole."
+  },
+  {
+   "id": "DRAFT-6.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "c1ba68a47ba55582e074cd9ea971d5119f336bc78d2b59173d85922d85163a4d",
+   "status": "planned",
+   "open": "No control covers this context rule as a whole."
+  },
+  {
+   "id": "DRAFT-6.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "c273525552d06aee62075cc2d1e28b00104d33ae599c7dca207c436d3be641b5",
+   "status": "planned",
+   "open": "No control covers this context rule as a whole."
+  },
+  {
+   "id": "DRAFT-6.06",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "74f81aa02adf3804dbf1ac3d6701843ac5d816b812d2a323f0abc850d708a177",
+   "status": "planned",
+   "open": "No control covers this context rule as a whole."
+  },
+  {
+   "id": "DRAFT-6.07",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "617da1bd589408191e437f081665fb17b8d009d4c7a3c8e9e63b28cb4e20f60a",
+   "status": "planned",
+   "open": "No control covers this context rule as a whole."
+  },
+  {
+   "id": "DRAFT-7.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "454ee955bd8c3d59dea0219b90db89e55c7cb009e19ffc027b8e44c879ae292b",
+   "status": "planned",
+   "open": "Project configuration files under .jevdrill have no control that reads them."
+  },
+  {
+   "id": "DRAFT-7.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "e1f7829187a2c73d493fd5ac7ce1a812fbbe44068c7ac9d8920ced63e7e7439d",
+   "status": "planned",
+   "open": "Project configuration files under .jevdrill have no control that reads them."
+  },
+  {
+   "id": "DRAFT-7.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "60d0f41088d0ecc4e38fe050344fbdb8fa9b1398aa57297d0b3f711667ca21de",
+   "status": "planned",
+   "open": "Project configuration files under .jevdrill have no control that reads them."
+  },
+  {
+   "id": "DRAFT-7.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "9e1ff8ad90e8d13bbc2c7db4eb319dee7eda6bae73beb2cf087ecb258b172e11",
+   "status": "planned",
+   "open": "Project configuration files under .jevdrill have no control that reads them."
+  },
+  {
+   "id": "DRAFT-7.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "077b47f4c56e81ff9855b5505d2aed0d7e13be55dcd922137732c0216ada4133",
+   "status": "planned",
+   "open": "Project configuration files under .jevdrill have no control that reads them."
+  },
+  {
+   "id": "DRAFT-7.06",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "ce093a91fa350b01717d66c6ce47e6c91dd4320bd00fbf5ceb6d778ffe2b2c81",
+   "status": "planned",
+   "open": "Project configuration files under .jevdrill have no control that reads them."
+  },
+  {
+   "id": "DRAFT-7.07",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "1dedb0d59253a92238aef5e56c6ad37eb0d7ef782d76bd3dc8b5eb63ea309b4f",
+   "status": "planned",
+   "open": "No control covers all six preference levels in order."
+  },
+  {
+   "id": "DRAFT-7.08",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "275a1d8f18475e22182e8b63a83688d09803bef6be710abbe63aa666cfba6943",
+   "status": "planned",
+   "open": "Project configuration files under .jevdrill have no control that reads them."
+  },
+  {
+   "id": "DRAFT-8.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "b9010c59c949b6a5b9aa00364208113493c731ef20382facc404b8143d262cc7",
+   "status": "planned",
+   "open": "No control covers this inventory rule as a whole."
+  },
+  {
+   "id": "DRAFT-8.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "5199036c670fa41a6c1e4ec8a12786dff7a5edf5e2cc63c2e94ae022ac096cda",
+   "status": "planned",
+   "open": "No control covers this inventory rule as a whole."
+  },
+  {
+   "id": "DRAFT-8.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "36fcfc3838541c7b0b1ba279ff1dbff74ade712dbeadd8cb97d1d33c48478a83",
+   "status": "planned",
+   "open": "No control covers this inventory rule as a whole."
+  },
+  {
+   "id": "DRAFT-8.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "013f1e92acff337d308badbc03e66b324162ac76d4ecf8ca2493f0cbc644a0af",
+   "status": "planned",
+   "open": "No control covers this inventory rule as a whole."
+  },
+  {
+   "id": "DRAFT-8.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "f5b4d4e8210c711d86324fdf652cb0a22629b9f073fcaa854b825f513fa11b03",
+   "status": "planned",
+   "open": "No control covers this inventory rule as a whole."
+  },
+  {
+   "id": "DRAFT-8.06",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "b8afca667da516098342779d2ebb8baf3cc313095fb8381b4d244d51075b183d",
+   "status": "planned",
+   "open": "No control covers this inventory rule as a whole."
+  },
+  {
+   "id": "DRAFT-8.07",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "13b1229548116dc2933d8ff00b3abc257a7be7d60707b484b211977355fdd2a4",
+   "status": "planned",
+   "open": "No control covers this inventory rule as a whole."
+  },
+  {
+   "id": "DRAFT-8.08",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "019dc6fadfea9c4ee06958d76ecaf78ec7b48ad26c969874d3118f5dc58a23c7",
+   "status": "planned",
+   "open": "JEV has no inventory record; the refusal of a cloud call alone is tested."
+  },
+  {
+   "id": "DRAFT-9.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "5c30c210c574503792761a0e3451c0d50918acac42a8baa987640fa66823559d",
+   "status": "planned",
+   "open": "No control covers this catalog rule as a whole."
+  },
+  {
+   "id": "DRAFT-9.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "2859d3727d613f1227df1bec21b2500beb0a80f53725a9cecca7900a0ea582b2",
+   "status": "planned",
+   "open": "A heading for the list that follows; no control applies."
+  },
+  {
+   "id": "DRAFT-9.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "09e6dae439fd8d7314b99ac16c02d443414612f426d58fdef3c9a706462d7579",
+   "status": "planned",
+   "open": "No control covers this catalog rule as a whole."
+  },
+  {
+   "id": "DRAFT-9.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "4152bc8fd7518bbef7b54faae9a8208cfd8e06e57e127302b0c81a033482c70d",
+   "status": "planned",
+   "open": "No control covers this catalog rule as a whole."
+  },
+  {
+   "id": "DRAFT-9.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "34ec6ac1d0864d0fd2b01d1368fc272ad48256482a8218b05fc5a3a85721dd6f",
+   "status": "planned",
+   "open": "No control covers this catalog rule as a whole."
+  },
+  {
+   "id": "DRAFT-9.06",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "47fcc249ce23c111087d6860bd7f91d2635489342b0004aed964a50793ab20d0",
+   "status": "planned",
+   "open": "No control covers this catalog rule as a whole."
+  },
+  {
+   "id": "DRAFT-9.07",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "94261615e43118debdab5218df285b8bab710dca47e3ede1969221f07db3d0db",
+   "status": "planned",
+   "open": "No control covers this catalog rule as a whole."
+  },
+  {
+   "id": "DRAFT-9.08",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "13983a11baf6e12b3a1e18f943fc24b32db8fb304397381c394d4873fe637b27",
+   "status": "planned",
+   "open": "No control covers this catalog rule as a whole."
+  },
+  {
+   "id": "DRAFT-10.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "a8c40a53dfa8b1fa2c044209b27b9d4e956d8d903d95f8ae0e6a48a97743d6e1",
+   "status": "planned",
+   "open": "No control covers this taxonomy rule as a whole."
+  },
+  {
+   "id": "DRAFT-10.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "134bb4b8010b94dc7eafddae488c927bf5a546c8a4813a2c515389c5eb89a368",
+   "status": "planned",
+   "open": "No control covers this taxonomy rule as a whole."
+  },
+  {
+   "id": "DRAFT-10.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "aff936d472ad85b4e46aadc1cda4f5678647526138a9d8b6e5a2f266d4fc3bfa",
+   "status": "planned",
+   "open": "No control covers this taxonomy rule as a whole."
+  },
+  {
+   "id": "DRAFT-10.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "1d1a58b7c4534a9a4a7ae2d20c9483fec5aa852679c684491c7cc23326c1d69b",
+   "status": "planned",
+   "open": "No control covers this taxonomy rule as a whole."
+  },
+  {
+   "id": "DRAFT-10.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "f68a3669f410777c417f02f6fa1e26d5a5ee7ce92f0382a6037612c792d22cad",
+   "status": "planned",
+   "open": "No control covers this taxonomy rule as a whole."
+  },
+  {
+   "id": "DRAFT-11.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "7b45910b99711371d1bd0f4e2eec6cfe2e12ef3d9a3751defcf225c39bca5f22",
+   "status": "planned",
+   "open": "No control narrows or bypasses a level by project context."
+  },
+  {
+   "id": "DRAFT-11.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "2d4d4b2ec372c45fdb533b365586e99be7bc1066f2236c1fa5ee30d3c289477c",
+   "status": "planned",
+   "open": "No control covers this navigation or budget rule as a whole."
+  },
+  {
+   "id": "DRAFT-11.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "d8857990fea762d898eed7417a2bf479133e107853b8c493bac8716afc46fb1e",
+   "status": "planned",
+   "open": "No control covers this navigation or budget rule as a whole."
+  },
+  {
+   "id": "DRAFT-11.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "fb2522fcab1f29ae71414f6888b18e07af8c3551c748c97c6b6ecf641abcb28b",
+   "status": "planned",
+   "open": "No control covers this navigation or budget rule as a whole."
+  },
+  {
+   "id": "DRAFT-11.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "598a0623bb209bfb042437ca5d2da3b32b554be779025925203f6022fd02ec68",
+   "status": "planned",
+   "open": "No control covers this navigation or budget rule as a whole."
+  },
+  {
+   "id": "DRAFT-11.06",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "3f6b5496ed8f65c9299d7ad2573ad07398685ac9dc0bc8dff0782d7b2697727b",
+   "status": "planned",
+   "open": "No control covers this navigation or budget rule as a whole."
+  },
+  {
+   "id": "DRAFT-11.07",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "6346c137751d5e5b5989132366352d436ad17a23b54c4ac85be97e27109162bd",
+   "status": "planned",
+   "open": "No control covers this navigation or budget rule as a whole."
+  },
+  {
+   "id": "DRAFT-11.08",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "dab5eff8e14dd49a272a712f876b99bd80f5b38466b6fb1d9c186064ca07946e",
+   "status": "planned",
+   "open": "No control covers this navigation or budget rule as a whole."
+  },
+  {
+   "id": "DRAFT-12.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "5418e42be36e07e617d035030f9b1bb869fe5482845560292f07eacd81b9202d",
+   "status": "planned",
+   "open": "No control covers this benchmark-evidence rule as a whole."
+  },
+  {
+   "id": "DRAFT-12.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "0769547f52e723c40252d826d47066c5a4ad65a0c82311eb6f27c0382ace20e1",
+   "status": "planned",
+   "open": "No control covers this benchmark-evidence rule as a whole."
+  },
+  {
+   "id": "DRAFT-12.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "4b2eed426aeb50674a3e6e63808aa751fca062708a6e3d2b1fa9c34d81bee268",
+   "status": "planned",
+   "open": "No control covers this benchmark-evidence rule as a whole."
+  },
+  {
+   "id": "DRAFT-12.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "92f36eaf886174b7afd2b039c48975c4bc276a5c9ce520b49d2da59c03ec21f0",
+   "status": "planned",
+   "open": "No control covers this benchmark-evidence rule as a whole."
+  },
+  {
+   "id": "DRAFT-12.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "85e63ffb76ed0305404a421e4ea490d1b804e6619d440b02e123c72421b08999",
+   "status": "planned",
+   "open": "No control covers this benchmark-evidence rule as a whole."
+  },
+  {
+   "id": "DRAFT-12.06",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "2344a65256215546394fe2d72b9ba5a6f46f2a789799e6fc6f47708df07d7ed2",
+   "status": "planned",
+   "open": "No control covers this benchmark-evidence rule as a whole."
+  },
+  {
+   "id": "DRAFT-13.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "ea6199150ad6eec0e13a0824ba1bd1eeca6e274f2e1c435a8d8d304188e99b4e",
+   "status": "planned",
+   "open": "No control covers this dependency or setup rule as a whole."
+  },
+  {
+   "id": "DRAFT-13.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "b679bcd569cce96e24b80057d22ce818ab579b50c2ca24a5ebad610139fbeaf2",
+   "status": "planned",
+   "open": "No control covers this dependency or setup rule as a whole."
+  },
+  {
+   "id": "DRAFT-13.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "9db27c9a716af24cf21f3f204e431f51f949635b935370de01e71420fddca7b6",
+   "status": "planned",
+   "open": "No control covers this dependency or setup rule as a whole."
+  },
+  {
+   "id": "DRAFT-13.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "bd1fa4f05f309d0e1879b575f280aa81e57ba6462473e0c092d13feb8db7e3e0",
+   "status": "planned",
+   "open": "No control covers this dependency or setup rule as a whole."
+  },
+  {
+   "id": "DRAFT-13.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "820d7d4eb20a8ecadf80b694dcfe29bd0c916629e96fdc52e987dde35115a5d5",
+   "status": "planned",
+   "open": "No control covers this dependency or setup rule as a whole."
+  },
+  {
+   "id": "DRAFT-13.06",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "10f635256e79a5f5a6d272d3c32bec215ac91532392c2fcf58c84672ae9900eb",
+   "status": "planned",
+   "open": "No control covers this dependency or setup rule as a whole."
+  },
+  {
+   "id": "DRAFT-14.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "99606dba5ddbb079a068e8a529cfb991960098223aa5d74fabf1ff611724d2bc",
+   "status": "planned",
+   "open": "No control covers this selection rule as a whole."
+  },
+  {
+   "id": "DRAFT-14.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "dc15b4b1332a49c568ef748c0dc62f307798e8e95bec46d6c2d98f2df4479cef",
+   "status": "planned",
+   "open": "No control covers this selection rule as a whole."
+  },
+  {
+   "id": "DRAFT-14.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "745cdccd40bb4b7ce12e3b91a44d2b2cf4c4ac7c78a12f27dccb34e0bfffd4e1",
+   "status": "planned",
+   "open": "No control shows that added guidance or effort is not preferred by default."
+  },
+  {
+   "id": "DRAFT-14.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "37b26070fa68359e99a08473b9cb0ce36ddd6b03556d622c42c4724d73e18fcb",
+   "status": "planned",
+   "open": "No control covers this selection rule as a whole."
+  },
+  {
+   "id": "DRAFT-14.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "fe5339173909dcb71531565a11a18b807c35e84a0e633f0e698539cefc5b27f5",
+   "status": "planned",
+   "open": "No control covers this selection rule as a whole."
+  },
+  {
+   "id": "DRAFT-14.06",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "42f6a0e57f25764aebc05b4d1626f9aaddebe9396decb9cdf5fce3e5c4950566",
+   "status": "planned",
+   "open": "No control covers this selection rule as a whole."
+  },
+  {
+   "id": "DRAFT-15.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "e8c165f4110fbd1c0a71e6a2cd7a7931fddfa673f5a880cb7a494ad7a4b79822",
+   "status": "planned",
+   "open": "No control covers this handoff rule as a whole."
+  },
+  {
+   "id": "DRAFT-15.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "947425b9218be6eac3bdd07bce2133152aac707c0cfe8155896a7395959c4094",
+   "status": "planned",
+   "open": "No control covers this handoff rule as a whole."
+  },
+  {
+   "id": "DRAFT-15.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "ced2116cf559b1c03f816b3a5850ab70e66abba7c48eaf879f72f6f6662d7f6e",
+   "status": "planned",
+   "open": "A heading; no control applies."
+  },
+  {
+   "id": "DRAFT-15.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "82d0782c09b950b6b1df5273e0238d72328deca87a6d894e37cd97826c9827d7",
+   "status": "planned",
+   "open": "No control covers this handoff rule as a whole."
+  },
+  {
+   "id": "DRAFT-15.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "fb75b01f873b0564b402d27ff3d3927138065a95b2cb49a32197a97b18012729",
+   "status": "planned",
+   "open": "No control covers this handoff rule as a whole."
+  },
+  {
+   "id": "DRAFT-15.06",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "dc73ee4f5813775638985b8c0f4732ae4c685168680a012fc848e872ddc6dc78",
+   "status": "planned",
+   "open": "No control covers this handoff rule as a whole."
+  },
+  {
+   "id": "DRAFT-15.07",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "2e74ca98813c011cdb69bd253723ef7ea7189304e73b0ee418e82d11ce17d77c",
+   "status": "planned",
+   "open": "No control refuses the action none with guidance in its list."
+  },
+  {
+   "id": "DRAFT-15.08",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "3a94955387ac8b8208b891c8ab72ca2f60986164d581ad92ff975f558b75518e",
+   "status": "planned",
+   "open": "No control covers this handoff rule as a whole."
+  },
+  {
+   "id": "DRAFT-15.09",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "b353f35a0e1b4c3d5f34452db7bb632bb2aa9e5703322490da1b0d8fd4c3b5f2",
+   "status": "planned",
+   "open": "No control covers this handoff rule as a whole."
+  },
+  {
+   "id": "DRAFT-15.10",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "14f1bd3d6b7b60ac29c391ce9b65279e95019e160267dbb85d266d231704c978",
+   "status": "planned",
+   "open": "No control retries, corrects or partly reports an outcome event; those that do so use execution events."
+  },
+  {
+   "id": "DRAFT-15.11",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "a6afc64677ee01474bfc8151a393dbd5fc44a6e0ce3a7dd3783d02c0e9dd9be7",
+   "status": "planned",
+   "open": "A heading; no control applies."
+  },
+  {
+   "id": "DRAFT-15.12",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "dc2768817c150e7283b4b4bbb97d92a9e492299a2351b1649091b82ffb35fc63",
+   "status": "planned",
+   "open": "Introduces an example; no control applies."
+  },
+  {
+   "id": "DRAFT-15.13",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "e27739ae3824e3668d35ddcaf72b98dec1c16db0ef0c0f406778672f04780838",
+   "status": "planned",
+   "open": "An illustration in the draft's own field names, which the published contract does not use."
+  },
+  {
+   "id": "DRAFT-16.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "26cdc12d0c0e043a0174fec79db57ff0540302c2ae1ea221c8329b5c0ef712df",
+   "status": "planned",
+   "open": "Applying and reporting are the host's; its controls are in a checkout this lane did not read."
+  },
+  {
+   "id": "DRAFT-16.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "cc6e5750ebc5541995a1e3bc223f84df9c6104d7bbed4dc4b83a999cb10edae8",
+   "status": "planned",
+   "open": "Applying and reporting are the host's; its controls are in a checkout this lane did not read."
+  },
+  {
+   "id": "DRAFT-16.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "5a985dcaef83b4e64690cabd02c506920f18bce5fc68e77eafb2719ffd7b0d21",
+   "status": "planned",
+   "open": "Applying and reporting are the host's; its controls are in a checkout this lane did not read."
+  },
+  {
+   "id": "DRAFT-16.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "6e1e94caafea999880324721b8478e85ca300983410dc60b172fdc0fe46a3642",
+   "status": "planned",
+   "open": "Applying and reporting are the host's; its controls are in a checkout this lane did not read."
+  },
+  {
+   "id": "DRAFT-16.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "5fe77bb59fdd1a7f096db13289e400bf6b1c44ddb58c81760cbf3e43edb13149",
+   "status": "planned",
+   "open": "Applying and reporting are the host's; its controls are in a checkout this lane did not read."
+  },
+  {
+   "id": "DRAFT-17.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "d46995ec01acba85cb9d1d033b950e5c1c98c747445e91c21079a6f8af707b31",
+   "status": "planned",
+   "open": "No control covers this storage rule as a whole."
+  },
+  {
+   "id": "DRAFT-17.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "a49a7662e324ec99377d6277b74c190a92d95cfca04c3936599addf3688dcf10",
+   "status": "planned",
+   "open": "No control covers this storage rule as a whole."
+  },
+  {
+   "id": "DRAFT-17.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "82cbc9d3244d3f3af061847de28ef7037e757de3f6b9dce2ae07969d36c121a5",
+   "status": "planned",
+   "open": "A heading for the list that follows; no control applies."
+  },
+  {
+   "id": "DRAFT-17.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "a546bc9bf1a1cf9ff18758b174cfc25aa7ed79bbda9394afd619ad06adad7aa2",
+   "status": "planned",
+   "open": "No control covers this storage rule as a whole."
+  },
+  {
+   "id": "DRAFT-17.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "570e63465c793d6076f464877f999d610e44b027cb58f5b82e53d36ec13ad222",
+   "status": "planned",
+   "open": "No control covers this storage rule as a whole."
+  },
+  {
+   "id": "DRAFT-17.06",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "c91d5dd0cb36d89ed2a3f8143a31b5f23c863657663e30523f822ae5a50453d6",
+   "status": "planned",
+   "open": "No control covers this storage rule as a whole."
+  },
+  {
+   "id": "DRAFT-17.07",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "9dbd5d471fa8c2e33e340765885ee71f2831589f2c1b8aa61e967ebf5868e370",
+   "status": "planned",
+   "open": "No control covers this storage rule as a whole."
+  },
+  {
+   "id": "DRAFT-17.08",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "1776c1c5b2ba945fac97fad5361f8e8af30f62a123f218926c9e95562d56b789",
+   "status": "planned",
+   "open": "No control migrates a store written by an earlier wheel; that is SL-2's."
+  },
+  {
+   "id": "DRAFT-17.09",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "04dae2b2fb46ef9fe7842154483d2f5c487a0d27c3434f9981598ca25be9937d",
+   "status": "planned",
+   "open": "No control covers text search."
+  },
+  {
+   "id": "DRAFT-18.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "a27d40bf61f5b322892cfec46a3fc241b65f7619a28352170fac3d2cb492af34",
+   "status": "planned",
+   "open": "No control covers this recording rule as a whole."
+  },
+  {
+   "id": "DRAFT-18.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "9fcd66b4cbfabc4335a8bc7a30e2919d2643ef4a9efe6db999a225c34449223f",
+   "status": "planned",
+   "open": "No control covers this recording rule as a whole."
+  },
+  {
+   "id": "DRAFT-18.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "c5839cd19b4d34654fdbcca68bbd114223803f0e74a65b51d6a2e1c8cea58049",
+   "status": "planned",
+   "open": "A heading for the list that follows; no control applies."
+  },
+  {
+   "id": "DRAFT-18.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "24cdcf37b5162c31ea55056ec3f9f4e71e96822171e8613e83b90855a0bb0022",
+   "status": "planned",
+   "open": "No control covers this recording rule as a whole."
+  },
+  {
+   "id": "DRAFT-18.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "96cde28562d6b2bf64cf3a526f0d85b6a6574549ed497fed619b51b650475c20",
+   "status": "planned",
+   "open": "No control covers this recording rule as a whole."
+  },
+  {
+   "id": "DRAFT-18.06",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "ae82fb4e2c8c9f2b8ebdac412ff040d3f1adc6e4ab71945b87bb673963e7c3f8",
+   "status": "planned",
+   "open": "No control covers this recording rule as a whole."
+  },
+  {
+   "id": "DRAFT-18.07",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "8bb4e9485cbc43c608423ae54db4c4ecc4bfb4703fa7e7f932d8c55c231e2f33",
+   "status": "planned",
+   "open": "No control covers this recording rule as a whole."
+  },
+  {
+   "id": "DRAFT-19.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "8f57c43652f9ba147f40c61617f4224ab19929ed65668977d2c01de9110797f2",
+   "status": "planned",
+   "open": "No control covers this comparison rule as a whole."
+  },
+  {
+   "id": "DRAFT-19.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "1324846246264c21fad85700b6f2b95a506b8737a4be81e738b852069b2f1eae",
+   "status": "planned",
+   "open": "No control covers this comparison rule as a whole."
+  },
+  {
+   "id": "DRAFT-19.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "cb30978e7ce7cb2a31cfd091058948630e273e03679737e66f07a2f9bebe044b",
+   "status": "planned",
+   "open": "No control covers this comparison rule as a whole."
+  },
+  {
+   "id": "DRAFT-19.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "dc682ff655783e0336ba701b255ee6abf969e5fe96d8c0b761c8ddc6f43ba99a",
+   "status": "planned",
+   "open": "No control covers this comparison rule as a whole."
+  },
+  {
+   "id": "DRAFT-19.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "bc31f2e68f97167680ca85db0dfd7f0cfe91c1148d1f286d7f719b44121fe01f",
+   "status": "planned",
+   "open": "A heading for the list that follows; no control applies."
+  },
+  {
+   "id": "DRAFT-19.06",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "0974bcd7166cafa9f292ce0ad5205acda5a3832a65291d4662d99fd28a5d3abc",
+   "status": "planned",
+   "open": "No control covers this comparison rule as a whole."
+  },
+  {
+   "id": "DRAFT-19.07",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "2a90fc2d990b5ed1170244f99264f21066928872fb0d0b68e98624dd51e3bfc6",
+   "status": "planned",
+   "open": "No control covers this comparison rule as a whole."
+  },
+  {
+   "id": "DRAFT-19.08",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "07fce78a9b9f692c1216a8c8f44f34286f18ab4f3a76f04d0a0cb91445a30294",
+   "status": "planned",
+   "open": "No control exercises an external side effect (evidence/EXPERIMENT/coverage.json)."
+  },
+  {
+   "id": "DRAFT-19.09",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "cf55044b0abcc07f37f075b8f366f4dc92b892f34f05e5d7bf6af1332dfc6b89",
+   "status": "planned",
+   "open": "No control covers this comparison rule as a whole."
+  },
+  {
+   "id": "DRAFT-20.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "602e67e750b3e10dde8647fcc2910888d959fe8d467e53c5c9b56f5c104debb5",
+   "status": "planned",
+   "open": "No control covers this learning rule as a whole."
+  },
+  {
+   "id": "DRAFT-20.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "68c2198dc3c729ab2a7b35a9d81f0ee54bb1ee8ad1b88e2c6e1b10e4b57d5da3",
+   "status": "planned",
+   "open": "No control covers this learning rule as a whole."
+  },
+  {
+   "id": "DRAFT-20.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "e348c24c21492f55f9eee805c5a983be73d52d885ad5fc50219df4ffc0e1c34e",
+   "status": "planned",
+   "open": "No control covers this learning rule as a whole."
+  },
+  {
+   "id": "DRAFT-20.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "500db699c9fda4766a1883a0db6858d63be5c29579bbcd4a8c977b992a6937fc",
+   "status": "planned",
+   "open": "No control covers this learning rule as a whole."
+  },
+  {
+   "id": "DRAFT-20.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "300cd39e1883ff51b6c659408150a00378c406217b8bfeaf7a6214f9f0772ed0",
+   "status": "planned",
+   "open": "No control covers this learning rule as a whole."
+  },
+  {
+   "id": "DRAFT-20.06",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "251511d050747f4fd2b0b38e0ac2f158c9e49b85f26b530bcae530c8aed6ccc7",
+   "status": "planned",
+   "open": "No control covers this learning rule as a whole."
+  },
+  {
+   "id": "DRAFT-20.07",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "feb6085d603c2e2e77e711da40035f8772825e7770b932916400e1ab5b0fdb69",
+   "status": "deferred",
+   "scope": "Automatic rewriting or distillation of guidance into new derived resources.",
+   "changes_public_scope": false,
+   "owner_record": null,
+   "basis": "Kept from evidence/CONTRACT/coverage.json. DRAFT-4.04 puts rewriting and distillation outside the first release."
+  },
+  {
+   "id": "DRAFT-21.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "da2ce4010b731733bc3acf04e80333c74dd0e4681bf2a04db8eb55e2fba5d002",
+   "status": "planned",
+   "open": "The examples have no control that runs them as a set."
+  },
+  {
+   "id": "DRAFT-21.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "e8dff6b4ec8c6e98e7f61877bbd974766060525a3f9917ad76e97e3ea4873ae5",
+   "status": "planned",
+   "open": "Limits what the examples claim; no control applies."
+  },
+  {
+   "id": "DRAFT-22.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "5457b29e84e435f4e770ad1f69e7eb8f777f1c17534afc447024933b5dea2343",
+   "status": "planned",
+   "open": "Release evaluation needs a held-out set and thresholds from the owner; it has no lane."
+  },
+  {
+   "id": "DRAFT-22.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "d7ee0440d569b7b327d58494316f1646f155ce29665e7069467c03e5aac23571",
+   "status": "planned",
+   "open": "Release evaluation needs a held-out set and thresholds from the owner; it has no lane."
+  },
+  {
+   "id": "DRAFT-22.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "ccad5faabf040f8cd75434a81487080f8a379fafc2816d38afe154d5f1caa41c",
+   "status": "planned",
+   "open": "Release evaluation needs a held-out set and thresholds from the owner; it has no lane."
+  },
+  {
+   "id": "DRAFT-22.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "f02bc30586c0335ecf042d8a3d027df14ad8775cdf0dc4a171be1e63e37b613d",
+   "status": "planned",
+   "open": "A heading for the list that follows; no control applies."
+  },
+  {
+   "id": "DRAFT-22.05",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "17a346f8de7401aaab8303a5e34e9bb8c7976eb9ad4cfcb5910974058375b618",
+   "status": "planned",
+   "open": "Release evaluation needs a held-out set and thresholds from the owner; it has no lane."
+  },
+  {
+   "id": "DRAFT-22.06",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "8e6ac87a4282d61d2794b23a20b134fe440aaf80ece2b5547cdfd153f15ffd34",
+   "status": "planned",
+   "open": "The thresholds are the owner's to set."
+  },
+  {
+   "id": "DRAFT-23.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "04bbc5af67d92ea6bbc44ad5ec0001972822541c8cd1746b09a0c9738f9e669d",
+   "status": "superseded",
+   "reason": "Original stage ordering is replaced by JD-046/JD-062/JD-065; unchanged technical foundation remains covered by CONTRACT and ROUTE."
+  },
+  {
+   "id": "DRAFT-23.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "1e33760263af095b9e2022506e0836b40f03541bfa5cdcd5ba06e6aa42e9d430",
+   "status": "superseded",
+   "reason": "Original stage ordering is replaced by JD-046/JD-062/JD-065; unchanged technical foundation remains covered by CONTRACT and ROUTE."
+  },
+  {
+   "id": "DRAFT-23.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "903e134acbce90283ae5ffc499c1893b0f9601a3e2cee36bc2125c660dec243f",
+   "status": "superseded",
+   "reason": "Original stage ordering is replaced by JD-046/JD-062/JD-065; unchanged technical foundation remains covered by CONTRACT and ROUTE."
+  },
+  {
+   "id": "DRAFT-24.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "bcfe796c03a77343536fbbd66b4daf81ca3a171ab2bc235982530fd50db84fe9",
+   "status": "context",
+   "reason": "Historical research observations are inputs, not product acceptance; import must preserve provenance and limitations."
+  },
+  {
+   "id": "DRAFT-24.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "93c5103bf19b4dd66ca0ae42c5027256a755eb62238ab165b3e835ca0927286f",
+   "status": "context",
+   "reason": "Historical research observations are inputs, not product acceptance; import must preserve provenance and limitations."
+  },
+  {
+   "id": "DRAFT-24.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "bb28fed7ae3c3128e9f7e53d75bae137799ca23cf8ec71ee6d5519e441f7ceda",
+   "status": "context",
+   "reason": "Historical research observations are inputs, not product acceptance; import must preserve provenance and limitations."
+  },
+  {
+   "id": "DRAFT-24.04",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "efa3b3dc3e0106e9119d364a879853d3f11aafa1f09dd26d928db6dbbc030a94",
+   "status": "context",
+   "reason": "Historical research observations are inputs, not product acceptance; import must preserve provenance and limitations."
+  },
+  {
+   "id": "DRAFT-25.01",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "9b88604e087b1b06e6cf30d5359bffae7c4a88f16e2c46c12830c40b8865a96e",
+   "status": "context",
+   "reason": "Open-decision inventory is refined by JD-001–JD-082 and owned Q-01–Q-14; unresolved questions block only their affected work."
+  },
+  {
+   "id": "DRAFT-25.02",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "1a5acd1b3cf5827de92af04637b39d54b5cf7c542782358f13bcdc1cb5d133e8",
+   "status": "context",
+   "reason": "Open-decision inventory is refined by JD-001–JD-082 and owned Q-01–Q-14; unresolved questions block only their affected work."
+  },
+  {
+   "id": "DRAFT-25.03",
+   "source": "docs/jevdrill-spec.md",
+   "source_sha256": "caadfa23b5e0ef09ef05883c4386a1abad33c23c84beda967c89671785b7bdc5",
+   "status": "context",
+   "reason": "Open-decision inventory is refined by JD-001–JD-082 and owned Q-01–Q-14; unresolved questions block only their affected work."
+  }
+ ]
+}

@@ -240,7 +240,7 @@ class Maintenance:
                             result["pending"] += 1
                         else:
                             try:
-                                body, encrypted, expired = self._verified_archive(
+                                body, encrypted, expired, made = self._verified_archive(
                                     pair, identity, task, kind, digest, key, now
                                 )
                             except ValueError:
@@ -267,18 +267,22 @@ class Maintenance:
                                     archived_at=now,
                                 )
                                 assert archive_id is not None
-                                if (
-                                    json.loads(
-                                        decrypt_archive(
-                                            (
-                                                self.storage._artifact_directory(pair) / archive_id
-                                            ).read_bytes(),
-                                            key,
-                                        )
-                                    )
-                                    != body
-                                ):
-                                    raise ContractError("durable archive verification failed")
+                                try:
+                                    self._verify_durable(pair, archive_id, body, key)
+                                except PermissionError:
+                                    # The archive could not be opened, which says nothing
+                                    # of its bytes. The same lock could keep it from being
+                                    # deleted, and a retired file that stays stops every
+                                    # opening of the store. A later run verifies it again.
+                                    raise
+                                except Exception:
+                                    # The item stays as it is, so nothing is lost with an
+                                    # archive made by this run. Kept, it would fail the item
+                                    # on every later run and be announced for a restore that
+                                    # cannot work (#135). A reused archive is left.
+                                    if made:
+                                        self._retire(scope, archive_id)
+                                    raise
                                 self._retire(scope, identity)
                                 result["processed"] += 1
                 with self.storage._connect(True) as c:
@@ -294,12 +298,13 @@ class Maintenance:
 
     def _verified_archive(
         self, pair: str, identity: str, task: str, kind: str, digest: str, key: bytes, now: float
-    ) -> tuple[dict[str, Any], bytes, str | None]:
+    ) -> tuple[dict[str, Any], bytes, str | None, bool]:
         """The item's archive body and encrypted bytes, verified; ValueError if not.
 
         An existing archive of the item is reused, with its archival time, unless it
         has expired at `now` by the rule of `run`; then the bytes are a new archive,
         and the expired archive's identity is returned third, for retirement (#125).
+        The fourth value says whether the bytes are a new archive.
 
         ValueError here means this item could not be verified: its digest does not
         match, or an existing unexpired archive of it does not decrypt with the key
@@ -320,7 +325,7 @@ class Maintenance:
         }
         with self.storage._connect() as c:
             existing = c.execute(
-                "SELECT a.artifact_id,l.archived FROM artifacts a JOIN artifact_lifecycle l ON a.scope=l.scope AND a.artifact_id=l.artifact_id WHERE a.scope=? AND l.source_id=? AND a.kind='archive'",
+                "SELECT a.artifact_id,l.archived FROM artifacts a JOIN artifact_lifecycle l ON a.scope=l.scope AND a.artifact_id=l.artifact_id WHERE a.scope=? AND l.source_id=? AND a.kind='archive' AND a.retention!='retired'",
                 (pair, identity),
             ).fetchone()
         expired = None
@@ -333,7 +338,19 @@ class Maintenance:
         )
         if json.loads(decrypt_archive(encrypted, key)) != body:
             raise ContractError("archive verification failed")
-        return body, encrypted, expired
+        return body, encrypted, expired, existing is None
+
+    def _verify_durable(
+        self, pair: str, archive_id: str, body: Mapping[str, Any], key: bytes
+    ) -> None:
+        """Read a stored archive back; OSError if it is not `body`: the store failed, not the request."""
+        stored = (self.storage._artifact_directory(pair) / archive_id).read_bytes()
+        try:
+            verified = json.loads(decrypt_archive(stored, key)) == body
+        except ValueError:
+            verified = False
+        if not verified:
+            raise OSError("durable archive verification failed")
 
     def _retire(self, scope: Mapping[str, str], identity: str) -> None:
         pair = self.storage._task_scope(scope)

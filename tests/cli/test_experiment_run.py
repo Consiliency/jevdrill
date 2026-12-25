@@ -394,7 +394,8 @@ def test_no_stored_run(world, action):
 def test_a_stop_that_finds_no_run_starts_nothing_when_a_start_overlaps(world, monkeypatch):
     """Another call stores the run right after the stop has found none.
 
-    That is after a look that gives `not_found`, or after a cancel that had no run to change.
+    Admit after the inspection returns `not_found`. Also cover the old path that
+    attempted a cancel write even when no run existed (#300).
     """
     stored = []
     execute = Experiments.execute
