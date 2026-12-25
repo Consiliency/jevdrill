@@ -627,7 +627,10 @@ r.run(c['record'])
     now[0] = record["deadline_ms"]
     # Windows may release a killed process's file lock a moment after the process has ended.
     end = time.monotonic() + 5
-    while runner.poll(record)["host_status"] == "running" and time.monotonic() < end:
+    while time.monotonic() < end:
+        with maintenance_lock(runner.lock_path) as free:
+            if free:
+                break
         time.sleep(0.05)
     assert runner.poll(record)["host_status"] == "failed"
     assert runner.run(record)["host_status"] == "failed"
