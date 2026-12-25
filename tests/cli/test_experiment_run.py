@@ -795,12 +795,17 @@ def test_exit_0_for_a_request_that_was_handled(world, command):
         {"action": "advance"},
         {"undeclared": 1},
         {"expected_command_version": 1.5},
-        {"comparison_experiment_id": "password: synthetic"},
         {"undeclared": "conflict"},
     ],
 )
 def test_exit_2_for_a_request_in_another_form(world, command, change):
     assert command(world.request("start") | change) == (2, INVALID, "")
+    assert not world.marker.exists()
+
+
+def test_exit_2_for_a_request_that_the_credential_check_refuses(world, command):
+    payload = world.request("start") | {"comparison_experiment_id": "password: synthetic"}
+    assert command(payload) == (2, INVALID | {"cause": "credential_like_text"}, "")
     assert not world.marker.exists()
 
 

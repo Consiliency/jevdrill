@@ -265,6 +265,30 @@ def test_an_archive_that_fails_its_readback_is_a_storage_failure(
     assert failure_class(error) == "OSError"
 
 
+@pytest.mark.parametrize("command", ["experiment", "experiment-run", "policy-lifecycle"])
+@pytest.mark.parametrize(
+    "refused",
+    [{"producer": "password: synthetic-marker"}, {"password: synthetic-marker": "x"}],
+    ids=["in_a_value", "in_a_key"],
+)
+def test_a_request_refused_by_the_credential_check_names_that_cause_alone(
+    tmp_path, command, refused
+):
+    """Consiliency/jevdrill#37: the exit code and the code stay, and one field names the cause.
+    The body is the same wherever the text stands: it names no field and repeats no text."""
+    result = invoke(tmp_path, command, {"schema_version": "1"} | refused)
+    assert (result.returncode, result.stderr) == (2, "")
+    assert json.loads(result.stdout) == INVALID | {"cause": "credential_like_text"}
+
+
+@pytest.mark.parametrize("text", ["credential-like material", "synthetic"])
+def test_a_request_refused_for_another_reason_names_no_cause(tmp_path, text):
+    """Consiliency/jevdrill#37: also when the request itself holds the refusal's own words."""
+    result = invoke(tmp_path, "experiment-run", {"undeclared": text})
+    assert (result.returncode, result.stderr) == (2, "")
+    assert json.loads(result.stdout) == INVALID
+
+
 def test_a_request_that_contradicts_itself_is_invalid_input(tmp_path):
     """Consiliency/jevdrill#55. Both refusals say "conflict", and neither is about a key."""
     app, scope, context, _ = case(tmp_path)

@@ -588,7 +588,7 @@ When `experiment-run` ends by itself it exits 0, 2 or 4, and nothing else, once 
 |Exit|Printed|When|
 |---|---|---|
 |0|`ExperimentRunResult`|The request was handled. A failed or unreadable runner answer within the budget is here: `denied`, `experiment_host_unavailable`, with the stored record if any|
-|2|`{"schema_version": "1", "status": "invalid", "code": "invalid_input"}`|Arguments or a request in another form, or refused by the credential check. A store of a later version, or another fault of the kind that the code reports as an invalid value. Never after a runner was asked|
+|2|`{"schema_version": "1", "status": "invalid", "code": "invalid_input"}`|Arguments or a request in another form, or refused by the credential check: the body then has one more field, `"cause": "credential_like_text"`, which names neither the field nor the text (`test_exit_2_for_a_request_that_the_credential_check_refuses`). A store of a later version, or another fault of the kind that the code reports as an invalid value. Never after a runner was asked|
 |4|`{"schema_version": "1", "status": "storage_failure", "code": "infrastructure_failure"}`|The budget ended, also during a runner's call. The store failed. The answer is over 1,000,000 bytes. Any fault inside the command after a runner was asked, and any other fault before|
 |4|`{"schema_version": "1", "status": "canceled"}`|An interrupt|
 

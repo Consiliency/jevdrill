@@ -42,7 +42,7 @@ The entry function returns 0, 2, 3 or 4 (read in the code). The printed status i
 | Exit | Printed | When |
 | --- | --- | --- |
 | 0 | The command's response | A request that was handled. That includes `duplicate`, `not_found` and `denied`: exit 0 does not say that anything was done, and `denied` does not say that nothing was written (the `advance` row, below) |
-| 2 | `{"schema_version": "1", "status": "invalid", "code": "invalid_input"}` | Arguments in another form. Input that is not one object. A request the contract refuses, or that breaks the command's own rules. A proposal for a task the store does not hold. A proposal equal to a canceled one, under a new key |
+| 2 | `{"schema_version": "1", "status": "invalid", "code": "invalid_input"}` | Arguments in another form. Input that is not one object. A request the contract refuses, or that breaks the command's own rules. Text that the [credential check](sanitization-contract.md) refuses: the body then has one more field, `"cause": "credential_like_text"`, which names neither the field nor the text. A proposal for a task the store does not hold. A proposal equal to a canceled one, under a new key |
 | 3 | `{"schema_version": "1", "status": "conflict", "durable": false}` | `experiment` only: a key used again with another body, or a new key with the same experiment id and another comparison |
 | 4 | `{"schema_version": "1", "status": "storage_failure", "code": "infrastructure_failure"}` | The store cannot be opened or fails. The budget has run out. The answer is over 1,000,000 bytes. An interrupt also exits 4, with another body (below). A write made before the exit may stay ("The one time budget", above) |
 

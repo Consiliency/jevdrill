@@ -17,6 +17,8 @@ from typing import Any, Never
 MAX_INPUT_BYTES = 1_000_000
 MAX_OUTPUT_BYTES = 1_000_000
 
+# What the credential check of `context.py` says when it refuses a text; it never holds the text.
+CREDENTIAL_REFUSAL = "credential-like material"
 # The refusals answered as a conflict, exit 3: a key or an identity that the store already holds
 # with other content. Any other refusal is invalid input, exit 2, whatever words it uses.
 CONFLICTS = frozenset(
@@ -308,8 +310,10 @@ def main(argv: list[str] | None = None) -> int:
         if not answer(output):
             return 4
         return 3 if response.get("status") == "conflict" else 0
-    except ValueError, TypeError, UnicodeError, RecursionError:
+    except (ValueError, TypeError, UnicodeError, RecursionError) as error:
         body = {"schema_version": "1", "status": "invalid", "code": "invalid_input"}
+        if error.args == (CREDENTIAL_REFUSAL,):
+            body["cause"] = "credential_like_text"
         return 2 if answer(json.dumps(body)) else 4
     except (OSError, sqlite3.Error) as error:
         return failure(error)
