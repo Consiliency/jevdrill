@@ -105,30 +105,32 @@ class SQLiteStorage:
         return {"decisions": decisions, "events": events}
 
     def experiment_context_current(self, scope: Mapping[str, str], identity: str) -> bool:
-        pair = self._task_scope(scope)
         with self._connect() as connection:
-            # A run is judged by its own task: once that task has opted out, a proposal recorded
-            # since under the run's identity does not make it current (#204).
-            if connection.execute(
-                "SELECT 1 FROM experiment_executions e JOIN task_learning_policy l "
-                "ON e.scope=l.scope AND e.task=l.task "
-                "WHERE e.scope=? AND e.identity=? AND l.enabled=0",
-                (pair, identity),
-            ).fetchone():
-                return False
-            row = connection.execute(
-                "SELECT p.payload,l.payload FROM experiment_proposals p JOIN experiment_lineage l ON p.scope=l.scope AND p.identity=l.identity WHERE p.scope=? AND p.identity=?",
-                (pair, identity),
-            ).fetchone()
-            if row is None:
-                return False
-            try:
-                source = self._experiment_source(
-                    connection, pair, json.loads(row[0])["experiment"]["task_id"]
-                )
-            except ContractError:
-                return False
-            return bool(self._encode(source) == row[1])
+            return self._context_current(connection, self._task_scope(scope), identity)
+
+    def _context_current(self, connection: sqlite3.Connection, pair: str, identity: str) -> bool:
+        # A run is judged by its own task: once that task has opted out, a proposal recorded
+        # since under the run's identity does not make it current (#204).
+        if connection.execute(
+            "SELECT 1 FROM experiment_executions e JOIN task_learning_policy l "
+            "ON e.scope=l.scope AND e.task=l.task "
+            "WHERE e.scope=? AND e.identity=? AND l.enabled=0",
+            (pair, identity),
+        ).fetchone():
+            return False
+        row = connection.execute(
+            "SELECT p.payload,l.payload FROM experiment_proposals p JOIN experiment_lineage l ON p.scope=l.scope AND p.identity=l.identity WHERE p.scope=? AND p.identity=?",
+            (pair, identity),
+        ).fetchone()
+        if row is None:
+            return False
+        try:
+            source = self._experiment_source(
+                connection, pair, json.loads(row[0])["experiment"]["task_id"]
+            )
+        except ContractError:
+            return False
+        return bool(self._encode(source) == row[1])
 
     def freeze_policy_study(self, scope: Mapping[str, str], protocol: Mapping[str, Any]) -> None:
         """Trusted study registration must precede admission of every comparison."""
@@ -486,8 +488,11 @@ class SQLiteStorage:
 
         Counted and written in one transaction. Counted are the runs under the runner's
         `harness_id` that it may still hold; one that only waits (`accepted`) is not at the runner.
+        The context is checked again in it too: an opt-out may have come during the lookups (#240).
         """
         with self._connect(True) as connection:
+            if not self._context_current(connection, self._task_scope(scope), identity):
+                raise ContractError("experiment_context_changed")
             count = connection.execute(
                 "SELECT count(*) FROM experiment_executions WHERE harness=?"
                 " AND NOT (scope=? AND identity=?) AND status IN ('running','cancel_pending')"

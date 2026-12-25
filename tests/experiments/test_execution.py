@@ -534,7 +534,8 @@ def test_spend_reservations_survive_deletion_and_daily_rollover(setup):
 
 
 def test_absent_host_after_dispatch_checkpoint_is_canceled_without_retry(setup):
-    service, request, _, host, _, _ = setup
+    """The runner never got the start: the run keeps its place until its deadline (#294)."""
+    service, request, _, host, now, _ = setup
     service.execute(request)
     job = service.storage.experiment_execution(
         request["scope"], request["comparison_experiment_id"]
@@ -544,9 +545,18 @@ def test_absent_host_after_dispatch_checkpoint_is_canceled_without_retry(setup):
     assert service.storage.update_experiment_execution(
         request["scope"], request["comparison_experiment_id"], job, dispatched
     )
-    assert advance(service, request)["record"]["execution_status"] == "cancel_pending"
-    assert advance(service, request)["record"]["execution_status"] == "canceled"
-    assert host.starts == 0
+    now[0] = job["record"]["deadline_ms"] - 1
+    for _ in range(2):
+        waiting = advance(service, request)
+        assert (waiting["status"], waiting["reasons"]) == ("recorded", [])
+        assert waiting["record"]["execution_status"] == "running"
+        assert waiting["record"]["receipt"]["host_status"] == "absent"
+    assert host.cancels == 0
+    now[0] += 1
+    ended = advance(service, request)
+    assert ended["reasons"] == ["experiment_deadline_or_clock_invalid"]
+    assert ended["record"]["execution_status"] == "canceled"
+    assert (host.starts, host.cancels) == (0, 1)
 
 
 def test_queue_cancel_reaches_running_execution(setup):
