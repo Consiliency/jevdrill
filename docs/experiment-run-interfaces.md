@@ -386,7 +386,7 @@ What a valid receipt gives. The answer is `recorded`, unless a check failed or a
 |`completed`, `failed`, `canceled`|false|`cancel_pending`|`cancel_pending`|
 |`absent`, `running`|true|Receipt refused|Receipt refused|
 
-**A run that the runner never got** so stays `running` and keeps its place among the runs at once until its deadline. The first `check` after that asks `cancel`; a `stop` does so at any time (`test_absent_host_after_dispatch_checkpoint_is_canceled_at_the_deadline_without_retry`). The start is not asked again.
+**A run that the runner never got** so stays `running` and keeps its place among the runs at once until a cancel is verified. The first `check` after its deadline asks `cancel`; a `stop` does so at any time (`test_absent_host_after_dispatch_checkpoint_is_canceled_without_retry`). The start is not asked again.
 
 So a runner whose work has finished and whose cleanup is not done must answer `running` until it is, or the run ends `canceled`.
 

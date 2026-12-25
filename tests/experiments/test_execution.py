@@ -533,7 +533,7 @@ def test_spend_reservations_survive_deletion_and_daily_rollover(setup):
     assert host.starts == 0
 
 
-def test_absent_host_after_dispatch_checkpoint_is_canceled_at_the_deadline_without_retry(setup):
+def test_absent_host_after_dispatch_checkpoint_is_canceled_without_retry(setup):
     """The runner never got the start: the run keeps its place until its deadline (#294)."""
     service, request, _, host, now, _ = setup
     service.execute(request)

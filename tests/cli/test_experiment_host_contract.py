@@ -516,7 +516,8 @@ def test_a_time_budget_that_has_run_out_is_exit_4_and_nothing_is_written(command
         other = new_experiment() | {"comparison_experiment_id": str(uuid4())}
         payload = proposal_request(scope, other, task_group="other")
     else:
-        other, payload = None, request | {"action": "advance"}
+        # A cancel, because an advance from this command writes nothing in any case (#273).
+        other, payload = None, request | {"action": "cancel"}
     body, named = command.run(name, payload, before=("--remaining-budget-ms", "1"), code=4)
     assert body == STORAGE_FAILURE and named == "TimeoutError"
     assert stored(writer, request)["record"] == record
