@@ -1171,9 +1171,13 @@ class DevelopmentRunner:
             raise ContractError("development_request_unverified")
         if len(json.dumps(wire, ensure_ascii=False).encode("utf-8")) > profile.request_bytes_limit:
             raise ContractError("development_input_bound_exceeded")
-        key = self.credential()
+        try:
+            key = self.credential()
+        except Exception:  # noqa: BLE001 - a host's lookup fails in its own way
+            # Never carry the host's exception text, which can contain credentials.
+            raise ContractError("development_credential_or_deadline_unavailable") from None
         remaining = min(profile.request_timeout_ms, int((deadline - monotonic()) * 1000))
-        if not key or remaining <= 0:
+        if not isinstance(key, str) or not key.strip() or remaining <= 0:
             raise ContractError("development_credential_or_deadline_unavailable")
         started = monotonic()
         turn = development_observed_completion(
