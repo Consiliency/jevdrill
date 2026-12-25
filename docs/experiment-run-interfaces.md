@@ -596,11 +596,11 @@ Of what the command prints, only `ExperimentRunResult` has `command_version`. Th
 
 Exit 4 does not say whether the runner got the call or something was written. `show` gives what was written.
 
-- **A call refused before the command's name is read,** such as one with a budget that is no number written before the name, a short form of an option that fits two options, or an option with no value, is no command's: it gets the body and exit 2 of the table when the answer can be written, and what Python gives when it cannot, as every command's refused call does (`test_a_refused_call_that_is_not_the_commands_is_answered_as_before`).
+- **A call refused before the command's name is read,** such as one with a budget that is no number written before the name, a short form of an option that fits two options, or an option with no value, is no command's: it gets the body and exit 2 of the table when the answer can be written. When it cannot, the exit is 4 if the write itself fails, and what Python gives if the failure shows only as Python ends, as for every command's refused call (`test_a_refused_call_that_is_not_the_commands_is_answered_as_before`).
 - **An answer that cannot be written,** because standard output is closed or its reader is gone, is exit 4 with nothing more on standard output or standard error (`test_an_answer_that_cannot_be_written_is_exit_4_and_nothing_more`, `test_without_standard_output_the_exit_is_4`).
 - **The help.** `experiment-run -h` and `--help` print the parser's help, not a result, and exit 0.
 - **A help that cannot be written.** The exit code can then be the interpreter's own, 120.
-- **No standard input at all.** When the command is started without one, Python writes a traceback of a thread on standard error, and the command exits 4 at the end of its budget.
+- **No standard input at all.** When the command is started without one, it exits 4 at once, with the `storage_failure` body and, on standard error, the one line that names the kind of failure (`tests/cli/test_input_and_output.py`).
 - **An interrupt while the answer is being written** can leave a part of a line; nothing follows it, and the exit is 4.
 
 `tests/cli/test_experiment_run.py`. The last four, and what is said of standard error: read in the code, `main`, `_input` and `_write_line` in `src/jevdrill/cli.py`.
