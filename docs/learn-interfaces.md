@@ -173,4 +173,6 @@ After an import, `restored_count` is the number of content items in the bundle,
 less those that a deletion keeps out. It includes items the store already held.
 An item that was held both restored and archived at the export is in the bundle
 twice and counts twice. A restore that succeeds answers 1
-(Consiliency/jevdrill#25).
+(Consiliency/jevdrill#25). The 30 days of an item start again at the import or
+restore that writes it. An item that the store already holds unarchived keeps its
+age (Consiliency/jevdrill#145).
