@@ -194,6 +194,24 @@ def test_a_start_whose_record_another_call_changed_is_not_made(setup):
     assert host.starts == 0
 
 
+def test_an_opt_out_during_readiness_stops_the_start(setup):
+    """Written after the first check of the context and before the start (#240)."""
+    service, request, _, host, _, _ = setup
+    task = service.execute(request)["record"]["task_id"]
+    prepare = host.prepare
+
+    def prepare_while_the_task_opts_out(experiment, deadline_ms):
+        answer = prepare(experiment, deadline_ms)
+        SQLiteStorage(service.storage.path).restrict_learning(request["scope"], task, False)
+        return answer
+
+    host.prepare = prepare_while_the_task_opts_out
+    result = advance(service, request)
+    assert (result["status"], result["reasons"]) == ("denied", ["experiment_context_changed"])
+    assert result["record"]["execution_status"] == "canceled"
+    assert (host.starts, host.cancels) == (0, 1)
+
+
 # --- A runner that fails is a refusal (#218).
 
 LOCKED = sqlite3.OperationalError("database is locked")
