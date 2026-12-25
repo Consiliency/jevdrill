@@ -224,6 +224,9 @@ class Experiments:
         if job:
             if request["action"] == "admit" or job["record"]["execution_status"] in _TERMINAL:
                 return self._result(job)
+            if request["action"] == "advance" and self.authority is None and self.runner is None:
+                # Neither to check the run with nor to ask: it is left to a process that has them.
+                return self._result(job, "experiment_runner_unavailable")
             return self._advance(scope, identity, job)
         if request["action"] != "admit":
             return self._result(None)

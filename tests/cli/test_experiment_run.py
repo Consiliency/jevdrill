@@ -325,6 +325,17 @@ def test_without_a_runner(world, status, action, left):
     assert world.status() == left and not world.marker.exists()
 
 
+@pytest.mark.parametrize("status", ["accepted", "running"])
+def test_a_check_without_a_permission_and_a_runner_changes_nothing(world, status):
+    world.put(status)
+    world.local.update(permission=None, runner=None)
+    job = world.job()
+    assert outcome(world.send("check")) == ("denied", ["experiment_runner_unavailable"], status)
+    assert world.job() == job and not world.marker.exists()
+    # A stop is asked for by name and still marks the run.
+    assert outcome(world.send("stop"))[2] == "cancel_pending"
+
+
 def test_the_start_is_asked_once_by_two_calls_at_once(world):
     world.write()
     with ThreadPoolExecutor(2) as pool:
