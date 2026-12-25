@@ -9,6 +9,7 @@ from jevdrill.analysis import aggregate_observations, assess_objectives
 from jevdrill.application import Application
 from jevdrill.contracts import ContractError, canonical_digest, parse_contract
 from jevdrill.storage import SQLiteStorage
+from tests.clock import still_clock
 
 
 def case(tmp_path, discovery_inputs=None, project=None):
@@ -28,7 +29,8 @@ def case(tmp_path, discovery_inputs=None, project=None):
         discovery_inputs = copy.deepcopy(discovery_inputs)
         discovery_inputs["catalog"]["resources"] = []
         discovery_inputs["descriptions"] = []
-        result = app.discover(discovery_inputs)
+        with still_clock():
+            result = app.discover(discovery_inputs)
         linkage = {
             k: result["details"][k] for k in ("discovery_id", "work_objective_id", "trace_digest")
         }
@@ -37,9 +39,12 @@ def case(tmp_path, discovery_inputs=None, project=None):
         base["request"]["envelope"]["harness_id"] = discovery_inputs["envelope"]["harness_id"]
         base["request"]["hard_constraints"] = discovery_inputs["hard_constraints"]
         base["catalog"] = discovery_inputs["catalog"]
-        routed = app.route({"schema_version": "2", "route_inputs": base, "discovery_ref": linkage})
-    else:
-        routed = app.route(base)
+    with still_clock():
+        routed = app.route(
+            {"schema_version": "2", "route_inputs": base, "discovery_ref": linkage}
+            if linkage
+            else base
+        )
     assert routed["status"] == "ready"
     envelope = base["request"]["envelope"]
     scope = {

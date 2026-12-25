@@ -13,6 +13,7 @@ import pytest
 from jevdrill.application import Application
 from jevdrill.contracts import ContractError
 from jevdrill.storage import SQLiteStorage
+from tests.clock import still_clock
 
 FIXTURES = Path(__file__).parents[1] / "contracts/fixtures"
 BUILD_TABLES = (
@@ -32,7 +33,8 @@ def route(app, task):
     payload["settings_layers"] = [{"source": "request", "values": {"local_analysis_enabled": True}}]
     payload["inventory"]["candidates"][0]["guidance_options"] = []
     try:
-        decision = app.route(payload)
+        with still_clock():
+            decision = app.route(payload)
     finally:
         app.storage.deadline = None
     assert decision["status"] == "ready"

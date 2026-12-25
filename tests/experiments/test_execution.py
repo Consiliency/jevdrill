@@ -12,6 +12,7 @@ from jevdrill.contracts import ContractError, canonical_digest
 from jevdrill.experiments import Experiments
 from jevdrill.settings import resolve_settings
 from jevdrill.storage import SQLiteStorage
+from tests.clock import still_clock
 
 
 def enabled_settings(scope):
@@ -237,7 +238,9 @@ def test_portable_recovery_cannot_replenish_experiment_authority(setup, tmp_path
     value["settings_layers"].append(
         {"source": "request", "values": {"local_analysis_enabled": True}}
     )
-    assert Application(service.storage).route(value)["status"] == "ready"
+    with still_clock():
+        assert Application(service.storage).route(value)["status"] == "ready"
+    service.storage.deadline = None
     service.handle(proposal)
     authority["total_spend_microusd"] = 600_000
     service.execute(request)

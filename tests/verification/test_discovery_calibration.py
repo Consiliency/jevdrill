@@ -111,9 +111,10 @@ def complete_record(tmp_path_factory):
     # is copied from the loopback driver test below, for case 0 and no fault. Every replacement is
     # undone before the fixture returns.
     import threading
-    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from http.server import BaseHTTPRequestHandler
 
     from jevdrill.integrations import development, experiments
+    from tests.loopback import ThreadingLoopbackHTTPServer
 
     root = tmp_path_factory.mktemp("complete-record")
     protocol = copy.deepcopy(checks.read_protocol())
@@ -175,7 +176,7 @@ def complete_record(tmp_path_factory):
                 self.end_headers()
                 self.wfile.write(json.dumps(body).encode())
 
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         url = f"http://127.0.0.1:{server.server_port}/v1"
@@ -1019,9 +1020,10 @@ def test_guarded_driver_records_five_distinct_arms_with_loopback_and_explicit_fi
     tmp_path, monkeypatch, case_index, fault
 ):
     import threading
-    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from http.server import BaseHTTPRequestHandler
 
     from jevdrill.integrations import development, experiments
+    from tests.loopback import ThreadingLoopbackHTTPServer
 
     protocol = copy.deepcopy(checks.read_protocol())
     protocol["cases"] = [protocol["cases"][case_index]]
@@ -1077,7 +1079,7 @@ def test_guarded_driver_records_five_distinct_arms_with_loopback_and_explicit_fi
             self.end_headers()
             self.wfile.write(json.dumps(body).encode())
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     url = f"http://127.0.0.1:{server.server_port}/v1"

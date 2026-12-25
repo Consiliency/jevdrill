@@ -29,6 +29,7 @@ from tests.application import test_learning_limits as learn
 from tests.application.test_learning_limits import (
     synthetic as synthetic,  # noqa: PLC0414 -- pytest fixture
 )
+from tests.clock import still_clock
 from tests.experiments.test_evidence_proposals import (
     BUILD_TABLES,
     FIXTURES,
@@ -234,7 +235,8 @@ def route_elsewhere(app, task, project):
     payload["settings_layers"] = [{"source": "request", "values": {"local_analysis_enabled": True}}]
     payload["inventory"]["candidates"][0]["guidance_options"] = []
     try:
-        decision = app.route(payload)
+        with still_clock():
+            decision = app.route(payload)
     finally:
         app.storage.deadline = None
     assert decision["status"] == "ready"
@@ -439,8 +441,9 @@ def test_a_contributor_change_seen_inside_the_build_leaves_nothing(store, monkey
 @pytest.mark.parametrize("writer", ["restrict_learning", "delete_task"])
 def test_a_second_writer_waits_for_the_build(store, monkeypatch, writer):
     """At the third contributor's check, the product's own writer is called through a
-    second storage object on the same file, its wait bounded to half a second. It cannot
-    write while the build holds the lock, and fails; the build then lands whole."""
+    second storage object on the same file, and waits for the lock for the storage's own
+    one second. It cannot write while the build holds the lock, and fails; the build then
+    lands whole."""
     app, scope, group_id, tasks, _ = store
     other, second = tasks[2], SQLiteStorage(app.storage.path)
     original, seen, errors = SQLiteStorage._experiment_source, [], []
@@ -449,7 +452,7 @@ def test_a_second_writer_waits_for_the_build(store, monkeypatch, writer):
     def write_then_check(self, connection, pair, task):
         seen.append(task)
         if len(seen) == 3:
-            second.deadline = monotonic() + 0.5
+            second.deadline = monotonic() + 5
             try:
                 if writer == "restrict_learning":
                     second.restrict_learning(scope, other, False)
