@@ -1,6 +1,9 @@
+import errno
+import io
 import json
 import subprocess
 import sys
+from pathlib import Path
 from uuid import uuid4
 
 from cryptography.fernet import Fernet
@@ -103,3 +106,47 @@ def test_os_key_store_failure_is_bounded_without_plaintext_fallback(monkeypatch)
     monkeypatch.setattr(subprocess, "run", unavailable)
     assert archive_key("synthetic-" + str(uuid4())) is None
     assert calls[0]["timeout"] == 2 and calls[0]["capture_output"]
+
+
+def test_a_new_lock_file_held_by_another_worker_is_busy(tmp_path):
+    """#171: the other worker holds the lock while the file is still empty.
+
+    On Windows its lock refuses this worker's first write.
+    """
+    path = tmp_path / "maintenance.lock"
+    with path.open("a+b", buffering=0) as other:
+        if sys.platform == "win32":
+            import msvcrt
+
+            msvcrt.locking(other.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with maintenance_lock(path) as acquired:
+            assert acquired is False
+        if sys.platform == "win32":  # closing alone may release the lock late
+            other.seek(0)
+            msvcrt.locking(other.fileno(), msvcrt.LK_UNLCK, 1)
+    with maintenance_lock(path) as acquired:
+        assert acquired is True
+
+
+def test_a_refused_first_write_is_busy_on_every_platform(tmp_path, monkeypatch):
+    """#171: the refusal is not raised by the write, nor again when the file is closed."""
+
+    class Refused(io.FileIO):
+        def write(self, data):
+            raise PermissionError(errno.EACCES, "Permission denied")
+
+    def refused(path, mode="r", buffering=-1):
+        raw = Refused(path, mode.replace("b", ""))
+        return raw if buffering == 0 else io.BufferedRandom(raw)
+
+    path = tmp_path / "maintenance.lock"
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "open", refused)
+        with maintenance_lock(path) as acquired:
+            assert acquired is False
+    with maintenance_lock(path) as acquired:
+        assert acquired is True
