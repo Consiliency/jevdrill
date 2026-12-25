@@ -2200,7 +2200,9 @@ class SQLiteStorage:
         try:
             os.fsync(descriptor)
         except OSError as error:
-            if error.errno not in {errno.EINVAL, errno.ENOTSUP}:
+            # Each says that this file system cannot sync a folder, not that a sync failed.
+            unsupported = {errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EBADF}
+            if error.errno not in unsupported:
                 raise
         finally:
             os.close(descriptor)
