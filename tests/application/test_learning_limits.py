@@ -889,7 +889,10 @@ def test_deleted_supporting_data_restores_no_earlier_verified_policy(tmp_path, s
     The later policy shares no supporting task with the earlier one, so the earlier one
     stays verified and current whichever task goes. Each of the later policy's 200
     supporting tasks (100 holdout cases, then 100 regression cases, the last one recorded
-    included) is deleted in turn, each in its own copy of the store.
+    included) is deleted in turn, each in its own copy of the store, and makes it stale.
+    Deletion finds the policies to mark through `policy_dependencies`, which must name
+    exactly those 200 tasks. Routing and the earlier policy read what the deletion left,
+    not which task went, so they are checked at both edges of the two splits only.
     """
     _, route, scope = inputs()
     template = tmp_path / "template"
@@ -909,6 +912,13 @@ def test_deleted_supporting_data_restores_no_earlier_verified_policy(tmp_path, s
     assert routed["status"] == "ready"
     assert routed["details"]["versions"]["policy_revision"] == "two"
 
+    with app.storage._connect() as c:
+        dependencies = c.execute(
+            "SELECT task FROM policy_dependencies WHERE scope=? AND revision='two'",
+            (app.storage._task_scope(scope),),
+        ).fetchall()
+    assert {task for (task,) in dependencies} == set(supporting)
+
     for position, task in enumerate(supporting):
         copied = tmp_path / "deleted"
         shutil.copytree(template, copied)
@@ -917,11 +927,12 @@ def test_deleted_supporting_data_restores_no_earlier_verified_policy(tmp_path, s
         stale = inspect_policy(store, second)
         assert stale["policy_status"] == "stale", position
         assert stale["reasons"] == ["supporting_data_deleted"], position
-        for _ in range(2):
-            routed = route_task(store, route, str(uuid4()), str(uuid4()))
-            assert routed["status"] == "routing_failed", position
-            assert routed["error_code"] == "policy_verification_required", position
-        assert inspect_policy(store, first) == earlier, position
+        if position in (0, 99, 100, 199):
+            for _ in range(2):
+                routed = route_task(store, route, str(uuid4()), str(uuid4()))
+                assert routed["status"] == "routing_failed", position
+                assert routed["error_code"] == "policy_verification_required", position
+            assert inspect_policy(store, first) == earlier, position
         shutil.rmtree(copied)
 
 
