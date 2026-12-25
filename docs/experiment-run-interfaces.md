@@ -216,7 +216,7 @@ Read in `schemas/` and `src/jevdrill/settings.py`.
 
 A comparison that breaks one gets exit 2 from `experiment`, without the text. A receipt that does gets `experiment_receipt_invalid`. For a readiness, the first two give their text as the whole reason.
 
-Read in the code: `_walk` and `_semantic_rules` in `src/jevdrill/contracts.py`.
+Read in the code: `_walk`, `_semantic_rules` and `_object_rules` in `src/jevdrill/contracts.py`.
 
 ## Units
 
@@ -489,7 +489,7 @@ The code has five more reasons at this place that a store written by this versio
 
 The code has one more reason at this place that a store written by this version does not give, `experiment_context_deleted`: a deletion makes the run `cancel_pending` in its own step (read in the code).
 
-**Receipt checks,** all `experiment_receipt_invalid`: the layout; the token and the digest equal the record's; `absent` and `running` have `cleanup_verified` false, no candidates and no preference; the two preference fields are both given or both null. Unless the task was deleted: each result and the preference name one of its plans, no plan twice; `evaluator_ref` and `rubric_revision` equal the comparison's; `completed` has one result for every plan, each `completed`. Some names in `acceptance_checks` are checked as if each were the field of that name (read in the code, `_semantic_rules`). `envelope`, `optional_guidance`, `minimum_batch`, `experiment_state` and `guidance_refs` fail the receipt. `share_user_wide` fails it when it is true, unless `local_analysis_enabled` is there and true too. `supersedes_event_id` fails it when `event_id` is there with the same value. `code`, `counting_semantics`, `schema_version` and `details` are checked so and pass. A runner must use none of these names there.
+**Receipt checks,** all `experiment_receipt_invalid`: the layout; the token and the digest equal the record's; `absent` and `running` have `cleanup_verified` false, no candidates and no preference; the two preference fields are both given or both null. Unless the task was deleted: each result and the preference name one of its plans, no plan twice; `evaluator_ref` and `rubric_revision` equal the comparison's; `completed` has one result for every plan, each `completed`. The names in `acceptance_checks` are data: a name that is also a field of a contract gets no check of its own (`test_a_receipts_acceptance_checks_may_have_any_names` in `tests/contracts/test_semantic_scope.py`).
 
 **At any step:** `experiment_concurrent_update` (this call's own write of the run lost to another call's; `record` is the stored one, read again after that write), `experiment_host_unavailable` (no answer, or the program fails a check or does not start), `experiment_runner_text_refused`, and the runner's own code. No code of JEV Drill's begins `runner_`. JEV Drill's own reasons contain no path and nothing of the file.
 

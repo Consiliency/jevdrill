@@ -607,6 +607,14 @@ class Application:
         return self.storage.delete_discovery(scope, work_objective_id)
 
     def route(self, payload: Mapping[str, Any], deadline: float | None = None) -> dict[str, Any]:
+        """Select a plan, store the decision and return it.
+
+        The inventory snapshot, the preparation of candidates and the judgment must end 50 ms
+        before the deadline. When the first two do not, the answer is a stored, retryable
+        `routing_failed` whose `error_code` is "invalid inventory target or deadline" or
+        "candidate preparation deadline expired". The first text also stands for a wrong target.
+        Time that runs out at the deadline itself raises TimeoutError.
+        """
         started = monotonic()
         self.storage.deadline = min(deadline or started + 5, started + 5)
         linked = None
