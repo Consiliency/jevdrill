@@ -39,7 +39,6 @@ def resolve_settings(layers: Sequence[tuple[str, Mapping[str, Any]]]) -> dict[st
         "model_analysis_enabled",
     }
     denied: set[str] = set()
-    lowered: set[str] = set()  # Smallest-wins keys whose value a layer has set.
     for layer in sorted(validated, key=lambda row: PRECEDENCE.index(row["source"])):
         for key, value in layer["values"].items():
             if value is None and key != "default_plan_id":
@@ -51,11 +50,8 @@ def resolve_settings(layers: Sequence[tuple[str, Mapping[str, Any]]]) -> dict[st
             if key == "excluded_paths":
                 value = sorted(set(result[key]) | set(value))
             if key in {"routing_deadline_ms", "max_description_utf8_bytes"}:
-                if value > result[key] and key in lowered:
-                    continue
-                if value <= result[key]:
-                    lowered.add(key)
-                value = min(result[key], value)
+                if value > result[key]:
+                    continue  # The built-in default or an earlier layer's value stands.
             result[key] = value
             result["setting_sources"][key] = layer["source"]
     result["settings_revision"] = canonical_digest(

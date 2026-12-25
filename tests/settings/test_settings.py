@@ -47,3 +47,21 @@ def test_a_layer_above_the_built_in_default_does_not_hide_the_layer_that_wins():
     result = resolve_settings([(name, {"routing_deadline_ms": value}) for name, value in layers])
     assert result["routing_deadline_ms"] == 500
     assert result["setting_sources"]["routing_deadline_ms"] == "project"
+
+
+@pytest.mark.parametrize(
+    ("values", "source"),
+    [
+        ({"product": 9000}, None),
+        ({"product": 9000, "request": 6000}, None),
+        ({"product": 5000, "request": 9000}, "product"),
+    ],
+    ids=["one_above", "all_above", "equal_to_the_default"],
+)
+def test_no_layer_is_named_when_the_built_in_default_won(values, source):
+    layers = [(name, {"routing_deadline_ms": value}) for name, value in values.items()]
+    result = resolve_settings(layers)
+    assert result["routing_deadline_ms"] == 5000
+    assert result["setting_sources"].get("routing_deadline_ms") == source
+    assert ("routing_deadline_ms" in result["setting_sources"]) == (source is not None)
+    assert result == resolve_settings(list(reversed(layers)))
