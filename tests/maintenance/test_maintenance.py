@@ -125,6 +125,9 @@ def test_a_new_lock_file_held_by_another_worker_is_busy(tmp_path):
             fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         with maintenance_lock(path) as acquired:
             assert acquired is False
+        if sys.platform == "win32":  # closing alone may release the lock late
+            other.seek(0)
+            msvcrt.locking(other.fileno(), msvcrt.LK_UNLCK, 1)
     with maintenance_lock(path) as acquired:
         assert acquired is True
 
