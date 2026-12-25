@@ -1639,10 +1639,10 @@ class SQLiteStorage:
                     "INSERT INTO tasks VALUES (?,?,?) ON CONFLICT(scope,task) DO UPDATE SET deleted=max(deleted,excluded.deleted)",
                     (pair, task, int(deleted)),
                 )
-            # The bundle carries a discovery deletion record, new to this store or not.
-            # While a reader blocks the checkpoint, the store cannot tell whether the log
-            # still holds what such a record erases (#21, SL-9).
-            erasing = False
+            # The bundle carries a deletion record of a task or a discovery, new to this store
+            # or not. While a reader blocks the checkpoint, the store cannot tell whether the
+            # log still holds what such a record erases (#21, SL-9).
+            erasing = any(body["tasks"].values())
             for objective, deleted in body["objectives"].items():
                 parent = self._objective_scope(scope)
                 c.execute(
@@ -1853,10 +1853,10 @@ class SQLiteStorage:
         with self._connect() as c:
             busy, _, _ = c.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
         if busy and erasing:
-            # A discovery deletion record was applied and committed, but its erased rows
-            # may remain in the database file or the write-ahead log: as `delete_discovery`,
-            # this fails as a storage failure, and the same import finishes the erasure. A
-            # bundle with no discovery deletion record ignores it, as before (#21's remainder).
+            # A deletion record was applied and committed, but its erased rows may remain in
+            # the database file or the write-ahead log: as `delete_task` and
+            # `delete_discovery`, this fails as a storage failure, and the same import finishes
+            # the erasure. A bundle with no deletion record ignores it, as before (#21).
             raise sqlite3.OperationalError("deleted content not yet erased; retry the request")
         return restored
 

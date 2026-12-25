@@ -154,6 +154,11 @@ other task's. Import validates integrity and conflicts transactionally, merges
 permanent deletion/opt-out before restoring sources, and leaves policy
 validation stale. Recovered discovery metadata supports analysis linkage; it
 does not reconstruct planning instructions or authorize a fresh discovery
-replay. Existing tombstones remain authoritative. Import and restore write the
+replay. Existing tombstones remain authoritative. An import whose bundle carries
+the deletion of a task or an objective answers as a deletion does: while deleted
+content has not yet been erased from the store's files, because another
+connection is using the store, it fails as a storage failure with exit code 4.
+The import is committed by then, and the same request finishes the erasure. A
+bundle that carries no deletion is not held up by this. Import and restore write the
 saved text back to local storage as it was saved: it is not passed through the
 credential check, and it is written back even if raw retention is now off.
