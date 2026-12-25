@@ -350,7 +350,7 @@ class Experiments:
         record, experiment = job["record"], job["experiment"]
         reasons: list[str] = []
         following = copy.deepcopy(job)
-        starting, concurrency = False, 0
+        starting, polling, concurrency = False, False, 0
         now = self.clock()
         if record["execution_status"] != "cancel_pending":
             try:
@@ -411,6 +411,7 @@ class Experiments:
                     self.runner.start, copy.deepcopy(experiment), copy.deepcopy(record)
                 )
             else:
+                polling = True
                 receipt = self._ask(self.runner.poll, copy.deepcopy(record))
         except ContractError as error:
             reason = (
@@ -436,7 +437,7 @@ class Experiments:
                 self.storage.experiment_execution(scope, identity), "experiment_host_unavailable"
             )
         try:
-            return self._receipt(scope, identity, following, receipt, reasons)
+            return self._receipt(scope, identity, following, receipt, reasons, polling)
         except ContractError:
             return self._result(
                 self.storage.experiment_execution(scope, identity), "experiment_receipt_invalid"
@@ -454,6 +455,7 @@ class Experiments:
         job: dict[str, Any],
         payload: Mapping[str, Any],
         reasons: list[str],
+        polling: bool = False,
     ) -> dict[str, Any]:
         receipt = parse_contract("ExperimentHostReceipt", payload).payload()
         record, experiment = job["record"], job["experiment"]
@@ -488,6 +490,9 @@ class Experiments:
                 set(seen) != known or any(r["status"] != "completed" for r in receipt["candidates"])
             ):
                 raise ContractError("incomplete candidate coverage")
+        # `running` is written before the start is asked, so a poll can overtake the start. Until
+        # the runner has shown the run once, `absent` leaves it to its deadline (#294).
+        awaited = polling and all(r["host_status"] == "absent" for r in [*job["receipts"], receipt])
         following = copy.deepcopy(job)
         # Deleted tasks retain only cancellation/budget metadata, never late outcomes.
         following["record"]["receipt"] = receipt if experiment is not None else None
@@ -501,7 +506,7 @@ class Experiments:
                 if receipt["host_status"] == "completed"
                 else "incomplete"
             )
-        elif receipt["host_status"] != "running":
+        elif receipt["host_status"] != "running" and not awaited:
             following["record"]["execution_status"] = "cancel_pending"
         if experiment is None and following["record"]["execution_status"] == "canceled":
             # A deletion removed the comparison and the cancel is done: nothing is bound to these

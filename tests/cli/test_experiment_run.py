@@ -493,6 +493,8 @@ def test_what_a_receipt_gives(world, step, host, verified, progressed, canceled)
     result = world.send("stop" if step == "cancel" else "check")
     assert world.steps()[-1] == step
     left = canceled if step == "cancel" else progressed
+    if (step, host, verified) == ("poll", "absent", False):
+        left = "running"  # A poll can overtake the start, so this alone cancels nothing (#294).
     if left is None:
         stays = "cancel_pending" if step == "cancel" else "running"
         assert outcome(result) == ("denied", ["experiment_receipt_invalid"], stays)

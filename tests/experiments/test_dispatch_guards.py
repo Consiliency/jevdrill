@@ -212,6 +212,36 @@ def test_an_opt_out_during_readiness_stops_the_start(setup):
     assert (host.starts, host.cancels) == (0, 1)
 
 
+# --- `absent` from a runner that has not taken the start in yet (#294).
+
+
+def test_a_second_advance_during_the_start_does_not_cancel_the_run(setup):
+    service, request, _, host, _, _ = setup
+    service.execute(request)
+    overtaking = []
+    host.on_start = lambda: overtaking.append(advance(second_caller(service), request))
+    first = advance(service, request)
+    assert overtaking[0]["record"]["receipt"]["host_status"] == "absent"
+    assert overtaking[0]["record"]["execution_status"] == "running"
+    # The second call stored its receipt, so the first one's is not stored; the next poll has it.
+    assert first["reasons"] == ["experiment_concurrent_update"]
+    following = advance(service, request)
+    assert (following["status"], following["reasons"]) == ("recorded", [])
+    assert following["record"]["execution_status"] == "running"
+    assert following["record"]["receipt"]["host_status"] == "running"
+    assert (host.starts, host.cancels) == (1, 0)
+
+
+def test_a_run_that_the_runner_has_shown_and_then_lost_is_canceled_at_once(setup):
+    service, request, _, host, _, _ = setup
+    service.execute(request)
+    assert advance(service, request)["record"]["receipt"]["host_status"] == "running"
+    host.receipt = None
+    assert advance(service, request)["record"]["execution_status"] == "cancel_pending"
+    assert advance(service, request)["record"]["execution_status"] == "canceled"
+    assert host.starts == 1
+
+
 # --- A runner that fails is a refusal (#218).
 
 LOCKED = sqlite3.OperationalError("database is locked")

@@ -337,13 +337,13 @@ No call waits for the comparison to finish. A host must send `check` until the r
 
 **`running` is written before the runner is asked.** So `running` shows neither that the runner heard nor that it did not.
 
-**One call at a time for a comparison.** A host must not send a call of `experiment-run` for a comparison while another call of `experiment-run` for it has not ended, whichever actions the two are, nor meanwhile another command that changes the comparison's run: among them `experiment` `cancel`, `experiment-execution` `advance` and `cancel`, `delete` of a task that proposed it, and `recovery` when it imports a bundle in which such a task is deleted. All hosts that use one store must keep to that together. Nothing checks it. What can follow otherwise, for example (read in the code, `run_comparison`, `Experiments._advance` and `_receipt`; no test shows the first two):
+**One call at a time for a comparison.** A host must not send a call of `experiment-run` for a comparison while another call of `experiment-run` for it has not ended, whichever actions the two are, nor meanwhile another command that changes the comparison's run: among them `experiment` `cancel`, `experiment-execution` `advance` and `cancel`, `delete` of a task that proposed it, and `recovery` when it imports a bundle in which such a task is deleted. All hosts that use one store must keep to that together. Nothing checks it. What can follow otherwise, for example (read in the code, `run_comparison`, `Experiments._advance` and `_receipt`; no test shows the second):
 
-- A `check` that comes while the runner is being asked to start finds the run `running` and asks `poll`. So does a `start` that found no run at its first read and takes its step in that moment; a `start` that finds the run stored asks nothing. A runner that has not yet taken the `start` in answers `absent`, as it must. The run is then `cancel_pending`. A receipt that the first call gets for its `start` is then not stored: that call answers `experiment_concurrent_update` if the receipt passes its checks. The next `check` cancels the run.
+- A `check` that comes while the runner is being asked to start finds the run `running` and asks `poll`. So does a `start` that found no run at its first read and takes its step in that moment; a `start` that finds the run stored asks nothing. A runner that has not yet taken the `start` in answers `absent`, as it must. The run stays `running` (`test_a_second_advance_during_the_start_does_not_cancel_the_run`). A receipt that the first call gets for its `start` is then not stored: that call answers `experiment_concurrent_update` if the receipt passes its checks. The next `check` asks `poll` again.
 - A second call that changes the stored run while a first one waits for the runner's answer to a `start`, a `poll` or a `cancel`: a receipt that the first then gets is not stored, and the first answers `experiment_concurrent_update` if the receipt passes its checks.
 - A `stop` that finds no run while a `start` is admitting it answers `experiment_not_found` (`test_a_stop_that_finds_no_run_starts_nothing_when_a_start_overlaps`), and the run starts (read in the code).
 
-A call has ended when its process has, also after exit 4 and when the command was ended from outside. The runner's program can go on after a command that was ended from outside on Linux and macOS, and after a call that did not end the runner's whole group, on macOS also because the helper was late ("Time"). A `check` sent before that program has taken the `start` in is answered `absent`, and the run is then `cancel_pending` though its start was good: the next `check` or `stop` asks the runner to cancel it (read in the code; no test shows it). A host that ends the command from outside while it asks the runner to start can so lose a run whose start was good.
+A call has ended when its process has, also after exit 4 and when the command was ended from outside. The runner's program can go on after a command that was ended from outside on Linux and macOS, and after a call that did not end the runner's whole group, on macOS also because the helper was late ("Time"). A `check` sent before that program has taken the `start` in is answered `absent`, and the run stays `running` (read in the code).
 
 ### What is missing, and what each action then does
 
@@ -380,11 +380,13 @@ What a valid receipt gives. The answer is `recorded`, unless a check failed or a
 |`host_status`|`cleanup_verified`|After `start` or `poll`|After `cancel`|
 |---|---|---|---|
 |`running`|false|`running`|`cancel_pending`|
-|`absent`|false|`cancel_pending`|`cancel_pending`|
+|`absent`|false|After `start` `cancel_pending`; after `poll` `running` until the runner has answered something else for the run, then `cancel_pending`|`cancel_pending`|
 |`completed`|true|`completed`|`canceled`|
 |`failed`, `canceled`|true|`incomplete`|`canceled`|
 |`completed`, `failed`, `canceled`|false|`cancel_pending`|`cancel_pending`|
 |`absent`, `running`|true|Receipt refused|Receipt refused|
+
+**A run that the runner never got** so stays `running` and keeps its place among the runs at once until its deadline. The first `check` after that asks `cancel`; a `stop` does so at any time (`test_absent_host_after_dispatch_checkpoint_is_canceled_at_the_deadline_without_retry`). The start is not asked again.
 
 So a runner whose work has finished and whose cleanup is not done must answer `running` until it is, or the run ends `canceled`.
 
