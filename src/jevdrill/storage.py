@@ -1903,7 +1903,9 @@ class SQLiteStorage:
         objective: str,
         allowance: Mapping[str, Any],
         seed: Mapping[str, Any],
+        raw_task: bytes | None = None,
     ) -> dict[str, Any]:
+        """Reserve a discovery; `raw_task` is text to keep, in the same transaction (#59)."""
         if scope["operation"] != "discover" or not key:
             raise ContractError("invalid discovery reservation")
         parent, encoded = self._objective_scope(scope), self._scope(scope)
@@ -1938,7 +1940,20 @@ class SQLiteStorage:
                     self._encode(seed),
                 ),
             )
-            return {"discovery_id": identity, "created": True}
+            if raw_task is not None:
+                self._stage(
+                    connection,
+                    scope,
+                    identity,
+                    raw_task,
+                    kind="raw_task",
+                    retention="active",
+                    encryption="none",
+                    discovery_id=identity,
+                )
+        if raw_task is not None:
+            self.recover_artifacts()
+        return {"discovery_id": identity, "created": True}
 
     def load_discovery(self, scope: Mapping[str, str], discovery_id: str) -> dict[str, Any] | None:
         with self._connect() as connection:
@@ -2310,8 +2325,18 @@ class SQLiteStorage:
         return dict(json.loads(row[1]))
 
     def commit_decision(
-        self, scope: Mapping[str, str], key: str, digest: str, bundle: Mapping[str, Any]
+        self,
+        scope: Mapping[str, str],
+        key: str,
+        digest: str,
+        bundle: Mapping[str, Any],
+        raw_task: bytes | None = None,
     ) -> Mapping[str, Any]:
+        """Store a decision; `raw_task` is task text to keep, in the same transaction (#59).
+
+        A key already stored keeps no text again: its text may have been archived since, and
+        would come back as a new plain copy.
+        """
         encoded, pair = self._scope(scope), self._task_scope(scope)
         expected = bundle.get("request_digest", canonical_digest(bundle))
         if (
@@ -2360,6 +2385,18 @@ class SQLiteStorage:
                 "INSERT INTO retries VALUES (?,?,?,?,?,?)",
                 (encoded, key, digest, pair, bundle["task_id"], self._encode(response)),
             )
+            if raw_task is not None:
+                self._stage(
+                    connection,
+                    scope,
+                    bundle["task_id"],
+                    raw_task,
+                    kind="raw_task",
+                    retention="active",
+                    encryption="none",
+                )
+        if raw_task is not None:
+            self.recover_artifacts()
         return response
 
     def ingest_report(
@@ -2536,45 +2573,76 @@ class SQLiteStorage:
             return None
         if kind == "archive" and encryption == "none":
             raise ContractError("plaintext archive prohibited")
+        with self._connect(True) as connection:
+            identity = self._stage(
+                connection,
+                scope,
+                task,
+                content,
+                kind=kind,
+                retention=retention,
+                encryption=encryption,
+                discovery_id=discovery_id,
+                created_at=created_at,
+                archive_source=archive_source,
+                archived_at=archived_at,
+            )
+        self.recover_artifacts()
+        return identity
+
+    def _stage(
+        self,
+        connection: sqlite3.Connection,
+        scope: Mapping[str, str],
+        task: str,
+        content: bytes,
+        *,
+        kind: str,
+        retention: str,
+        encryption: str,
+        discovery_id: str | None = None,
+        created_at: float | None = None,
+        archive_source: str | None = None,
+        archived_at: float | None = None,
+    ) -> str:
+        """Hold content in the caller's transaction; `recover_artifacts` writes its file later."""
         pair = self._task_scope(scope)
         digest = hashlib.sha256(content).hexdigest()
         identity = hashlib.sha256((pair + task + kind + digest).encode()).hexdigest()
-        with self._connect(True) as connection:
-            linked = connection.execute(
-                "SELECT discovery_id FROM discovery_content_artifacts WHERE scope=? AND (artifact_id=? OR artifact_id=?)",
-                (pair, identity, archive_source),
+        linked = connection.execute(
+            "SELECT discovery_id FROM discovery_content_artifacts WHERE scope=? AND (artifact_id=? OR artifact_id=?)",
+            (pair, identity, archive_source),
+        ).fetchone()
+        discovery_id = discovery_id or (linked[0] if linked else None)
+        if discovery_id is not None:
+            owner = connection.execute(
+                "SELECT scope FROM discoveries WHERE discovery_id=? AND objective_scope=?",
+                (discovery_id, self._objective_scope(scope)),
             ).fetchone()
-            discovery_id = discovery_id or (linked[0] if linked else None)
-            if discovery_id is not None:
-                owner = connection.execute(
-                    "SELECT scope FROM discoveries WHERE discovery_id=? AND objective_scope=?",
-                    (discovery_id, self._objective_scope(scope)),
-                ).fetchone()
-                if task != discovery_id or owner is None:
-                    raise ContractError("discovery content deleted or unavailable")
-                self._discovery_row(connection, json.loads(owner[0]), discovery_id)
-            if not self._admit(connection, pair, task):
-                raise ContractError("task deleted")
+            if task != discovery_id or owner is None:
+                raise ContractError("discovery content deleted or unavailable")
+            self._discovery_row(connection, json.loads(owner[0]), discovery_id)
+        if not self._admit(connection, pair, task):
+            raise ContractError("task deleted")
+        connection.execute(
+            "INSERT OR IGNORE INTO artifacts VALUES (?,?,?,?,?,?,?,?)",
+            (pair, task, identity, digest, kind, retention, encryption, content),
+        )
+        connection.execute(
+            "INSERT OR IGNORE INTO artifact_lifecycle VALUES (?,?,?,NULL,?,?)",
+            (
+                pair,
+                identity,
+                time() if created_at is None else created_at,
+                archived_at,
+                archive_source,
+            ),
+        )
+        if discovery_id is not None:
             connection.execute(
-                "INSERT OR IGNORE INTO artifacts VALUES (?,?,?,?,?,?,?,?)",
-                (pair, task, identity, digest, kind, retention, encryption, content),
+                "INSERT OR IGNORE INTO discovery_content_artifacts VALUES (?,?,?)",
+                (pair, discovery_id, identity),
             )
-            connection.execute(
-                "INSERT OR IGNORE INTO artifact_lifecycle VALUES (?,?,?,NULL,?,?)",
-                (
-                    pair,
-                    identity,
-                    time() if created_at is None else created_at,
-                    archived_at,
-                    archive_source,
-                ),
-            )
-            if discovery_id is not None:
-                connection.execute(
-                    "INSERT OR IGNORE INTO discovery_content_artifacts VALUES (?,?,?)",
-                    (pair, discovery_id, identity),
-                )
-        self.recover_artifacts()
         return identity
 
     def recover_artifacts(self) -> None:

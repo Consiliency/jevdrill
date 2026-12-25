@@ -244,6 +244,17 @@ class Application:
             ),
         }
         digest = canonical_digest([canonical_digest(dict(payload)), inputs, revisions, limits])
+        raw_task = None
+        if settings["retain_raw_tasks"]:
+            raw_task = json.dumps(
+                {
+                    "objective": inputs["work_objective_text"],
+                    "context": inputs["authorized_context"],
+                    "attachments": inputs["attachment_refs"],
+                    "initial_state": state,
+                },
+                sort_keys=True,
+            ).encode()
         reservation = self.storage.reserve_discovery(
             scope,
             inputs["envelope"]["idempotency_key"],
@@ -251,27 +262,9 @@ class Application:
             inputs["work_objective_id"],
             limits,
             seed,
+            raw_task,
         )
         identity = reservation["discovery_id"]
-        if reservation["created"] and settings["retain_raw_tasks"]:
-            self.storage.stage_artifact(
-                scope,
-                identity,
-                json.dumps(
-                    {
-                        "objective": inputs["work_objective_text"],
-                        "context": inputs["authorized_context"],
-                        "attachments": inputs["attachment_refs"],
-                        "initial_state": state,
-                    },
-                    sort_keys=True,
-                ).encode(),
-                kind="raw_task",
-                retention="active",
-                encryption="none",
-                retain_raw_tasks=True,
-                discovery_id=identity,
-            )
         existing = self.storage.load_discovery(scope, identity)
         assert existing is not None
         if existing["result"] is not None:
@@ -1064,18 +1057,12 @@ class Application:
             ),
         )
         committed = self.storage.commit_decision(
-            scope, request["envelope"]["idempotency_key"], request_digest, bundle
+            scope,
+            request["envelope"]["idempotency_key"],
+            request_digest,
+            bundle,
+            request["task_representation"].encode() if settings["retain_raw_tasks"] else None,
         )
-        if settings["retain_raw_tasks"]:
-            self.storage.stage_artifact(
-                scope,
-                request["task_id"],
-                request["task_representation"].encode(),
-                kind="raw_task",
-                retention="active",
-                encryption="none",
-                retain_raw_tasks=True,
-            )
         return dict(committed["bundle"]["decision"])
 
     def _linked_inputs(self, wrapper: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
