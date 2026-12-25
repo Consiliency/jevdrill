@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
-import math
 import os
 import platform
 import subprocess
@@ -468,7 +467,6 @@ def reduce_manifests(
                 if name == "cold_cli" and (
                     type(item.get("duration_seconds")) not in (int, float)
                     or not 0 < item["duration_seconds"] < 5
-                    or not math.isfinite(item["duration_seconds"])
                     or item.get("response_status") != "ready"
                 ):
                     errors.append("missing or failed cold deadline measurement")
