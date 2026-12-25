@@ -70,10 +70,15 @@ def maintenance_lock(
     path: Path, *, acquired_fd: Callable[[int], None] | None = None
 ) -> Iterator[bool]:
     """OS-owned custody survives time changes and releases when the worker exits."""
-    with path.open("a+b") as stream:
+    # Unbuffered: a refused write must not be tried again when the file is closed.
+    with path.open("a+b", buffering=0) as stream:
         if stream.seek(0, os.SEEK_END) == 0:
-            stream.write(b"0")
-            stream.flush()
+            try:
+                stream.write(b"0")
+            except PermissionError:
+                # On Windows another worker's lock on this byte refuses the write.
+                yield False
+                return
         stream.seek(0)
         try:
             if sys.platform == "win32":
