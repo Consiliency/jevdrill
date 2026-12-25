@@ -1666,8 +1666,7 @@ def run_comparison(
             )
 
         if request["action"] == "stop":
-            # Look first: a cancel that finds no run would go on with one that is stored just
-            # after it, and start that run.
+            # Stop only the run seen by this inspection. A later admission is left alone.
             result = execute("inspect")
             if result["status"] != "not_found":
                 result = execute("cancel")

@@ -602,3 +602,47 @@ def test_a_cancel_that_fails_after_a_refused_start_is_tried_again_on_the_next_ca
     del host.refusals["cancel"]
     assert advance(service, request)["record"]["execution_status"] == "canceled"
     assert host.starts == 1
+
+
+@pytest.mark.parametrize("admit_after", ["first_read", "cancel_write"])
+def test_a_cancel_that_finds_no_run_leaves_a_concurrent_admission_alone(
+    setup, monkeypatch, admit_after
+):
+    service, request, _, host, _, _ = setup
+    other = Experiments(
+        SQLiteStorage(service.storage.path),
+        service.authority,
+        host,
+        service.clock,
+        service.settings,
+    )
+    read = service.storage.experiment_execution
+    write = service.storage.cancel_experiment_execution
+    calls = []
+
+    def admit():
+        assert other.execute(request)["record"]["execution_status"] == "accepted"
+
+    def reading(scope, identity):
+        found = read(scope, identity)
+        calls.append("read")
+        if admit_after == "first_read" and len(calls) == 1:
+            admit()
+        return found
+
+    def writing(scope, identity):
+        write(scope, identity)
+        calls.append("write")
+        if admit_after == "cancel_write":
+            admit()
+
+    monkeypatch.setattr(service.storage, "experiment_execution", reading)
+    monkeypatch.setattr(service.storage, "cancel_experiment_execution", writing)
+    canceled = service.execute(request | {"action": "cancel"})
+    if admit_after == "cancel_write" and "write" not in calls:
+        admit()  # With no cancel write, the other caller goes next.
+
+    assert (host.starts, host.cancels) == (0, 0)
+    assert calls == ["read"]
+    assert canceled == {"schema_version": "1", "status": "not_found", "reasons": [], "record": None}
+    assert stored_status(service, request) == "accepted"
