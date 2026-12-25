@@ -811,12 +811,19 @@ class DevelopmentRunner:
             )
         except subprocess.TimeoutExpired:
             raise ContractError("development_runtime_check_timed_out") from None
-        info = json.loads(result.stdout) if result.returncode == 0 else {}
-        if (
-            info.get("OSType") != "linux"
-            or info.get("NCPU", 0) < 2
-            or info.get("MemTotal", 0) < 2 * 1024**3
-        ):
+        try:
+            info = json.loads(result.stdout) if result.returncode == 0 else {}
+        except ValueError, RecursionError:
+            raise ContractError("development_runtime_unavailable") from None
+        if type(info) is not dict or type(info.get("OSType", "")) is not str:
+            raise ContractError("development_runtime_unavailable")
+        if info.get("OSType") != "linux":
+            raise ContractError("development_resources_unavailable")
+        cpus, memory = info.get("NCPU", 0), info.get("MemTotal", 0)
+        # Docker reports integer counts. An exact type check also rejects booleans.
+        if type(cpus) is not int or type(memory) is not int:
+            raise ContractError("development_runtime_unavailable")
+        if cpus < 2 or memory < 2 * 1024**3:
             raise ContractError("development_resources_unavailable")
         probe = self.container.evaluate(
             "function solve(x) { return x; }", [[1]], monotonic() + 2, run_id=str(uuid4())
@@ -1164,9 +1171,13 @@ class DevelopmentRunner:
             raise ContractError("development_request_unverified")
         if len(json.dumps(wire, ensure_ascii=False).encode("utf-8")) > profile.request_bytes_limit:
             raise ContractError("development_input_bound_exceeded")
-        key = self.credential()
+        try:
+            key = self.credential()
+        except Exception:  # noqa: BLE001 - a host's lookup fails in its own way
+            # Never carry the host's exception text, which can contain credentials.
+            raise ContractError("development_credential_or_deadline_unavailable") from None
         remaining = min(profile.request_timeout_ms, int((deadline - monotonic()) * 1000))
-        if not key or remaining <= 0:
+        if not isinstance(key, str) or not key.strip() or remaining <= 0:
             raise ContractError("development_credential_or_deadline_unavailable")
         started = monotonic()
         turn = development_observed_completion(

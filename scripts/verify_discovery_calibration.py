@@ -5,17 +5,19 @@ import copy
 import hashlib
 import json
 import math
+import os
 import sqlite3
+import subprocess
 import tempfile
 import time
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 from uuid import NAMESPACE_URL, uuid5
 
 from jevdrill.application import Application
-from jevdrill.contracts import canonical_digest, parse_contract
+from jevdrill.contracts import ContractError, canonical_digest, parse_contract
 from jevdrill.discovery import reference
 from jevdrill.evaluation import evaluate_host_artifact
 from jevdrill.integrations.jev import (
@@ -347,23 +349,29 @@ def offline(root=ROOT):
     }
 
 
-def source_digest(root=ROOT):
-    paths = sorted(
+SOURCE_PATTERNS = (
+    "src/**/*.py",
+    "baml_src/**/*.baml",
+    "schemas/*.json",
+    "scripts/verify_discovery_calibration.py",
+    "tests/contracts/fixtures/discovery.json",
+    "tests/contracts/fixtures/route-application.json",
+    PROTOCOL,
+)
+
+
+def source_files(root=ROOT):
+    return sorted(
         {
             p
-            for pattern in (
-                "src/**/*.py",
-                "baml_src/**/*.baml",
-                "schemas/*.json",
-                "scripts/verify_discovery_calibration.py",
-                "tests/contracts/fixtures/discovery.json",
-                "tests/contracts/fixtures/route-application.json",
-                PROTOCOL,
-            )
+            for pattern in SOURCE_PATTERNS
             for p in root.glob(pattern)
             if "__pycache__" not in p.parts
         }
     )
+
+
+def source_digest(root=ROOT):
     # The same tree gives the same digest on every platform: keys use forward slashes, and a
     # checkout's CR LF line endings count as LF.
     return canonical_digest(
@@ -371,7 +379,7 @@ def source_digest(root=ROOT):
             source_key(p.relative_to(root)): hashlib.sha256(
                 p.read_bytes().replace(b"\r\n", b"\n")
             ).hexdigest()
-            for p in paths
+            for p in source_files(root)
         }
     )
 
@@ -379,6 +387,28 @@ def source_digest(root=ROOT):
 def source_key(relative):
     """A source path's key, for a pure path of any platform."""
     return relative.as_posix()
+
+
+def untracked_source_errors(root=ROOT):
+    """Name the files the source digest counts and this repository's Git index does not hold.
+
+    That includes ignored files and files of a repository nested in this one. The digest counts
+    them because Python would import them. Another checkout may not have them, and would refuse a
+    digest made with them. A tree that is not a Git checkout has no answer.
+    """
+    if not (root / ".git").exists():
+        return []
+    try:
+        listed = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True
+        )
+    except OSError, subprocess.CalledProcessError:
+        return ["untracked source files cannot be listed"]
+    tracked = {os.fsdecode(name) for name in listed.stdout.split(b"\0")}
+    names = sorted({source_key(p.relative_to(root)) for p in source_files(root)} - tracked)
+    if not names:
+        return []
+    return ["untracked files counted in the source digest: " + ", ".join(names)]
 
 
 def finite(value, lower=0, upper=float("inf")):
@@ -453,6 +483,46 @@ def authority_errors(authority, root=ROOT, dispatch=False):
     )
     if dispatch and datetime.now(UTC) >= datetime.fromisoformat(expected["expires_at"]):
         errors.append("new study authority expired")
+    return errors
+
+
+# Nothing in a record proves that a provider wrote its receipts: whoever writes the record can
+# recompute every digest in it. How to prove it is the owner's to choose and is open; until then
+# every record is refused for this.
+UNAUTHENTICATED = "provider receipts are not authenticated: nothing proves a provider wrote them"
+
+
+def clock_errors(frozen, authority, controller):
+    """Check a record's own times against its authority and the clock.
+
+    A study that ran inside its authority's time stays checkable after the authority expires.
+    """
+    errors = []
+    epoch, millisecond = datetime.fromtimestamp(0, UTC), timedelta(milliseconds=1)
+    exposed = datetime.fromisoformat(frozen["exposed_at"])
+    expires = datetime.fromisoformat(authority["expires_at"])
+    now = datetime.now(UTC)
+    if exposed > now:
+        errors.append("study exposure is later than the clock")
+    if exposed >= expires:
+        errors.append("study exposed after its authority expired")
+    exposed_ms = (exposed - epoch) // millisecond
+    allowed_ms = authority["whole_study_deadline_ms"]
+    # The driver reads its clock for the deadline just before the exposure, in milliseconds
+    # rounded as a float: allow the one millisecond that rounding can add.
+    if not exposed_ms < frozen["deadline_ms"] <= exposed_ms + allowed_ms + 1:
+        errors.append("study deadline does not follow from its exposure and authority")
+    # The first millisecond at which no reservation can have been made: the study's deadline, its
+    # authority's expiry or the one after the present.
+    end = min(
+        frozen["deadline_ms"],
+        (expires - epoch) // millisecond,
+        (now - epoch) // millisecond + 1,
+    )
+    if any(
+        not exposed_ms <= value["record"]["admitted_at_ms"] < end for value in controller.values()
+    ):
+        errors.append("provider reservation outside the study's authorized time")
     return errors
 
 
@@ -745,15 +815,20 @@ def validate_study(study, protocol, authority=None, root=ROOT):
         if judgments["revision"] != expected_judge:
             errors.append("navigation endpoint/configuration differs from trusted official adapter")
         lineage = read_artifact(directory, study["artifacts"]["lineage"])
+        errors.append(UNAUTHENTICATED)
+        errors.extend(clock_errors(frozen, authority, controller))
         charged_judgments, used_plans = set(), set()
+        current_source = source_digest(root)
         if (
             frozen["authority"] != authority
             or frozen["protocol"] != protocol
-            or frozen["source_digest"] != source_digest(root)
+            or frozen["source_digest"] != current_source
         ):
             errors.append("immutable exposure/source/grant mismatch")
-        if study["source_digest"] != source_digest(root):
+        if study["source_digest"] != current_source:
             errors.append("study source changed")
+        if {frozen["source_digest"], study["source_digest"]} != {current_source}:
+            errors.extend(untracked_source_errors(root))
         if (
             study["schema_version"] != 1
             or study["origin"] != "authorized_recorded_development"
@@ -1038,11 +1113,12 @@ def validate_study(study, protocol, authority=None, root=ROOT):
         OSError,
         IndexError,
         StopIteration,
-        OverflowError,
+        ArithmeticError,
         AttributeError,
+        RecursionError,
     ):
-        # A record can hold numbers whose sum is too large for a float, or a list where a
-        # mapping belongs. Both are a malformed record, reported like the others.
+        # A record can hold numbers too large to add as floats or to multiply as decimals, or a
+        # list where a mapping belongs. All are a malformed record, reported like the others.
         errors.append("malformed or incomplete linked study")
     return sorted(set(errors))
 
@@ -1055,6 +1131,40 @@ def database_payloads(path, table, key, value):
             identity: json.loads(payload)
             for identity, payload in database.execute(f"SELECT {key},{value} FROM {table}")
         }
+
+
+def require_credential(name, credential):
+    """Refuse a credential that is not there. Its lookup's own error text is never repeated."""
+    try:
+        value = credential()
+    except Exception:  # noqa: BLE001 - a host's lookup fails in its own way
+        value = None
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"study {name} credential missing or empty")
+
+
+def require_container(container):
+    """Run the runner's own runtime check, in a scratch directory, before the grant is used."""
+    from jevdrill.integrations.development import DevelopmentRunner
+
+    def unused():
+        raise ValueError("the container check needs no credential")
+
+    with tempfile.TemporaryDirectory(prefix="jevdrill-study-check-") as scratch:
+        runner = DevelopmentRunner(
+            Path(scratch) / "worker.db",
+            models={},
+            cases={},
+            container=container,
+            credential=unused,
+            authorize=lambda _: False,
+        )
+        try:
+            runner._runtime()
+        except ContractError as error:
+            raise ValueError(f"study container unavailable: {error}") from None
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            raise ValueError(f"study container unavailable: {type(error).__name__}") from None
 
 
 def run_authorized_study(authority_path, root=ROOT, *, candidate_credential, judgment_credential):
@@ -1073,10 +1183,21 @@ def run_authorized_study(authority_path, root=ROOT, *, candidate_credential, jud
     from jevdrill.settings import resolve_settings
 
     authority = json.loads(authority_path.read_text())
-    errors = authority_errors(authority, root, dispatch=True)
+    errors = authority_errors(authority, root, dispatch=True) + untracked_source_errors(root)
     if errors:
         raise ValueError("; ".join(errors))
     protocol = read_protocol(root)
+    # Both credentials and the container are checked before the study's directory uses up the grant
+    # and before the first provider call. A driver that can dispatch must also refuse to spend while
+    # no record can validate. That is owed and not built.
+    require_credential("candidate", candidate_credential)
+    require_credential("judgment", judgment_credential)
+    container = RestrictedContainerRunner(authority["image_id"])
+    require_container(container)
+    # The checks above take time: the authority may have expired meanwhile.
+    errors = authority_errors(authority, root, dispatch=True)
+    if errors:
+        raise ValueError("; ".join(errors))
     directory = root / "evidence/EXPERIMENT/studies" / authority["study_id"]
     directory.mkdir(parents=True, exist_ok=False)  # A used or uncertain grant is never resumed.
     started, observed_clock = time.monotonic(), [int(time.time() * 1000)]
@@ -1116,7 +1237,6 @@ def run_authorized_study(authority_path, root=ROOT, *, candidate_credential, jud
             and allowed(request["operation"])
         ),
     )
-    container = RestrictedContainerRunner(authority["image_id"])
     store = SQLiteStorage(directory / "controller.db")
     app = Application(store, judgments=judge, discovery_judgments=judge)
     now = int(time.time() * 1000)
@@ -1633,6 +1753,14 @@ def run_authorized_study(authority_path, root=ROOT, *, candidate_credential, jud
     return study
 
 
+def read_json(path, name):
+    """A file's JSON value and no error, or None and the reason it cannot be read."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8")), []
+    except OSError, ValueError, RecursionError:
+        return None, [f"study {name} file cannot be read as JSON"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline-only", action="store_true")
@@ -1640,8 +1768,6 @@ def main():
     parser.add_argument("--run-authorized-study", type=Path)
     args = parser.parse_args()
     if args.run_authorized_study is not None:
-        import os
-
         report = run_authorized_study(
             args.run_authorized_study,
             candidate_credential=lambda: os.environ["OPENAI_API_KEY"],
@@ -1667,8 +1793,12 @@ def main():
     if args.study is None:
         parser.error("Use --offline-only or provide a separately authorized --study receipt")
     authority_path = ROOT / "evidence/EXPERIMENT/study-authorization.json"
-    authority = json.loads(authority_path.read_text()) if authority_path.is_file() else None
-    errors = validate_study(json.loads(args.study.read_text()), read_protocol(), authority)
+    authority, errors = (
+        read_json(authority_path, "authority") if authority_path.is_file() else (None, [])
+    )
+    study, unreadable = read_json(args.study, "record")
+    # A record or an authority that cannot be read is the whole answer: nothing is left to check.
+    errors = errors + unreadable or validate_study(study, read_protocol(), authority)
     print(json.dumps({"status": "blocked" if errors else "passed", "errors": errors}))
     return int(bool(errors))
 

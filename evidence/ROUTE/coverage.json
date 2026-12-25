@@ -41,7 +41,8 @@
       "tests/contracts/test_discovery_contracts.py",
       "tests/contracts/test_boundaries.py",
       "tests/discovery/test_navigation.py",
-      "tests/storage/test_discovery_recovery.py"
+      "tests/storage/test_discovery_recovery.py",
+      "tests/application/test_discovery_edges.py"
     ],
     "EC-ROUTE-6": [
       "tests/discovery/test_navigation.py",
@@ -76,6 +77,7 @@
       "tests/context/test_sanitizer_invariants.py::test_i1_i5_matrix_entries_are_returned_unchanged_or_refused_and_the_count_is_fixed",
       "tests/context/test_sanitizer_invariants.py::test_i2_a_label_then_an_operator_is_refused_in_every_presentation",
       "tests/privacy/test_sink_proof.py::test_a_refused_text_reaches_no_judge_and_no_storage",
+      "tests/privacy/test_sink_proof.py::test_the_sample_reaches_every_matrix_label_at_every_boundary",
       "tests/privacy/test_sink_proof.py::test_a_returned_text_reaches_the_judge_and_storage",
       "tests/privacy/test_sink_proof.py::test_refused_inventory_or_catalog_text_is_a_stored_failure_with_the_fixed_code",
       "tests/privacy/test_sink_proof.py::test_the_other_checked_entry_points_refuse_before_any_effect",
@@ -87,12 +89,16 @@
       "tests/privacy/test_round41_learning.py::test_analysis_objective_description_is_refused_before_retention",
       "tests/privacy/test_round41_learning.py::test_report_sensitive_map_key_rejects_before_persistence",
       "tests/privacy/test_round41_learning.py::test_route_optout_survives_failure_immediately_after_commit",
-      "tests/privacy/test_round41_learning.py::test_second_objective_for_same_task_invalidates_learning"
+      "tests/privacy/test_round41_learning.py::test_second_objective_for_same_task_invalidates_learning",
+      "tests/privacy/test_round41_learning.py::test_a_refused_recorded_context_stores_nothing",
+      "tests/privacy/test_application_privacy.py::test_a_ready_route_with_retention_off_stores_no_task_text",
+      "tests/privacy/test_discovery_privacy.py::test_an_excluded_attachment_is_neither_sent_nor_stored_by_discover"
     ],
     "EC-ROUTE-5": [
       "tests/contracts/test_discovery_contracts.py::test_discovery_contract_parity",
       "tests/discovery/test_navigation.py::test_binding_unknown_duplicate_and_stale_answers",
-      "tests/storage/test_discovery_recovery.py::test_late_answer_cannot_replace_terminal_failure"
+      "tests/storage/test_discovery_recovery.py::test_late_answer_cannot_replace_terminal_failure",
+      "tests/application/test_discovery_edges.py::test_a_success_after_the_deadline_is_neither_returned_nor_stored"
     ],
     "EC-ROUTE-6": [
       "tests/discovery/test_navigation.py::test_successive_questions_false_categories_recover_and_permutations",

@@ -273,7 +273,8 @@ def test_a_report_with_a_refused_identifier_is_refused_before_it_is_stored(
     empty = digest(privacy_storage.path)
     with pytest.raises(ContractError) as caught:
         Application(privacy_storage).report({"envelope": envelope, "event": event})
-    assert caught.value.args == (MESSAGE,)
+    assert type(caught.value) is ContractError and caught.value.args == (MESSAGE,)
+    assert caught.value.__cause__ is None and caught.value.__context__ is None
     assert stored_files(privacy_case_path) == [privacy_storage.path]
     assert digest(privacy_storage.path) == empty
 

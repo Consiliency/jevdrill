@@ -152,3 +152,20 @@ def test_capability_mismatch_carries_supported_refresh_advice(tmp_path, runtime)
     assert row["declared"] == ["text"] and row["runtime"] == ["text", "tools"]
     assert row["effective"] == ["text"]
     assert row["resolution_advice"] == REFRESH_ADVICE
+
+
+def test_a_declared_capability_missing_at_runtime_is_a_mismatch(tmp_path):
+    """EC-HOST-2, the other direction: the host declares a capability its runtime lacks."""
+    value = inputs()
+    capabilities = value["request"]["capabilities"]
+    assert capabilities["declared"] == capabilities["runtime"] == ["text"]
+    capabilities["declared"] = ["text", "tools"]
+    result = Application(SQLiteStorage(tmp_path / "route.db"), judgments=ForbiddenJudge()).route(
+        value
+    )
+    (row,) = result["details"]["capability_mismatches"]
+    assert row["code"] == "capability_mismatch"
+    assert row["declared"] == ["text", "tools"] and row["runtime"] == ["text"]
+    # What is only declared is not counted as available.
+    assert row["effective"] == ["text"]
+    assert row["resolution_advice"] == REFRESH_ADVICE

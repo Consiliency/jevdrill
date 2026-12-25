@@ -12,6 +12,9 @@ from jevdrill.contracts import ContractError
 from jevdrill.storage import SQLiteStorage
 from tests.analysis.test_observations import case
 from tests.application.test_learning import analysis_request
+from tests.application.test_learning_limits import context_for
+from tests.clock import still_clock
+from tests.experiments.test_evidence_proposals import route
 
 MARKER = "INERT_R41_LEARNING_VALUE"
 FIXTURES = Path(__file__).parents[1] / "contracts/fixtures"
@@ -35,6 +38,28 @@ def test_analysis_objective_description_is_refused_before_retention(tmp_path):
     assert app.storage.objective_versions(scope) == []
     assert app.storage.latest_evidence(scope) is None
     assert all(MARKER.encode() not in p.read_bytes() for p in tmp_path.rglob("*") if p.is_file())
+
+
+def test_a_refused_recorded_context_stores_nothing(tmp_path):
+    app = Application(SQLiteStorage(tmp_path / "route.db"))
+    scope, decision = route(app, str(uuid4()))
+
+    def recorded():
+        with app.storage._connect() as connection:
+            return connection.execute("SELECT payload FROM learning_context").fetchall()
+
+    def files_with_the_marker():
+        files = [path for path in tmp_path.rglob("*") if path.is_file()]
+        return [path for path in files if MARKER.encode() in path.read_bytes()]
+
+    refused = context_for(decision, task_group="password: " + MARKER)
+    with pytest.raises(ContractError, match="^credential-like material$"):
+        app.analyze(analysis_request(scope, refused, "record"))
+    assert recorded() == [] and files_with_the_marker() == []
+    # The same request with ordinary text is stored, so the check is what kept the other one out.
+    accepted = context_for(decision, task_group=MARKER)
+    assert app.analyze(analysis_request(scope, accepted, "record"))["status"] == "recorded"
+    assert len(recorded()) == 1 and files_with_the_marker()
 
 
 def test_report_sensitive_map_key_rejects_before_persistence(tmp_path):
@@ -101,7 +126,8 @@ def test_second_objective_for_same_task_invalidates_learning(tmp_path, discovery
     second["descriptions"] = []
     second["work_objective_id"] = str(uuid4())
     second["envelope"].update(request_id=str(uuid4()), idempotency_key=str(uuid4()))
-    found = app.discover(second)
+    with still_clock():
+        found = app.discover(second)
     linkage = {
         key: found["details"][key] for key in ("discovery_id", "work_objective_id", "trace_digest")
     }
@@ -119,7 +145,10 @@ def test_second_objective_for_same_task_invalidates_learning(tmp_path, discovery
     payload["request"]["hard_constraints"] = second["hard_constraints"]
     payload["catalog"] = second["catalog"]
     payload["settings_layers"] = [{"source": "request", "values": {"local_analysis_enabled": True}}]
-    decision = app.route({"schema_version": "2", "route_inputs": payload, "discovery_ref": linkage})
+    with still_clock():
+        decision = app.route(
+            {"schema_version": "2", "route_inputs": payload, "discovery_ref": linkage}
+        )
     assert decision["status"] == "ready"
     app.storage.deadline = None
     app.storage.record_learning_context(

@@ -6,7 +6,7 @@ import threading
 import time
 from dataclasses import asdict, replace
 from decimal import Decimal
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -14,6 +14,7 @@ import pytest
 
 import baml_sdk as sdk
 from baml_sdk import _inlinedbaml
+from tests.loopback import LoopbackHTTPServer
 
 ROOT = Path(__file__).parents[2]
 spec = importlib.util.spec_from_file_location("catalog_jev", ROOT / "scripts/catalog_jev.py")
@@ -261,7 +262,7 @@ def provider(monkeypatch):
         assert args[-1] is False
         return actual(*args[:-1], True)
 
-    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+    with LoopbackHTTPServer(("127.0.0.1", 0), Handler) as server:
         monkeypatch.setenv("JEVDRILL_TEST_URL", f"http://127.0.0.1:{server.server_port}")
         monkeypatch.setattr(sdk, "ObserveCatalog_sync", loopback)
         thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
