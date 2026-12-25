@@ -1,6 +1,9 @@
 import copy
+import functools
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -76,8 +79,11 @@ class Evidence:
         return evaluation
 
 
-@pytest.fixture
-def setup(tmp_path):
+@functools.cache
+def seeded_store():
+    """A scope, a definition and the files of a store that holds a decision for each of the
+    definition's 200 tasks. Built once, because each decision is a commit of its own. The
+    store has no open connection when its files are read. `setup` gives each test copies."""
     scope = {
         "project_id": str(uuid4()),
         "workspace_id": str(uuid4()),
@@ -128,6 +134,21 @@ def setup(tmp_path):
         "objective_value_ceiling": 1.0,
         "minimum_improvement": 0.1,
     }
+    with tempfile.TemporaryDirectory() as folder:
+        store = SQLiteStorage(Path(folder) / "db")
+        for case in definition["cases"]:
+            seed_task(store, scope, case["task_id"])
+        files = {path.name: path.read_bytes() for path in Path(folder).iterdir()}
+    return scope, definition, files
+
+
+@pytest.fixture
+def setup(tmp_path):
+    shared_scope, shared_definition, files = seeded_store()
+    scope, definition = copy.deepcopy(shared_scope), copy.deepcopy(shared_definition)
+    for name, content in files.items():
+        (tmp_path / name).touch(mode=0o600)
+        (tmp_path / name).write_bytes(content)
     authority = {
         "schema_version": "1",
         "authorization_revision": "owner",
@@ -144,8 +165,6 @@ def setup(tmp_path):
     service = PolicyLifecycle(
         SQLiteStorage(tmp_path / "db"), lambda _: authority, evidence, lambda: now[0]
     )
-    for case in definition["cases"]:
-        seed_task(service.storage, scope, case["task_id"])
     request = {
         "schema_version": "1",
         "scope": scope,
