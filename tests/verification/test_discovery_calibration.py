@@ -2,6 +2,8 @@ import copy
 import importlib.util
 import json
 import shutil
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -247,7 +249,8 @@ NAVIGATION = "navigation endpoint/configuration differs from trusted official ad
 MALFORMED = "malformed or incomplete linked study"
 PROVENANCE = "study provenance or authority mismatch"
 OUTCOME = "missing independent execution/outcome provenance"
-BASE = {CALIBRATION, EXECUTION, NAVIGATION}
+UNAUTHENTICATED = "provider receipts are not authenticated: nothing proves a provider wrote them"
+BASE = {CALIBRATION, EXECUTION, NAVIGATION, UNAUTHENTICATED}
 # The whole set of reasons the validator gives today for each case on the complete record.
 EXPECTED = {
     None: BASE,
@@ -256,6 +259,7 @@ EXPECTED = {
     "membership": {
         CALIBRATION,
         NAVIGATION,
+        UNAUTHENTICATED,
         "study membership mismatch",
         "candidate calls omitted from paired outcomes",
         "uncertainty differs from independently derived paired groups",
@@ -287,7 +291,7 @@ EXPECTED = {
     "refund": BASE | {"invalid whole-study reservation or uncertainty"},
     "holdout": BASE | {OUTCOME},
     "unblinded": BASE | {PROVENANCE},
-    "executor_only": {CALIBRATION, NAVIGATION, MALFORMED},
+    "executor_only": {CALIBRATION, NAVIGATION, UNAUTHENTICATED, MALFORMED},
     "authority_field": BASE
     | {
         "new trusted study authority differs from bounded preview",
@@ -602,6 +606,386 @@ def test_a_malformed_authority_is_reported_and_does_not_raise(complete_study, va
     assert set(errors) == {CALIBRATION, MALFORMED}
 
 
+def test_a_deeply_nested_accepted_authority_is_reported_and_does_not_raise(
+    complete_study, monkeypatch
+):
+    study, protocol, authority, root = complete_study
+    nested = []
+    for _ in range(100_000):
+        nested = [nested]
+    authority["nested"] = nested
+    monkeypatch.setattr(checks, "trusted_authority", lambda root=ROOT: authority)
+    errors = checks.validate_study(study, protocol, authority, root)
+    assert set(errors) == {CALIBRATION, MALFORMED}
+
+
+@pytest.fixture
+def private_study(complete_study, tmp_path):
+    # The complete record in a directory of its own, for tests that rewrite its artifacts.
+    study, protocol, authority, root = complete_study
+    return study, protocol, authority, shutil.copytree(root, tmp_path / "record")
+
+
+def rewrite_artifact(root, study, name, change):
+    """Change one artifact and recompute its digest, as a forger can."""
+    reference = study["artifacts"][name]
+    path = root / "evidence/EXPERIMENT/studies" / study["study_id"] / reference["path"]
+    value = json.loads(path.read_text())
+    change(value)
+    path.write_text(json.dumps(value))
+    reference["sha256"] = checks.hashlib.sha256(path.read_bytes()).hexdigest()
+    if name == "exposure":
+        for row in study["cases"]:
+            row["exposure_receipt_digest"] = checks.canonical_digest(value)
+    return value
+
+
+def test_a_loopback_record_with_recomputed_digests_is_refused_as_unauthenticated(
+    private_study, tmp_path
+):
+    from jevdrill.integrations.development import DevelopmentJudge
+
+    study, protocol, authority, root = private_study
+    exposure = rewrite_artifact(root, study, "exposure", lambda value: None)
+    official = DevelopmentJudge(
+        tmp_path / "official-profile.db",
+        scope=authority["scope"] | {"operation": "route"},
+        authorization_revision=authority["authorization_revision"],
+        max_calls=authority["max_judgment_calls"],
+        total_spend_microusd=authority["judgment_spend_microusd"],
+        deadline_ms=exposure["deadline_ms"],
+        credential=lambda: pytest.fail("a forged digest needs no credential"),
+        authorize=lambda _: False,
+    ).revision
+
+    def official_navigation(judgments):
+        judgments["revision"] = official
+        for call in judgments["calls"].values():
+            call["configuration_digest"] = official
+
+    resources = {resource["id"]: resource for resource in protocol["resources"]}
+
+    def official_execution(worker):
+        for job in worker.values():
+            case = job["frozen_inputs"]["case"]
+            prompts = []
+            for plan in job["experiment"]["candidate_plans"]:
+                texts = [
+                    resources[ref["resource_id"]]["instructions"]
+                    for ref in plan["required_guidance"] + plan["optional_guidance"]
+                ]
+                guidance = "\nAuthorized guidance:\n" + "\n".join(texts) if texts else ""
+                prompts.append(case["prompt"] + guidance)
+            job["config"] = checks.canonical_digest(
+                {
+                    "case": case,
+                    "profiles": job["frozen_inputs"]["models"],
+                    "image": authority["image_id"],
+                    "url": "https://api.openai.com/v1",
+                    "execution_mode": "deferred",
+                    "prompts": prompts,
+                }
+            )
+
+    rewrite_artifact(root, study, "judgments", official_navigation)
+    rewrite_artifact(root, study, "worker", official_execution)
+    for row in study["cases"]:
+        row["judgment_configuration_digest"] = official
+    # Everything the record names and hashes now agrees. Only the missing proof refuses it.
+    assert set(checks.validate_study(study, protocol, authority, root)) == {
+        CALIBRATION,
+        UNAUTHENTICATED,
+    }
+
+
+def test_a_deeply_nested_artifact_is_reported_and_does_not_raise(private_study):
+    study, protocol, authority, root = private_study
+    reference = study["artifacts"]["lineage"]
+    content = b"[" * 200_000
+    directory = root / "evidence/EXPERIMENT/studies" / study["study_id"]
+    (directory / reference["path"]).write_bytes(content)
+    reference["sha256"] = checks.hashlib.sha256(content).hexdigest()
+    errors = checks.validate_study(study, protocol, authority, root)
+    assert set(errors) == {CALIBRATION, NAVIGATION, MALFORMED}
+
+
+def test_a_rate_too_large_to_multiply_is_reported_and_does_not_raise(private_study):
+    study, protocol, authority, root = private_study
+
+    def huge_rate(worker):
+        for job in worker.values():
+            for profile in job["frozen_inputs"]["models"]:
+                profile["input_rate"] = "1e999999999"
+
+    rewrite_artifact(root, study, "worker", huge_rate)
+    errors = checks.validate_study(study, protocol, authority, root)
+    assert set(errors) == {CALIBRATION, NAVIGATION, UNAUTHENTICATED, MALFORMED}
+
+
+EXPIRED = "study exposed after its authority expired"
+FUTURE = "study exposure is later than the clock"
+DEADLINE = "study deadline does not follow from its exposure and authority"
+RESERVATION = "provider reservation outside the study's authorized time"
+
+
+def admitted_at_ms(root, study):
+    """When the record's one provider reservation was made."""
+    directory = root / "evidence/EXPERIMENT/studies" / study["study_id"]
+    [job] = checks.read_artifact(directory, study["artifacts"]["controller"]).values()
+    return job["record"]["admitted_at_ms"]
+
+
+def stop_clock(monkeypatch, seconds):
+    class Stopped(checks.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromtimestamp(seconds, tz)
+
+    monkeypatch.setattr(checks, "datetime", Stopped)
+
+
+@pytest.mark.parametrize(
+    "fault,reasons",
+    [
+        ("exposed_in_the_future", {FUTURE, RESERVATION}),
+        ("exposed_long_before_its_reservations", {RESERVATION}),
+        ("deadline_extended", {DEADLINE}),
+        ("deadline_before_a_reservation", {RESERVATION}),
+    ],
+)
+def test_a_record_whose_times_do_not_fit_its_authority_says_so(private_study, fault, reasons):
+    study, protocol, authority, root = private_study
+
+    def change(exposure):
+        if fault == "deadline_extended":
+            exposure["deadline_ms"] += 60_000
+            return
+        if fault == "deadline_before_a_reservation":
+            exposure["deadline_ms"] = admitted_at_ms(root, study)
+            return
+        seconds = 1800 if fault == "exposed_in_the_future" else -7200
+        exposed = checks.datetime.fromisoformat(exposure["exposed_at"])
+        exposure["exposed_at"] = checks.datetime.fromtimestamp(
+            exposed.timestamp() + seconds, checks.UTC
+        ).isoformat()
+        exposure["deadline_ms"] += seconds * 1000
+
+    rewrite_artifact(root, study, "exposure", change)
+    assert set(checks.validate_study(study, protocol, authority, root)) == BASE | reasons
+
+
+def test_a_record_made_after_its_authority_expired_says_so(private_study, monkeypatch):
+    study, protocol, _, root = private_study
+    expired = (
+        checks.datetime.fromtimestamp(time.time() - 3600, checks.UTC)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    monkeypatch.setattr(
+        checks, "trusted_authority", lambda root=ROOT: synthetic_authority(root, expired)
+    )
+    authority = checks.trusted_authority(root)
+    rewrite_artifact(root, study, "exposure", lambda value: value.update(authority=authority))
+    digest = checks.canonical_digest(authority)
+    study["authority_digest"] = study["reservation_ledger"]["authority_digest"] = digest
+    assert set(checks.validate_study(study, protocol, authority, root)) == BASE | {
+        EXPIRED,
+        RESERVATION,
+    }
+
+
+def test_a_record_stays_checkable_after_its_authority_expires(complete_study, monkeypatch):
+    # The study ran inside its authority's time; only the check runs later.
+    study, protocol, authority, root = complete_study
+    stop_clock(monkeypatch, checks.datetime.fromisoformat(authority["expires_at"]).timestamp() + 60)
+    assert set(checks.validate_study(study, protocol, authority, root)) == BASE
+
+
+@pytest.mark.parametrize("offset_ms,reasons", [(-2, {RESERVATION}), (2, set())])
+def test_a_reservation_later_than_the_clock_says_so(
+    complete_study, monkeypatch, offset_ms, reasons
+):
+    # Exposure comes before discovery and routing, so the clock stands after it in both cases.
+    study, protocol, authority, root = complete_study
+    stop_clock(monkeypatch, (admitted_at_ms(root, study) + offset_ms) / 1000)
+    assert set(checks.validate_study(study, protocol, authority, root)) == BASE | reasons
+
+
+def tracked(root):
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "add", "tests"], check=True)
+
+
+@pytest.mark.parametrize("literal_pathspecs", [False, True])
+def test_an_untracked_source_file_is_named_when_the_source_differs(
+    private_study, monkeypatch, literal_pathspecs
+):
+    study, protocol, authority, root = private_study
+    if literal_pathspecs:
+        monkeypatch.setenv("GIT_LITERAL_PATHSPECS", "1")
+    tracked(root)
+    (root / "src").mkdir()
+    (root / ".gitignore").write_text("src/ignored.py\n")
+    (root / "src/ignored.py").write_text("ignored = True\n")
+    (root / "src/local.py").write_text("local = True\n")
+    (root / "notes.txt").write_text("not a source file\n")
+    # A repository of its own inside this one: its index holds the file, this one's does not.
+    nested = root / "src/nested"
+    subprocess.run(["git", "init", "-q", str(nested)], check=True)
+    (nested / "inner.py").write_text("inner = True\n")
+    subprocess.run(["git", "-C", str(nested), "add", "inner.py"], check=True)
+    names = "src/ignored.py, src/local.py, src/nested/inner.py"
+    assert set(checks.validate_study(study, protocol, authority, root)) == BASE | {
+        "study source changed",
+        "immutable exposure/source/grant mismatch",
+        "new trusted study authority differs from bounded preview",
+        "untracked files counted in the source digest: " + names,
+    }
+
+
+@pytest.fixture
+def ready_driver(tmp_path, monkeypatch):
+    """The driver with a current test authority. Building the judge, the first thing that could
+    call a provider, fails the test, and the container check is a stand-in: no Docker runs."""
+    from jevdrill.integrations import development
+
+    root = tmp_path / "tree"
+    for name in (
+        checks.PROTOCOL,
+        "tests/contracts/fixtures/discovery.json",
+        "tests/contracts/fixtures/route-application.json",
+    ):
+        destination = root / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, destination)
+    current = (
+        checks.datetime.fromtimestamp(time.time() + 3600, checks.UTC)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    monkeypatch.setattr(
+        checks, "trusted_authority", lambda root=ROOT: synthetic_authority(root, current)
+    )
+    monkeypatch.setattr(
+        development, "DevelopmentJudge", lambda *a, **k: pytest.fail("the driver went on")
+    )
+    monkeypatch.setattr(development.DevelopmentRunner, "_runtime", lambda self: None)
+
+    def run(candidate=lambda: "synthetic", judgment=lambda: "synthetic"):
+        path = tmp_path / "test-authority.json"
+        path.write_text(json.dumps(checks.trusted_authority(root)))
+        try:
+            return checks.run_authorized_study(
+                path, root, candidate_credential=candidate, judgment_credential=judgment
+            )
+        finally:
+            # A refusal here leaves the grant unused.
+            assert not (root / "evidence").exists()
+
+    return run, root
+
+
+@pytest.mark.parametrize(
+    "error,reason",
+    [
+        ("contract", "development_container_unavailable"),
+        ("missing_docker", "FileNotFoundError"),
+        ("timeout", "TimeoutExpired"),
+    ],
+)
+def test_the_driver_checks_the_container_before_the_first_provider_call(
+    ready_driver, monkeypatch, error, reason
+):
+    from jevdrill.contracts import ContractError
+    from jevdrill.integrations import development
+
+    raised = {
+        "contract": ContractError("development_container_unavailable"),
+        "missing_docker": FileNotFoundError("docker"),
+        "timeout": subprocess.TimeoutExpired("docker", 2),
+    }[error]
+
+    def unavailable(self):
+        raise raised
+
+    monkeypatch.setattr(development.DevelopmentRunner, "_runtime", unavailable)
+    with pytest.raises(ValueError, match="^study container unavailable: " + reason + "$"):
+        ready_driver[0]()
+
+
+@pytest.mark.parametrize("name", ["candidate", "judgment"])
+@pytest.mark.parametrize("value", ["", "  ", None, KeyError("private text")])
+def test_the_driver_needs_both_credentials_before_the_first_provider_call(
+    ready_driver, name, value
+):
+    def credential():
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    with pytest.raises(ValueError, match="^study " + name + " credential missing or empty$"):
+        ready_driver[0](**{name: credential})
+
+
+def test_an_authority_that_expires_during_the_checks_makes_no_directory(ready_driver, monkeypatch):
+    from jevdrill.integrations import development
+
+    later = time.time() + 7200
+    monkeypatch.setattr(
+        development.DevelopmentRunner, "_runtime", lambda self: stop_clock(monkeypatch, later)
+    )
+    with pytest.raises(ValueError, match="^new study authority expired$"):
+        ready_driver[0]()
+
+
+def test_the_driver_refuses_an_untracked_source_file_by_name(ready_driver):
+    run, root = ready_driver
+    tracked(root)
+    subprocess.run(["git", "-C", str(root), "add", "research"], check=True)
+    (root / "src").mkdir()
+    (root / "src/local.py").write_text("local = True\n")
+
+    def forbidden():
+        pytest.fail("credential callback must not run for a source nobody else can check")
+
+    with pytest.raises(
+        ValueError, match="^untracked files counted in the source digest: src/local.py$"
+    ):
+        run(forbidden, forbidden)
+
+
+@pytest.mark.parametrize("which", ["record", "authority"])
+@pytest.mark.parametrize(
+    "content",
+    [b"not json {", b"\xff\xfe", b"[" * 200_000, None],
+    ids=["not_json", "not_utf8", "nested", "absent"],
+)
+def test_an_unreadable_file_is_reported_blocked_and_does_not_raise(
+    tmp_path, monkeypatch, capsys, which, content
+):
+    record = tmp_path / "study.json"
+    authority = tmp_path / "evidence/EXPERIMENT/study-authorization.json"
+    authority.parent.mkdir(parents=True)
+    record.write_text("{}")
+    authority.write_text("{}")
+    target = record if which == "record" else authority
+    if content is not None:
+        target.write_bytes(content)
+    elif which == "record":
+        target.unlink()
+    else:
+        target.write_text("null")
+    monkeypatch.setattr(checks, "ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["verify", "--study", str(record)])
+    assert checks.main() == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "blocked"
+    expected = "study " + which + " file cannot be read as JSON"
+    if which == "authority" and content is None:
+        expected = "new study authority missing"
+    assert expected in report["errors"]
+
+
 def test_recorded_database_uri_encodes_delimiters_and_closes_reader(tmp_path):
     import sqlite3
 
@@ -812,6 +1196,7 @@ def test_guarded_driver_records_five_distinct_arms_with_loopback_and_explicit_fi
         "Q12/Q13 family-specific empirical calibration unresolved",
         "execution endpoint/configuration differs from trusted official adapter",
         "navigation endpoint/configuration differs from trusted official adapter",
+        UNAUTHENTICATED,
     }
     if fault:
         expected_errors.add(baseline_error)
