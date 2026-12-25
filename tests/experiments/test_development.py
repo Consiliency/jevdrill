@@ -625,6 +625,10 @@ r.run(c['record'])
     # persisted deadline before confirming cleanup of a possibly interrupted launch.
     assert not runner.poll(record)["cleanup_verified"]
     now[0] = record["deadline_ms"]
+    # Windows may release a killed process's file lock a moment after the process has ended.
+    end = time.monotonic() + 5
+    while runner.poll(record)["host_status"] == "running" and time.monotonic() < end:
+        time.sleep(0.05)
     assert runner.poll(record)["host_status"] == "failed"
     assert runner.run(record)["host_status"] == "failed"
     assert len(observed["requests"]) == 1
