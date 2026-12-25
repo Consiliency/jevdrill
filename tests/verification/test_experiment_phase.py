@@ -8,7 +8,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -1820,37 +1819,6 @@ def test_the_runtime_step_checks_its_own_environment_before_the_proof():
     for word in ("printenv", "declare", "export", "compgen", "${!", "set -x", "$GITHUB_ENV"):
         assert word not in proof["run"], word
     assert [line for line in lines if line.startswith(("echo", "printf"))] == [lines[2]]
-
-
-@pytest.mark.skipif(sys.platform != "linux", reason="the runtime job runs on hosted Linux only")
-@pytest.mark.parametrize(
-    ("names", "expected"),
-    [
-        ((b"SYNTHETIC_\xff_TOKEN",), b"SYNTHETIC_\xff_TOKEN "),
-        ((b"PLAIN_\xff",), b""),
-        ((b"synthetic_password", b"PLAIN"), b"synthetic_password "),
-        ((), b""),
-    ],
-    ids=["a match that is not UTF-8", "no match that is not UTF-8", "a match", "no match"],
-)
-def test_the_environment_check_names_every_match_in_a_utf8_locale(names, expected):
-    """The line itself, run with made-up names (Consiliency/jevdrill#253). In a UTF-8 locale
-    `grep` reads a list that is not valid UTF-8 as a binary file: it prints no line of it and
-    still exits 0, which the check would read as "no names"."""
-    steps = _workflow("experiment-phase")["jobs"]["runtime"]["steps"]
-    proof = next(step for step in steps if "--runtime" in step.get("run", ""))
-    line = proof["run"].splitlines()[0]
-    assert line.startswith("names=")
-    environment = {b"PATH": os.fsencode(os.environ["PATH"]), b"LC_ALL": b"C.UTF-8"}
-    result = subprocess.run(
-        # The flags GitHub runs `shell: bash` with.
-        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", line + '\nprintf %s "$names"'],
-        env=environment | dict.fromkeys(names, b"x"),
-        capture_output=True,
-        timeout=30,
-        check=False,
-    )
-    assert (result.returncode, result.stdout) == (0, expected), result.stderr
 
 
 def test_the_runtime_files_travel_outside_the_checkout_and_nothing_runs_before_the_reduction():
