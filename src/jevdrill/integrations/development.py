@@ -807,7 +807,7 @@ class DevelopmentRunner:
                 ["docker", "info", "--format", "{{json .}}"],
                 capture_output=True,
                 check=False,
-                timeout=1,
+                timeout=5,
             )
         except subprocess.TimeoutExpired:
             raise ContractError("development_runtime_check_timed_out") from None
@@ -826,7 +826,7 @@ class DevelopmentRunner:
         if cpus < 2 or memory < 2 * 1024**3:
             raise ContractError("development_resources_unavailable")
         probe = self.container.evaluate(
-            "function solve(x) { return x; }", [[1]], monotonic() + 2, run_id=str(uuid4())
+            "function solve(x) { return x; }", [[1]], monotonic() + 5, run_id=str(uuid4())
         )
         if probe.get("status") == "timeout" and (
             "inputs_unchanged" not in probe or probe.get("answers") == [1]
