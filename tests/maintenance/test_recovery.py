@@ -158,3 +158,43 @@ def test_native_archive_restore_and_portable_archive_export(tmp_path):
     app.storage.delete_task(scope, context["task_id"])
     with pytest.raises(ContractError):
         maintenance.restore(scope, identity)
+
+
+def store(folder):
+    folder.mkdir()
+    return SQLiteStorage(folder / "route.db")
+
+
+def clocks(storage):
+    with storage._connect() as c:
+        return dict(c.execute("SELECT artifact_id,created FROM artifact_lifecycle"))
+
+
+def test_restored_count_includes_items_already_held_and_repeated_in_the_bundle(tmp_path):
+    """Consiliency/jevdrill#25: the count is of the bundle's items, not of rows written."""
+    app, scope, context, _ = case(tmp_path)
+    identity = artifact(app, scope, context)
+    key, portable = Fernet.generate_key(), Fernet.generate_key()
+    now = [100 + 30 * DAY]
+    source = Maintenance(app.storage, lambda _: key, lambda: now[0])
+    bundle = source.recover(recovery(scope, portable))["encrypted_bundle"]
+    target = store(tmp_path / "target")
+    destination = Maintenance(target)
+    for _ in range(2):
+        result = destination.recover(recovery(scope, portable, "import", bundle))
+        assert result["restored_count"] == 1
+        assert list(clocks(target)) == [identity]
+
+    # An item restored from its archive is exported beside that archive: twice in one bundle.
+    source.run(request(scope))
+    now[0] += 7 * DAY
+    source.run(request(scope))
+    (archived,) = clocks(app.storage)
+    assert archived != identity
+    for _ in range(2):  # the second restore finds the item held
+        assert source.restore(scope, archived) == 1
+    bundle = source.recover(recovery(scope, portable))["encrypted_bundle"]
+    fresh = store(tmp_path / "fresh")
+    result = Maintenance(fresh).recover(recovery(scope, portable, "import", bundle))
+    assert result["restored_count"] == 2
+    assert list(clocks(fresh)) == [identity]
