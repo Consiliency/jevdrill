@@ -1380,6 +1380,47 @@ def test_the_host_call_starts_from_the_steps_environment_and_learn_children_get_
     assert manifest["learn_controls"]["environment"] == sorted(learn_env)
 
 
+LINKED_HOME = str(Path("/linked/planted-account"))
+RESOLVED_HOME = str(Path("/private/linked/planted-account"))
+
+
+@pytest.mark.parametrize(
+    ("home", "text", "expected"),
+    [
+        ("D:\\a\\planted-account", "at 'D:\\\\a\\\\planted-account'", "at '<home>'"),
+        (LINKED_HOME, f"at {RESOLVED_HOME}/x", "at <home>/x"),
+        (LINKED_HOME, "bind /private/tmp/jd8-a_9zq81x/s", "bind <macos-case>/s"),
+    ],
+    ids=["windows_repr", "resolved", "macos_case"],
+)
+def test_every_path_form_in_the_witness_is_redacted(
+    collection, tmp_path, monkeypatch, home, text, expected
+):
+    """Consiliency/jevdrill#174: LEARN's witness is redacted by HOST's rule, over the same forms
+    (tests/verification/test_host_phase.py holds each form). `realpath` is stood in for, since a
+    link needs a privilege on Windows."""
+    companion, _ = collection
+    real_realpath = os.path.realpath
+
+    def realpath(path, **kwargs):
+        return RESOLVED_HOME if str(path) == LINKED_HOME else real_realpath(path, **kwargs)
+
+    monkeypatch.setattr(os.path, "realpath", realpath)
+    monkeypatch.setenv("HOME", home)
+    monkeypatch.setenv("USERPROFILE", home)
+    children = Children(tmp_path)
+
+    def run(command, **kwargs):
+        if children.kind(command) == "installed":
+            witness = {"value": text, "keys": {text: 1}}
+            Path(kwargs["env"]["JEVDRILL_LEARN_WITNESS"]).write_text(json.dumps(witness))
+        return children(command, **kwargs)
+
+    monkeypatch.setattr(host, "_run", run)
+    manifest = verifier.collect(ROOT, companion)
+    assert manifest["witness"] == {"value": expected, "keys": {expected: 1}}
+
+
 def test_a_collector_that_changed_the_environment_before_the_host_call_is_seen(
     collection, tmp_path, monkeypatch
 ):

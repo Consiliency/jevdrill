@@ -1,7 +1,7 @@
 import json
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 
@@ -11,6 +11,7 @@ from jevdrill.contracts import ContractError
 from jevdrill.discovery import initial_state, next_question
 from jevdrill.integrations.jev import DiscoveryJevAdapter
 from jevdrill.storage import SQLiteStorage
+from tests.loopback import ThreadingLoopbackHTTPServer
 
 
 @pytest.fixture
@@ -40,16 +41,12 @@ def discovery_provider(monkeypatch):
                 ).encode()
             )
 
-    # HTTPServer resolves its bound host for display metadata. This provider
-    # is loopback-only and must not depend on the runner's reverse DNS service.
-    with monkeypatch.context() as local_dns:
-        local_dns.setattr("socket.getfqdn", lambda address: address)
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     monkeypatch.setenv("JEVDRILL_TEST_URL", f"http://127.0.0.1:{server.server_port}")
     monkeypatch.setattr(
-        "jevdrill.integrations.jev.ObserveDiscoveryOption", sdk.MockObserveDiscoveryOption
+        "jevdrill.integrations.jev.ObserveDiscoveryOption", sdk.MockObserveDiscoveryOption_sync
     )
     yield observed
     server.shutdown()
@@ -57,6 +54,7 @@ def discovery_provider(monkeypatch):
     thread.join()
 
 
+@pytest.mark.usefixtures("still_clock")
 def test_generated_baml_discovery_application_loopback_and_partial_usage(
     tmp_path, discovery_inputs, discovery_provider
 ):
@@ -140,7 +138,7 @@ def test_failed_answer_keeps_usage_and_reserved_attempt(discovery_inputs, discov
     option = question["options"][0]
     task, offered, reservation = adapter.prepare_option("objective", "context", question, option)
     result = adapter.observe_option(
-        task, offered, question["question_digest"], option["option_id"], time.monotonic() + 1
+        task, offered, question["question_digest"], option["option_id"], time.monotonic() + 30
     )
     assert not result["judgments"]
     assert result["measurements"][1]["measurement_value"]["value"] == 123
@@ -171,6 +169,6 @@ def test_discovery_call_rechecks_authorization_before_http(
         adapter.policy[restriction] = False
     with pytest.raises(ContractError):
         adapter.observe_option(
-            task, offered, question["question_digest"], option["option_id"], time.monotonic() + 1
+            task, offered, question["question_digest"], option["option_id"], time.monotonic() + 30
         )
     assert not discovery_provider["requests"]

@@ -30,38 +30,3 @@ def __getattr__(name):
         import importlib
         return importlib.import_module(f".{name}", __name__)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-import typing
-import typing_extensions
-import pydantic
-
-from .. import ai
-
-from baml_bridge import define_function as _define_function
-
-
-class Client(pydantic.BaseModel):
-    """
-    TypeSafe's JEV classifier (POST {base_url}/systemone).
-    Bool and float outputs use Noul; enums and finite unions use Choice.
-    Classes are flattened into one question per leaf. Unsupported output
-    types, empty instructions, tools, and media are rejected before HTTP.
-    JEV does not stream. Use invoke or an ordinary LLM function call.
-    """
-    model_config = pydantic.ConfigDict(
-        arbitrary_types_allowed=True,
-        extra="ignore",
-        populate_by_name=True,
-    )
-    model: str
-    api_key: typing.Optional[ai.Credential] = None
-    base_url: typing.Optional[ai.Credential] = None
-    request_timeout_ms: typing.Optional[int] = None
-    capture_wire: bool
-    new       = staticmethod(_define_function("user.typesafe_patch.Client.new", "sync",  [], ["model", "api_key", "base_url", "request_timeout_ms", "capture_wire"], binding_name="new", binding_qualname="Client.new", binding_module=__name__))
-    new_async = staticmethod(_define_function("user.typesafe_patch.Client.new", "async", [], ["model", "api_key", "base_url", "request_timeout_ms", "capture_wire"], binding_name="new_async", binding_qualname="Client.new_async", binding_module=__name__))
-
-
-__all__ = [
-    "Client",
-]

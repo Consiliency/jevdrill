@@ -22,15 +22,13 @@ from uuid import uuid4
 from baml_bridge.errors import BamlError
 
 import jevdrill
-from baml_sdk import (
-    JevUsageObservation,
-    development_artifact_request_shape,
-    development_discovery_request_shape,
-    development_judgment_decode,
-    development_observed_completion,
-    development_request_shape,
-    development_task_request_shape,
-)
+from baml_sdk import JevUsageObservation
+from baml_sdk import development_artifact_request_shape_sync as development_artifact_request_shape
+from baml_sdk import development_discovery_request_shape_sync as development_discovery_request_shape
+from baml_sdk import development_judgment_decode_sync as development_judgment_decode
+from baml_sdk import development_observed_completion_sync as development_observed_completion
+from baml_sdk import development_request_shape_sync as development_request_shape
+from baml_sdk import development_task_request_shape_sync as development_task_request_shape
 from baml_sdk.ai.content import StopReason
 
 from ..contracts import ContractError, canonical_digest, jev_usage_measurements, parse_contract
@@ -813,12 +811,19 @@ class DevelopmentRunner:
             )
         except subprocess.TimeoutExpired:
             raise ContractError("development_runtime_check_timed_out") from None
-        info = json.loads(result.stdout) if result.returncode == 0 else {}
-        if (
-            info.get("OSType") != "linux"
-            or info.get("NCPU", 0) < 2
-            or info.get("MemTotal", 0) < 2 * 1024**3
-        ):
+        try:
+            info = json.loads(result.stdout) if result.returncode == 0 else {}
+        except ValueError, RecursionError:
+            raise ContractError("development_runtime_unavailable") from None
+        if type(info) is not dict or type(info.get("OSType", "")) is not str:
+            raise ContractError("development_runtime_unavailable")
+        if info.get("OSType") != "linux":
+            raise ContractError("development_resources_unavailable")
+        cpus, memory = info.get("NCPU", 0), info.get("MemTotal", 0)
+        # Docker reports integer counts. An exact type check also rejects booleans.
+        if type(cpus) is not int or type(memory) is not int:
+            raise ContractError("development_runtime_unavailable")
+        if cpus < 2 or memory < 2 * 1024**3:
             raise ContractError("development_resources_unavailable")
         probe = self.container.evaluate(
             "function solve(x) { return x; }", [[1]], monotonic() + 2, run_id=str(uuid4())
@@ -1142,8 +1147,8 @@ class DevelopmentRunner:
         *,
         task_family: str = "implementation",
     ) -> dict[str, Any]:
-        # BAML's profiler would store this call's arguments. Nothing is passed to BAML and no
-        # credential is read unless it is known to be off.
+        # A preloaded bridge may have different recording settings. Check import
+        # order before preparing the request or reading the credential.
         if not jevdrill.profiling_known_off:
             raise ContractError("development_profiling_not_known_off")
         if task_family not in {"implementation", "review", "documentation"}:
@@ -1166,9 +1171,13 @@ class DevelopmentRunner:
             raise ContractError("development_request_unverified")
         if len(json.dumps(wire, ensure_ascii=False).encode("utf-8")) > profile.request_bytes_limit:
             raise ContractError("development_input_bound_exceeded")
-        key = self.credential()
+        try:
+            key = self.credential()
+        except Exception:  # noqa: BLE001 - a host's lookup fails in its own way
+            # Never carry the host's exception text, which can contain credentials.
+            raise ContractError("development_credential_or_deadline_unavailable") from None
         remaining = min(profile.request_timeout_ms, int((deadline - monotonic()) * 1000))
-        if not key or remaining <= 0:
+        if not isinstance(key, str) or not key.strip() or remaining <= 0:
             raise ContractError("development_credential_or_deadline_unavailable")
         started = monotonic()
         turn = development_observed_completion(
@@ -1181,55 +1190,64 @@ class DevelopmentRunner:
             task_family,
         )
         elapsed = int((monotonic() - started) * 1000)
-        usage = turn.usage
-        observed_models = [
-            json.loads(call.http_response.body).get("model")
-            for call in turn.calls
-            if call.selected
-            and call.http_response is not None
-            and call.http_response.body is not None
-        ]
-        observed_model = observed_models[0] if len(observed_models) == 1 else None
+        # A direct ChatClient makes one call. A fallback or retry would invalidate
+        # the reservation. Keep checking the wire model since resolved_model can
+        # fall back to the requested name when the response lacks one.
+        if len(turn.calls) != 1 or turn.child_turns:
+            raise ContractError("development_request_unverified")
+        call = turn.calls[0]
+        usage = call.usage
+        response = call.http_response
+        observed_model = (
+            json.loads(response.body).get("model")
+            if response is not None and response.body is not None
+            else None
+        )
         if observed_model is not None and observed_model != profile.model_revision:
             raise ContractError("development_response_model_mismatch")
-        if key in (turn.terminal_text() or ""):
+        output = turn.terminal_text_sync()
+        if key in (output or ""):
             raise ContractError("development_output_contains_credential")
-        if usage and (
-            not 0 <= usage.input_tokens <= profile.input_limit
-            or not 0 <= usage.output_tokens <= profile.output_limit
+        input_tokens = usage.input_tokens if usage else None
+        output_tokens = usage.output_tokens if usage else None
+        cached_input_tokens = usage.cached_input_tokens if usage else None
+        cached_limit = input_tokens if input_tokens is not None else profile.input_limit
+        for count, limit in (
+            (input_tokens, profile.input_limit),
+            (output_tokens, profile.output_limit),
+            (cached_input_tokens, cached_limit),
         ):
-            raise ContractError("development_usage_exceeds_bound")
-        raw_cost = (
-            float(
+            if count is not None and not 0 <= count <= limit:
+                raise ContractError("development_usage_exceeds_bound")
+        raw_cost = None
+        if input_tokens is not None and output_tokens is not None:
+            raw_cost = float(
                 (
-                    usage.input_tokens * Decimal(profile.input_rate)
-                    + usage.output_tokens * Decimal(profile.output_rate)
+                    input_tokens * Decimal(profile.input_rate)
+                    + output_tokens * Decimal(profile.output_rate)
                 )
                 / 1_000_000
             )
-            if usage
-            else None
-        )
         measurements = []
         for metric, value, unit, source, method in (
             ("completion_time_ms", elapsed, "ms", "direct", "monotonic_call_duration"),
             (
                 "input_tokens",
-                usage.input_tokens if usage else None,
+                input_tokens,
                 "tokens",
                 "provider",
                 "provider_usage",
             ),
             (
                 "output_tokens",
-                usage.output_tokens if usage else None,
+                output_tokens,
                 "tokens",
                 "provider",
                 "provider_usage",
             ),
             (
                 "cached_input_tokens",
-                usage.cached_input_tokens if usage else None,
+                cached_input_tokens,
                 "tokens",
                 "provider",
                 "provider_usage",
@@ -1257,9 +1275,9 @@ class DevelopmentRunner:
             "observed_model": observed_model,
             "request_digest": canonical_digest(wire),
             "profile_digest": canonical_digest(asdict(profile)),
-            "output": turn.terminal_text(),
+            "output": output,
             "completed": turn.stop_reason == StopReason.Complete
-            and not turn.tool_uses()
+            and not turn.tool_uses_sync()
             and monotonic() < deadline,
             "stop_reason": turn.stop_reason.value,
             "measurements": measurements,

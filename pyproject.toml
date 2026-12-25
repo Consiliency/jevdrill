@@ -7,13 +7,20 @@ name = "jevdrill"
 version = "0.1.0.dev0"
 description = "Evidence-based model and guidance routing"
 requires-python = ">=3.14"
-dependencies = ["baml-bridge==0.20.1", "pydantic==2.13.5", "PyYAML>=6,<7", "jsonschema>=4.23,<5", "cryptography>=46,<51", "keyring>=25,<26"]
+dependencies = ["baml-bridge==0.28.0", "pydantic==2.13.5", "PyYAML>=6,<7", "jsonschema>=4.23,<5", "cryptography>=46,<51", "keyring>=25,<26"]
 
 [project.scripts]
 jevdrill = "jevdrill.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8,<10", "ruff>=0.11,<1", "mypy>=1.15,<2", "types-PyYAML", "types-jsonschema"]
+dev = [
+    "pytest>=8,<10",
+    "ruff>=0.11,<1",
+    "mypy>=1.15,<2",
+    "types-PyYAML",
+    "types-jsonschema",
+    "lz4>=4.4.5",
+]
 
 [tool.hatch.build]
 ignore-vcs = true

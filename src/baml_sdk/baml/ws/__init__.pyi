@@ -29,91 +29,92 @@ if typing.TYPE_CHECKING:
     from ... import baml
     from ...baml import UNSET as UNSET
 
-from baml_bridge import BamlPyHandle as _BamlPyHandle
+from ..._invocation_types import BamlOptions as _BamlOptions
+
+from baml_bridge import BamlOpaque as _BamlOpaque
 
 
-class WebSocket(pydantic.BaseModel):
-    field_handle: _BamlPyHandle = pydantic.Field(alias="_handle")
-    def send(self, data: typing.Union[str, bytes]) -> None:
+class WebSocket(_BamlOpaque):
+    async def send(self, data: typing.Union[str, bytes], *, _baml: _BamlOptions | None = None) -> None:
         """Send one frame: a `string` becomes a text frame, a `uint8array` a
         binary one.
-        
+
         # Throws
-        
+
         - `baml.errors.Io` if the connection is already closed, or the send
           fails.
-        
+
         Raises:
             Io"""
-    async def send_async(self, data: typing.Union[str, bytes]) -> None:
+    def send_sync(self, data: typing.Union[str, bytes], *, _baml: _BamlOptions | None = None) -> None:
         """Send one frame: a `string` becomes a text frame, a `uint8array` a
         binary one.
-        
+
         # Throws
-        
+
         - `baml.errors.Io` if the connection is already closed, or the send
           fails.
-        
+
         Raises:
             Io"""
-    def next(self) -> typing.Union[str, bytes, CloseEvent]:
+    async def next(self, *, _baml: _BamlOptions | None = None) -> typing.Union[str, bytes, CloseEvent]:
         """Block until the next frame arrives.
-        
+
         A text frame is a `string` and a binary frame a `uint8array`. Pings are
         answered here automatically, and neither ping nor pong frames surface.
         Once the connection ends — closed by either party, or dropped — this
         returns the same `CloseEvent` on every call, so a receive loop
         terminates on the first one rather than blocking forever.
-        
+
         # Throws
-        
+
         - `baml.errors.Io` if the connection fails while receiving.
-        
+
         Raises:
             Io"""
-    async def next_async(self) -> typing.Union[str, bytes, CloseEvent]:
+    def next_sync(self, *, _baml: _BamlOptions | None = None) -> typing.Union[str, bytes, CloseEvent]:
         """Block until the next frame arrives.
-        
+
         A text frame is a `string` and a binary frame a `uint8array`. Pings are
         answered here automatically, and neither ping nor pong frames surface.
         Once the connection ends — closed by either party, or dropped — this
         returns the same `CloseEvent` on every call, so a receive loop
         terminates on the first one rather than blocking forever.
-        
+
         # Throws
-        
+
         - `baml.errors.Io` if the connection fails while receiving.
-        
+
         Raises:
             Io"""
-    def close(self, code: int, reason: str) -> None:
+    async def close(self, code: int, reason: str, *, _baml: _BamlOptions | None = None) -> None:
         """Begin the closing handshake, sending `code` and `reason` to the peer.
-        
+
         This returns as soon as the close frame is queued. The connection ends
         when the peer echoes it, which `next` reports as a `CloseEvent`.
-        
+
         # Throws
-        
+
         - `baml.errors.InvalidArgument` if `code` is not one an endpoint may
           send (RFC 6455: 1000-1003, 1007-1013, 3000-3999, 4000-4999; not the
           undefined codes or the inferred-only 1004/1005/1006/1015), or if
           `reason` exceeds 123 bytes, the most a close frame can carry.
-        
+
         Raises:
             InvalidArgument"""
-    async def close_async(self, code: int, reason: str) -> None:
+    def close_sync(self, code: int, reason: str, *, _baml: _BamlOptions | None = None) -> None:
         """Begin the closing handshake, sending `code` and `reason` to the peer.
-        
+
         This returns as soon as the close frame is queued. The connection ends
         when the peer echoes it, which `next` reports as a `CloseEvent`.
-        
+
         # Throws
-        
+
         - `baml.errors.InvalidArgument` if `code` is not one an endpoint may
           send (RFC 6455: 1000-1003, 1007-1013, 3000-3999, 4000-4999; not the
           undefined codes or the inferred-only 1004/1005/1006/1015), or if
           `reason` exceeds 123 bytes, the most a close frame can carry.
-        
+
         Raises:
             InvalidArgument"""
 
@@ -123,32 +124,32 @@ class CloseEvent(pydantic.BaseModel):
     reason: str
 
 
-def connect(url: str, headers: typing.Dict[str, str], *, timeout: typing.Union[baml.time.Duration, UNSET] = UNSET) -> WebSocket:
+async def connect(url: str, headers: typing.Dict[str, str], *, timeout: typing.Union[baml.time.Duration, UNSET] = UNSET, _baml: _BamlOptions | None = None) -> WebSocket:
     """Open a WebSocket connection with additional request headers.
-    
+
     # Throws
-    
+
     - `baml.errors.Io` if the connection or the opening handshake fails.
     - `baml.errors.Timeout` if neither completes within `timeout`.
-    
+
     Raises:
         Io, Timeout"""
-async def connect_async(url: str, headers: typing.Dict[str, str], *, timeout: typing.Union[baml.time.Duration, UNSET] = UNSET) -> WebSocket:
+def connect_sync(url: str, headers: typing.Dict[str, str], *, timeout: typing.Union[baml.time.Duration, UNSET] = UNSET, _baml: _BamlOptions | None = None) -> WebSocket:
     """Open a WebSocket connection with additional request headers.
-    
+
     # Throws
-    
+
     - `baml.errors.Io` if the connection or the opening handshake fails.
     - `baml.errors.Timeout` if neither completes within `timeout`.
-    
+
     Raises:
         Io, Timeout"""
 
 
-def _connect(url: str, headers: typing.Dict[str, str], timeout_nanos: int) -> WebSocket:
+async def _connect(url: str, headers: typing.Dict[str, str], timeout_nanos: int, *, _baml: _BamlOptions | None = None) -> WebSocket:
     """Raises:
         Io, Timeout"""
-async def _connect_async(url: str, headers: typing.Dict[str, str], timeout_nanos: int) -> WebSocket:
+def _connect_sync(url: str, headers: typing.Dict[str, str], timeout_nanos: int, *, _baml: _BamlOptions | None = None) -> WebSocket:
     """Raises:
         Io, Timeout"""
 
@@ -157,5 +158,5 @@ __all__ = [
     "WebSocket",
     "CloseEvent",
     "connect",
-    "connect_async",
+    "connect_sync",
 ]

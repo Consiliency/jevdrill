@@ -27,12 +27,14 @@ import pydantic
 
 from ... import ai
 from ... import baml
+from ... import vendor
 
 from baml_bridge import define_function as _define_function
 
 from baml_bridge import BamlStream as Stream
 
 
+E = typing.TypeVar("E")
 T = typing.TypeVar("T")
 
 
@@ -51,14 +53,14 @@ class SseEvent(pydantic.BaseModel):
     id: typing.Optional[str] = None
 
 
-decode_sse_batch       = _define_function("ai.stream.decode_sse_batch", "sync",  ["batch"], binding_name="decode_sse_batch", binding_qualname="decode_sse_batch", binding_module=__name__)
+decode_sse_batch      = _define_function("ai.stream.decode_sse_batch", "async", ["batch"], binding_name="decode_sse_batch", binding_qualname="decode_sse_batch", binding_module=__name__)
 decode_sse_batch.__doc__ = """One `SseStream.next()` batch -> the raw SSE events it contains. Provider
 decoders parse each event's `data` payload with their own envelope classes.
 
 Raises:
     DecodeError, ParseError"""
-decode_sse_batch_async = _define_function("ai.stream.decode_sse_batch", "async", ["batch"], binding_name="decode_sse_batch_async", binding_qualname="decode_sse_batch_async", binding_module=__name__)
-decode_sse_batch_async.__doc__ = """One `SseStream.next()` batch -> the raw SSE events it contains. Provider
+decode_sse_batch_sync = _define_function("ai.stream.decode_sse_batch", "sync",  ["batch"], binding_name="decode_sse_batch_sync", binding_qualname="decode_sse_batch_sync", binding_module=__name__)
+decode_sse_batch_sync.__doc__ = """One `SseStream.next()` batch -> the raw SSE events it contains. Provider
 decoders parse each event's `data` payload with their own envelope classes.
 
 Raises:
@@ -82,7 +84,8 @@ class TurnMeta(pydantic.BaseModel):
     """
     Turn metadata as it arrives on the wire. Providers send stop_reason and
     token counts on different events; each TurnMeta carries what its event had
-    and TurnStream folds non-null fields together (last write wins).
+    and TurnStream folds the non-null values together, count by count (last
+    write wins).
     """
     model_config = pydantic.ConfigDict(
         arbitrary_types_allowed=True,
@@ -90,21 +93,38 @@ class TurnMeta(pydantic.BaseModel):
         populate_by_name=True,
     )
     stop_reason: typing.Optional[ai.content.StopReason] = None
-    input_tokens: typing.Optional[int] = None
-    output_tokens: typing.Optional[int] = None
+    usage: typing.Optional[ai.events.Usage] = None
+    resolved_model: typing.Optional[str] = None
 
 
 class TurnDone(pydantic.BaseModel):
     """
     The provider's explicit end-of-turn marker — the decoded form of `[DONE]`,
     `response.completed`, `message_stop`, a chunk with `finishReason`, …
-    
+
     A decoder for a protocol that HAS such a marker must yield TurnDone when it
     sees it AND its `from_sse` call must pass `require_terminal` (see the
     termination contract at the top of this file); the stream then reports a
     connection that closed early as a failure instead of a complete turn. For a
     protocol with no terminal marker, TurnDone is optional and a socket close
     still completes the turn.
+    """
+    model_config = pydantic.ConfigDict(
+        arbitrary_types_allowed=True,
+        extra="ignore",
+        populate_by_name=True,
+    )
+
+
+class ContentSeen(pydantic.BaseModel):
+    """
+    Non-empty content that is not assistant text: a reasoning or tool-input
+    delta, or a complete tool-call or file part. There is nothing to deliver to
+    the caller, but the model is producing output, which is what
+    `first_token_timeout` and `stream_token_timeout` measure. A decoder yields
+    it for every content-bearing event that produces no TextDelta; events that
+    carry no content (`message_start`, `response.created`, pings, usage-only
+    frames, empty deltas) yield nothing.
     """
     model_config = pydantic.ConfigDict(
         arbitrary_types_allowed=True,
@@ -130,7 +150,7 @@ class TurnStream(pydantic.BaseModel):
     """
     The raw text-delta stream of ONE model turn. Pull-based: nothing is read
     from the wire until `next()` or `final_turn()` is called.
-    
+
     `next()` yields DELTA chunks (each item is only the newly arrived text,
     never the accumulated prefix) and returns Done when the turn is over.
     `final_turn()` drains the rest of the stream and returns the completed
@@ -144,44 +164,104 @@ class TurnStream(pydantic.BaseModel):
     )
     field_event_source: typing.Optional[EventSource] = pydantic.Field(default=None, alias="_event_source")
     field_sse: typing.Optional[baml.http.SseStream] = pydantic.Field(default=None, alias="_sse")
-    field_decode: typing.Optional[typing.Callable[[str], typing.List[Event]]] = pydantic.Field(default=None, alias="_decode")
+    field_decode: typing.Optional[typing.Callable[[str], typing.Union[typing.List[Event], typing.Coroutine[typing.Any, typing.Any, typing.List[Event]]]]] = pydantic.Field(default=None, alias="_decode")
     field_chunks: typing.List[str] = pydantic.Field(alias="_chunks")
     field_cursor: int = pydantic.Field(alias="_cursor")
     field_pending: typing.List[Event] = pydantic.Field(alias="_pending")
     field_pcursor: int = pydantic.Field(alias="_pcursor")
     field_text: str = pydantic.Field(alias="_text")
     field_stop_reason: typing.Optional[ai.content.StopReason] = pydantic.Field(default=None, alias="_stop_reason")
-    field_input_tokens: typing.Optional[int] = pydantic.Field(default=None, alias="_input_tokens")
-    field_output_tokens: typing.Optional[int] = pydantic.Field(default=None, alias="_output_tokens")
+    field_usage: typing.Optional[ai.events.Usage] = pydantic.Field(default=None, alias="_usage")
     field_done: bool = pydantic.Field(alias="_done")
     field_require_terminal: typing.Optional[str] = pydantic.Field(default=None, alias="_require_terminal")
     field_saw_terminal: bool = pydantic.Field(alias="_saw_terminal")
-    field_calls: typing.List[ai.events.LLMCall] = pydantic.Field(alias="_calls")
-    field_wire_call: typing.Optional[ai.events.LLMCall] = pydantic.Field(default=None, alias="_wire_call")
+    field_wire_call: typing.Optional[ai.events.ModelCall] = pydantic.Field(default=None, alias="_wire_call")
+    field_requested_model: typing.Optional[str] = pydantic.Field(default=None, alias="_requested_model")
+    field_resolved_model: typing.Optional[str] = pydantic.Field(default=None, alias="_resolved_model")
+    field_child_turns: typing.List[ai.ModelTurn] = pydantic.Field(alias="_child_turns")
+    field_settled: typing.Optional[ai.ModelTurn] = pydantic.Field(default=None, alias="_settled")
     field_call_started: typing.Optional[baml.time.Instant] = pydantic.Field(default=None, alias="_call_started")
     field_ttft_from: typing.Optional[baml.time.Instant] = pydantic.Field(default=None, alias="_ttft_from")
+    field_first_token_timeout: typing.Optional[baml.time.Duration] = pydantic.Field(default=None, alias="_first_token_timeout")
+    field_stream_token_timeout: typing.Optional[baml.time.Duration] = pydantic.Field(default=None, alias="_stream_token_timeout")
+    field_content_deltas: int = pydantic.Field(alias="_content_deltas")
+    field_token_waited: baml.time.Duration = pydantic.Field(alias="_token_waited")
     field_capture_sse: bool = pydantic.Field(alias="_capture_sse")
-    from_sse       = staticmethod(_define_function("ai.stream.TurnStream.from_sse", "sync",  ["sse", "decode"], ["require_terminal"], binding_name="from_sse", binding_qualname="TurnStream.from_sse", binding_module=__name__))
-    from_sse_async = staticmethod(_define_function("ai.stream.TurnStream.from_sse", "async", ["sse", "decode"], ["require_terminal"], binding_name="from_sse_async", binding_qualname="TurnStream.from_sse_async", binding_module=__name__))
-    from_chunks       = staticmethod(_define_function("ai.stream.TurnStream.from_chunks", "sync",  ["chunks"], binding_name="from_chunks", binding_qualname="TurnStream.from_chunks", binding_module=__name__))
-    from_chunks_async = staticmethod(_define_function("ai.stream.TurnStream.from_chunks", "async", ["chunks"], binding_name="from_chunks_async", binding_qualname="TurnStream.from_chunks_async", binding_module=__name__))
-    from_event_source       = staticmethod(_define_function("ai.stream.TurnStream.from_event_source", "sync",  ["next_event"], binding_name="from_event_source", binding_qualname="TurnStream.from_event_source", binding_module=__name__))
-    from_event_source_async = staticmethod(_define_function("ai.stream.TurnStream.from_event_source", "async", ["next_event"], binding_name="from_event_source_async", binding_qualname="TurnStream.from_event_source_async", binding_module=__name__))
-    _stamp_first_delta_       = _define_function("ai.stream.TurnStream._stamp_first_delta", "sync",  ["self"], binding_name="_stamp_first_delta_", binding_qualname="TurnStream._stamp_first_delta_", binding_module=__name__)
-    _stamp_first_delta__async = _define_function("ai.stream.TurnStream._stamp_first_delta", "async", ["self"], binding_name="_stamp_first_delta__async", binding_qualname="TurnStream._stamp_first_delta__async", binding_module=__name__)
-    _capture_batch_       = _define_function("ai.stream.TurnStream._capture_batch", "sync",  ["self", "batch"], binding_name="_capture_batch_", binding_qualname="TurnStream._capture_batch_", binding_module=__name__)
-    _capture_batch__async = _define_function("ai.stream.TurnStream._capture_batch", "async", ["self", "batch"], binding_name="_capture_batch__async", binding_qualname="TurnStream._capture_batch__async", binding_module=__name__)
-    _finish_       = _define_function("ai.stream.TurnStream._finish", "sync",  ["self"], binding_name="_finish_", binding_qualname="TurnStream._finish_", binding_module=__name__)
-    _finish__async = _define_function("ai.stream.TurnStream._finish", "async", ["self"], binding_name="_finish__async", binding_qualname="TurnStream._finish__async", binding_module=__name__)
-    _check_terminal_       = _define_function("ai.stream.TurnStream._check_terminal", "sync",  ["self"], binding_name="_check_terminal_", binding_qualname="TurnStream._check_terminal_", binding_module=__name__)
-    _check_terminal__async = _define_function("ai.stream.TurnStream._check_terminal", "async", ["self"], binding_name="_check_terminal__async", binding_qualname="TurnStream._check_terminal__async", binding_module=__name__)
-    next       = _define_function("ai.stream.TurnStream.next", "sync",  ["self"], binding_name="next", binding_qualname="TurnStream.next", binding_module=__name__)
-    next_async = _define_function("ai.stream.TurnStream.next", "async", ["self"], binding_name="next_async", binding_qualname="TurnStream.next_async", binding_module=__name__)
-    final_turn       = _define_function("ai.stream.TurnStream.final_turn", "sync",  ["self"], binding_name="final_turn", binding_qualname="TurnStream.final_turn", binding_module=__name__)
-    final_turn_async = _define_function("ai.stream.TurnStream.final_turn", "async", ["self"], binding_name="final_turn_async", binding_qualname="TurnStream.final_turn_async", binding_module=__name__)
+    from_sse      = staticmethod(_define_function("ai.stream.TurnStream.from_sse", "async", ["sse", "decode"], ["require_terminal", "timeout_options", "dispatched"], binding_name="from_sse", binding_qualname="TurnStream.from_sse", binding_module=__name__))
+    from_sse_sync = staticmethod(_define_function("ai.stream.TurnStream.from_sse", "sync",  ["sse", "decode"], ["require_terminal", "timeout_options", "dispatched"], binding_name="from_sse_sync", binding_qualname="TurnStream.from_sse_sync", binding_module=__name__))
+    from_chunks      = staticmethod(_define_function("ai.stream.TurnStream.from_chunks", "async", ["chunks"], binding_name="from_chunks", binding_qualname="TurnStream.from_chunks", binding_module=__name__))
+    from_chunks_sync = staticmethod(_define_function("ai.stream.TurnStream.from_chunks", "sync",  ["chunks"], binding_name="from_chunks_sync", binding_qualname="TurnStream.from_chunks_sync", binding_module=__name__))
+    from_event_source      = staticmethod(_define_function("ai.stream.TurnStream.from_event_source", "async", ["next_event"], ["call"], binding_name="from_event_source", binding_qualname="TurnStream.from_event_source", binding_module=__name__))
+    from_event_source_sync = staticmethod(_define_function("ai.stream.TurnStream.from_event_source", "sync",  ["next_event"], ["call"], binding_name="from_event_source_sync", binding_qualname="TurnStream.from_event_source_sync", binding_module=__name__))
+    _stamp_first_delta_      = _define_function("ai.stream.TurnStream._stamp_first_delta", "async", ["self"], binding_name="_stamp_first_delta_", binding_qualname="TurnStream._stamp_first_delta_", binding_module=__name__)
+    _stamp_first_delta__sync = _define_function("ai.stream.TurnStream._stamp_first_delta", "sync",  ["self"], binding_name="_stamp_first_delta__sync", binding_qualname="TurnStream._stamp_first_delta__sync", binding_module=__name__)
+    _saw_content_      = _define_function("ai.stream.TurnStream._saw_content", "async", ["self"], binding_name="_saw_content_", binding_qualname="TurnStream._saw_content_", binding_module=__name__)
+    _saw_content__sync = _define_function("ai.stream.TurnStream._saw_content", "sync",  ["self"], binding_name="_saw_content__sync", binding_qualname="TurnStream._saw_content__sync", binding_module=__name__)
+    _pull_      = _define_function("ai.stream.TurnStream._pull", "async", ["self", "sse"], binding_name="_pull_", binding_qualname="TurnStream._pull_", binding_module=__name__)
+    _pull__sync = _define_function("ai.stream.TurnStream._pull", "sync",  ["self", "sse"], binding_name="_pull__sync", binding_qualname="TurnStream._pull__sync", binding_module=__name__)
+    _capture_batch_      = _define_function("ai.stream.TurnStream._capture_batch", "async", ["self", "batch"], binding_name="_capture_batch_", binding_qualname="TurnStream._capture_batch_", binding_module=__name__)
+    _capture_batch__sync = _define_function("ai.stream.TurnStream._capture_batch", "sync",  ["self", "batch"], binding_name="_capture_batch__sync", binding_qualname="TurnStream._capture_batch__sync", binding_module=__name__)
+    _finish_      = _define_function("ai.stream.TurnStream._finish", "async", ["self"], binding_name="_finish_", binding_qualname="TurnStream._finish_", binding_module=__name__)
+    _finish__sync = _define_function("ai.stream.TurnStream._finish", "sync",  ["self"], binding_name="_finish__sync", binding_qualname="TurnStream._finish__sync", binding_module=__name__)
+    _check_terminal_      = _define_function("ai.stream.TurnStream._check_terminal", "async", ["self"], binding_name="_check_terminal_", binding_qualname="TurnStream._check_terminal_", binding_module=__name__)
+    _check_terminal__sync = _define_function("ai.stream.TurnStream._check_terminal", "sync",  ["self"], binding_name="_check_terminal__sync", binding_qualname="TurnStream._check_terminal__sync", binding_module=__name__)
+    next      = _define_function("ai.stream.TurnStream.next", "async", ["self"], binding_name="next", binding_qualname="TurnStream.next", binding_module=__name__)
+    next_sync = _define_function("ai.stream.TurnStream.next", "sync",  ["self"], binding_name="next_sync", binding_qualname="TurnStream.next_sync", binding_module=__name__)
+    final_turn      = _define_function("ai.stream.TurnStream.final_turn", "async", ["self"], binding_name="final_turn", binding_qualname="TurnStream.final_turn", binding_module=__name__)
+    final_turn_sync = _define_function("ai.stream.TurnStream.final_turn", "sync",  ["self"], binding_name="final_turn_sync", binding_qualname="TurnStream.final_turn_sync", binding_module=__name__)
+    _settled_turn_      = _define_function("ai.stream.TurnStream._settled_turn", "async", ["self"], binding_name="_settled_turn_", binding_qualname="TurnStream._settled_turn_", binding_module=__name__)
+    _settled_turn__sync = _define_function("ai.stream.TurnStream._settled_turn", "sync",  ["self"], binding_name="_settled_turn__sync", binding_qualname="TurnStream._settled_turn__sync", binding_module=__name__)
+    _settle_      = _define_function("ai.stream.TurnStream._settle", "async", ["self"], binding_name="_settle_", binding_qualname="TurnStream._settle_", binding_module=__name__)
+    _settle__sync = _define_function("ai.stream.TurnStream._settle", "sync",  ["self"], binding_name="_settle__sync", binding_qualname="TurnStream._settle__sync", binding_module=__name__)
 
 
-from_spec       = _define_function("ai.stream.from_spec", "sync",  ["spec"], ["client", "on_event"], binding_name="from_spec", binding_qualname="from_spec", binding_module=__name__, type_params=["T"])
+_overlay_usage      = _define_function("ai.stream._overlay_usage", "async", ["base", "next"], binding_name="_overlay_usage", binding_qualname="_overlay_usage", binding_module=__name__)
+_overlay_usage_sync = _define_function("ai.stream._overlay_usage", "sync",  ["base", "next"], binding_name="_overlay_usage_sync", binding_qualname="_overlay_usage_sync", binding_module=__name__)
+
+
+_token_limit      = _define_function("ai.stream._token_limit", "async", ["limit"], binding_name="_token_limit", binding_qualname="_token_limit", binding_module=__name__)
+_token_limit_sync = _define_function("ai.stream._token_limit", "sync",  ["limit"], binding_name="_token_limit_sync", binding_qualname="_token_limit_sync", binding_module=__name__)
+
+
+_token_timeout_error      = _define_function("ai.stream._token_timeout_error", "async", ["limit", "timeout_type"], binding_name="_token_timeout_error", binding_qualname="_token_timeout_error", binding_module=__name__)
+_token_timeout_error_sync = _define_function("ai.stream._token_timeout_error", "sync",  ["limit", "timeout_type"], binding_name="_token_timeout_error_sync", binding_qualname="_token_timeout_error_sync", binding_module=__name__)
+
+
+class _StreamValue(pydantic.BaseModel, typing.Generic[T]):
+    """
+    The typed partial-value stream returned by an LLM function's `@stream`
+    projection. This is the one canonical host-stream class; tagged handles carry
+    its FQN across FFI so host bridges do not need to hardcode a namespace.
+
+    Partial and final values share one type: a partial is the declared type parsed
+    from the text received so far.
+    """
+    model_config = pydantic.ConfigDict(
+        arbitrary_types_allowed=True,
+        extra="ignore",
+        populate_by_name=True,
+    )
+    value: T
+
+
+class _StreamError(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(
+        arbitrary_types_allowed=True,
+        extra="ignore",
+        populate_by_name=True,
+    )
+    error: typing.Union[ai.errors.InvokeError, vendor.trace.SpanError, baml.panics.Panic]
+
+
+_in_context      = _define_function("ai.stream._in_context", "async", ["body"], binding_name="_in_context", binding_qualname="_in_context", binding_module=__name__, type_params=["T", "E"])
+_in_context_sync = _define_function("ai.stream._in_context", "sync",  ["body"], binding_name="_in_context_sync", binding_qualname="_in_context_sync", binding_module=__name__, type_params=["T", "E"])
+
+
+_context_patch      = _define_function("ai.stream._context_patch", "async", ["caller"], binding_name="_context_patch", binding_qualname="_context_patch", binding_module=__name__)
+_context_patch_sync = _define_function("ai.stream._context_patch", "sync",  ["caller"], binding_name="_context_patch_sync", binding_qualname="_context_patch_sync", binding_module=__name__)
+
+
+from_spec      = _define_function("ai.stream.from_spec", "async", ["spec"], ["client", "on_event"], binding_name="from_spec", binding_qualname="from_spec", binding_module=__name__, type_params=["T"])
 from_spec.__doc__ = """One-turn streaming over a spec: render the spec's prompt exactly as the
 default runner's first turn would, require a streaming-capable client, and
 return the typed partial stream. The compiler-private `Fn@stream` entry
@@ -195,9 +275,9 @@ only checked at runtime (ai.errors.StreamingUnsupported when it cannot
 stream).
 
 Raises:
-    InvalidArgument, Timeout, UnknownError, CompilationError"""
-from_spec_async = _define_function("ai.stream.from_spec", "async", ["spec"], ["client", "on_event"], binding_name="from_spec_async", binding_qualname="from_spec_async", binding_module=__name__, type_params=["T"])
-from_spec_async.__doc__ = """One-turn streaming over a spec: render the spec's prompt exactly as the
+    CompilationError, SpanError, InvalidArgument, Timeout, UnknownError"""
+from_spec_sync = _define_function("ai.stream.from_spec", "sync",  ["spec"], ["client", "on_event"], binding_name="from_spec_sync", binding_qualname="from_spec_sync", binding_module=__name__, type_params=["T"])
+from_spec_sync.__doc__ = """One-turn streaming over a spec: render the spec's prompt exactly as the
 default runner's first turn would, require a streaming-capable client, and
 return the typed partial stream. The compiler-private `Fn@stream` entry
 calls this function; host stream helpers reach that companion through the
@@ -210,27 +290,28 @@ only checked at runtime (ai.errors.StreamingUnsupported when it cannot
 stream).
 
 Raises:
-    InvalidArgument, Timeout, UnknownError, CompilationError"""
+    CompilationError, SpanError, InvalidArgument, Timeout, UnknownError"""
 
 
-Event: typing.TypeAlias = typing.Union[TextDelta, TurnMeta, TurnDone]
+Event: typing.TypeAlias = typing.Union[TextDelta, ContentSeen, TurnMeta, TurnDone]
 
 
-EventSource: typing.TypeAlias = typing.Callable[[], typing.Union[Event, Done]]
+EventSource: typing.TypeAlias = typing.Callable[[], typing.Union[typing.Union[typing.List[Event], Done], typing.Coroutine[typing.Any, typing.Any, typing.Union[typing.List[Event], Done]]]]
 
 
 __all__ = [
     "SseEvent",
     "decode_sse_batch",
-    "decode_sse_batch_async",
+    "decode_sse_batch_sync",
     "TextDelta",
     "TurnMeta",
     "TurnDone",
+    "ContentSeen",
     "Done",
     "TurnStream",
     "Stream",
     "from_spec",
-    "from_spec_async",
+    "from_spec_sync",
     "Event",
     "EventSource",
 ]
@@ -248,8 +329,4 @@ class StreamingClient:
         return types.GenericAlias(cls, args)
 
 
-try:
-    __all__.extend(["StreamingClient"])
-except NameError:
-    __all__ = ["StreamingClient"]
-
+__all__ += ["StreamingClient"]

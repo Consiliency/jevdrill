@@ -38,8 +38,8 @@ def manifest(name):
         "duration_seconds": 1,
         "runner_identity": "fixture",
         "architecture": "fixture",
-        "bridge_version": "0.20.1",
-        "compiler_version": "baml-cli 0.20.1",
+        "bridge_version": "0.28.0",
+        "compiler_version": "baml-cli 0.28.0",
         "tests": {"total": len(assertions), "skipped": 0, "failures": 0, "errors": 0},
         "assertions": assertions,
         "assertions_sha256": runner.command_digest(assertions),
@@ -246,6 +246,61 @@ def test_reduction_runs_only_after_every_native_job_succeeded(phase, native, var
     assert "if" not in steps[reduce]
 
 
+@pytest.mark.parametrize("phase", ["route", "contracts", "host", "learn", "experiment-phase"])
+def test_the_verdict_is_uploaded_only_when_the_reduction_ran(phase):
+    """A verdict file already in the checkout is not this run's (Consiliency/jevdrill#74)."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows" / f"{phase}.yml").read_text())
+    steps = workflow["jobs"]["reduce"]["steps"]
+    reduce = next(
+        index for index, step in enumerate(steps) if "--reduce-only" in step.get("run", "")
+    )
+    assert [step.get("id") for step in steps].count("reduce") == 1
+    assert steps[reduce]["id"] == "reduce"
+    # The upload is the next step, and the job's only one.
+    uploads = [
+        index
+        for index, step in enumerate(steps)
+        if step.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    assert uploads == [reduce + 1]
+    # A blocked verdict fails the reduction and is still uploaded.
+    assert steps[reduce + 1]["if"] == (
+        "${{ !cancelled() && (steps.reduce.outcome == 'success' "
+        "|| steps.reduce.outcome == 'failure') }}"
+    )
+
+
+def test_the_contract_verdict_in_the_checkout_is_removed_before_the_reduction():
+    """It is tracked and says `passed`; an unreadable receipt stops the script before it writes."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows/contracts.yml").read_text())
+    steps = workflow["jobs"]["reduce"]["steps"]
+    reduce = next(index for index, step in enumerate(steps) if step.get("id") == "reduce")
+    assert steps[reduce - 1]["run"] == "rm -f evidence/CONTRACT/verification.json"
+    assert "if" not in steps[reduce - 1]
+
+
+def test_route_selects_the_node_that_contracts_selects():
+    """Both run the shared fixtures through Node (Consiliency/jevdrill#72)."""
+
+    def selected(phase, job):
+        workflow = yaml.safe_load((ROOT / ".github/workflows" / f"{phase}.yml").read_text())
+        steps = workflow["jobs"][job]["steps"]
+        found = [
+            index
+            for index, step in enumerate(steps)
+            if step.get("uses", "").startswith("actions/setup-node@")
+        ]
+        assert len(found) == 1, phase
+        # Before the first use of Node.
+        install = next(index for index, step in enumerate(steps) if step.get("run") == "npm ci")
+        assert found[0] < install, phase
+        return steps[found[0]]
+
+    contracts = selected("contracts", "platform")
+    assert contracts["with"] == {"node-version": "22"}
+    assert selected("route", "native") == contracts
+
+
 def test_verifier_outputs_are_ignored_by_git():
     ignored = (ROOT / ".gitignore").read_text().splitlines()
     assert "evidence/ROUTE/platforms/" in ignored
@@ -287,7 +342,7 @@ def test_collected_identities_keep_test_class_names(tmp_path, monkeypatch):
                 "</testsuite></testsuites>"
             )
             return runner.subprocess.CompletedProcess(args, 0, b"passed", b"")
-        return runner.subprocess.CompletedProcess(args, 0, stdout="baml-cli 0.20.1\n")
+        return runner.subprocess.CompletedProcess(args, 0, stdout="baml-cli 0.28.0\n")
 
     monkeypatch.setattr(runner, "commands_for", commands_for)
     monkeypatch.setattr(runner.subprocess, "run", run)
@@ -531,7 +586,7 @@ def test_collection_timeout_retains_progress_and_stack_trace(
             raise runner.subprocess.TimeoutExpired(
                 args, 600, output=b"last-test-name\n", stderr=b"stalled-test-stack\n"
             )
-        return runner.subprocess.CompletedProcess(args, 0, stdout="baml-cli 0.20.1\n")
+        return runner.subprocess.CompletedProcess(args, 0, stdout="baml-cli 0.28.0\n")
 
     monkeypatch.setattr(runner.subprocess, "run", run)
     result = runner.collect(tmp_path)
@@ -615,6 +670,29 @@ def test_reducer_rejects_one_missing_privacy_parameter(evidence_root, control):
     )
 
 
+@pytest.mark.parametrize(
+    "control",
+    [
+        "tests/contracts/test_discovery_contracts.py::test_discovery_contract_parity",
+        "tests/verification/test_route_phase.py::test_reducer_rejects_four_criterion_coverage",
+    ],
+)
+def test_reducer_rejects_a_case_the_declared_count_does_not_have(evidence_root, control):
+    """A count that is only a lower bound goes stale unnoticed (Consiliency/jevdrill#71)."""
+
+    def errors(row):
+        return runner.reduce_manifests(
+            [row], "fixture", evidence_root, required_platforms={("Linux", "3.14")}
+        )
+
+    row = manifest("Linux")
+    assert errors(row) == []
+    row["assertions"].append({"node_id": control + "[one-more]", "outcome": "passed"})
+    row["tests"]["total"] += 1
+    row["assertions_sha256"] = runner.command_digest(row["assertions"])
+    assert errors(row) == ["more cases than the declared control: " + control]
+
+
 def test_input_binding_includes_nested_pinned_patch(evidence_root):
     path = evidence_root / "baml_src/ns_typesafe_patch/ns_internal/jev.baml"
     path.parent.mkdir(parents=True)
@@ -663,7 +741,7 @@ def test_windows_collection_overlaps_checks_without_resetting_deadline(
             static_entered.set()
             assert tests_entered.wait(2), "independent checks did not overlap"
         else:
-            return runner.subprocess.CompletedProcess(args, 0, stdout="baml-cli 0.20.1\n")
+            return runner.subprocess.CompletedProcess(args, 0, stdout="baml-cli 0.28.0\n")
         return runner.subprocess.CompletedProcess(args, 0, b"passed", b"")
 
     monkeypatch.setattr(runner.subprocess, "run", run)
@@ -674,3 +752,27 @@ def test_windows_collection_overlaps_checks_without_resetting_deadline(
     assert checks["lint"]["exit_code"] == 0
     assert checks["cold_cli"]["response_status"] == "ready"
     assert checks["tests"]["exit_code"] == (125 if test_timeout else 0)
+
+
+@pytest.mark.parametrize(("spent", "allowed"), [(1, 30), (590, 10), (601, 0.001)])
+def test_the_compiler_probe_stays_inside_the_ten_minutes(tmp_path, monkeypatch, spent, allowed):
+    """Collection is bounded to ten minutes, its last command included (Consiliency/jevdrill#67)."""
+    clock = [100.0]
+    probes = []
+    fixture = tmp_path / "tests/contracts/fixtures/route-application.json"
+    fixture.parent.mkdir(parents=True)
+    fixture.write_text('[{"payload": {}}]')
+    commands = {"lint": ["static-command"]}
+    monkeypatch.setattr(runner, "commands_for", lambda *a, **k: commands)
+    monkeypatch.setattr(runner.time, "monotonic", lambda: clock[0])
+
+    def run(args, **kwargs):
+        if args == commands["lint"]:
+            clock[0] += spent
+            return runner.subprocess.CompletedProcess(args, 0, b"passed", b"")
+        probes.append((args[1:], kwargs["timeout"]))
+        return runner.subprocess.CompletedProcess(args, 0, stdout="baml-cli 0.28.0\n")
+
+    monkeypatch.setattr(runner.subprocess, "run", run)
+    assert runner.collect(tmp_path)["compiler_version"] == "baml-cli 0.28.0"
+    assert probes == [(["--version"], allowed)]

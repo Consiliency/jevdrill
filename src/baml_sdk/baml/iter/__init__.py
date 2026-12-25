@@ -28,25 +28,30 @@ import pydantic
 from baml_bridge import define_function as _define_function
 
 
+A = typing.TypeVar("A")
+B = typing.TypeVar("B")
 E = typing.TypeVar("E")
 E2 = typing.TypeVar("E2")
 E3 = typing.TypeVar("E3")
 I = typing.TypeVar("I")
+K = typing.TypeVar("K")
 R = typing.TypeVar("R")
 T = typing.TypeVar("T")
+U = typing.TypeVar("U")
+V = typing.TypeVar("V")
 
 
 class Done(pydantic.BaseModel):
     """
     The sentinel `baml.iter.Iterator.next` returns when there are no elements
     left.
-    
+
     `next` returns `Self.Item | Done` rather than `Self.Item?` because an
     iterator's item type may itself be nullable: an iterator over `string?` has
     to be able to yield a stored `null` without that being read as the end of
     the sequence. A separate sentinel *type* keeps the two apart, and `match`
     tells them apart by type rather than by value.
-    
+
     It carries no data — every `Done` is interchangeable — so it is written
     `Done {}` at a construction site.
     """
@@ -57,17 +62,45 @@ class Done(pydantic.BaseModel):
     )
 
 
-flatten       = _define_function("baml.iter.flatten", "sync",  ["src"], binding_name="flatten", binding_qualname="flatten", binding_module=__name__, type_params=["R", "E", "E3", "I"])
-flatten_async = _define_function("baml.iter.flatten", "async", ["src"], binding_name="flatten_async", binding_qualname="flatten_async", binding_module=__name__, type_params=["R", "E", "E3", "I"])
+flatten      = _define_function("baml.iter.flatten", "async", ["src"], binding_name="flatten", binding_qualname="flatten", binding_module=__name__, type_params=["R", "E", "E3", "I"])
+flatten_sync = _define_function("baml.iter.flatten", "sync",  ["src"], binding_name="flatten_sync", binding_qualname="flatten_sync", binding_module=__name__, type_params=["R", "E", "E3", "I"])
+
+
+unzip      = _define_function("baml.iter.unzip", "async", ["source"], binding_name="unzip", binding_qualname="unzip", binding_module=__name__, type_params=["A", "B", "E"])
+unzip_sync = _define_function("baml.iter.unzip", "sync",  ["source"], binding_name="unzip_sync", binding_qualname="unzip_sync", binding_module=__name__, type_params=["A", "B", "E"])
+
+
+class Enumerate(pydantic.BaseModel, typing.Generic[T, E]):
+    """The lazy adapter returned by `Iterable.enumerate`."""
+    model_config = pydantic.ConfigDict(
+        arbitrary_types_allowed=True,
+        extra="ignore",
+        populate_by_name=True,
+    )
+    source: typing.Any
+    index: int
+
+
+class Zip(pydantic.BaseModel, typing.Generic[T, U, E, E2]):
+    """The lazy adapter returned by `Iterable.zip`."""
+    model_config = pydantic.ConfigDict(
+        arbitrary_types_allowed=True,
+        extra="ignore",
+        populate_by_name=True,
+    )
+    left: typing.Any
+    right: typing.Any
+    pending: typing.Union[T, Done]
+    done: bool
 
 
 class ArrayIterator(pydantic.BaseModel, typing.Generic[T]):
     """
     The iterator implementation for an array.
-    
+
     Walks `arr` from `idx` forward, one element per `next`. This is what
     `T[].iter()` — and therefore `for (x in xs)` over an array — produces.
-    
+
     The array is referenced, not copied, so changes made to it while iterating
     are visible: the length is re-read on every `next`, so appending extends the
     iteration and truncating below `idx` ends it.
@@ -83,24 +116,41 @@ class ArrayIterator(pydantic.BaseModel, typing.Generic[T]):
     )
     arr: typing.List[T]
     idx: int
-    new       = staticmethod(_define_function("baml.iter.ArrayIterator.new", "sync",  ["arr"], binding_name="new", binding_qualname="ArrayIterator.new", binding_module=__name__))
-    new_async = staticmethod(_define_function("baml.iter.ArrayIterator.new", "async", ["arr"], binding_name="new_async", binding_qualname="ArrayIterator.new_async", binding_module=__name__))
+    new      = staticmethod(_define_function("baml.iter.ArrayIterator.new", "async", ["arr"], binding_name="new", binding_qualname="ArrayIterator.new", binding_module=__name__))
+    new_sync = staticmethod(_define_function("baml.iter.ArrayIterator.new", "sync",  ["arr"], binding_name="new_sync", binding_qualname="ArrayIterator.new_sync", binding_module=__name__))
+
+
+class MapIterator(pydantic.BaseModel, typing.Generic[K, V]):
+    """
+    The lazy insertion-ordered iterator returned by `Map.entries` and map
+    iteration. It holds the map by reference and reads only the next pair on
+    each pull. The caller must prevent writes during traversal; mutation can
+    change which entries are visited. As with other iterators, pulls must be
+    sequential, including across tasks.
+    """
+    model_config = pydantic.ConfigDict(
+        arbitrary_types_allowed=True,
+        extra="ignore",
+        populate_by_name=True,
+    )
+    source: typing.Dict[K, V]
+    index: int
 
 
 class Range(pydantic.BaseModel):
     """
     An iterator over the integers from `min` up to but excluding `max`.
-    
+
     The upper bound is exclusive, so `Range.new(0, 3)` yields `0`, `1`, `2`.
     With a `step` other than `1` it yields `min`, `min + step`, `min + 2*step`,
     … while the value is still below `max`; the bound is a stopping condition,
     not a value that has to be landed on.
-    
+
     The end test is always `i < max`, so with `min < max` a non-positive `step`
     never terminates — see `new` — and there is no descending range.
-    
-    Advancing past `int.max_value()` raises `baml.panics.IntegerOverflow`, as
-    the underlying `+` would.
+
+    A positive `step` that would carry the next value past `int.max_value()`
+    ends the range instead of wrapping around to negative values.
 
     Attributes:
         i: The next value to yield.
@@ -115,18 +165,18 @@ class Range(pydantic.BaseModel):
     i: int
     max: int
     step: int
-    new       = staticmethod(_define_function("baml.iter.Range.new", "sync",  ["min", "max"], ["step"], binding_name="new", binding_qualname="Range.new", binding_module=__name__))
-    new_async = staticmethod(_define_function("baml.iter.Range.new", "async", ["min", "max"], ["step"], binding_name="new_async", binding_qualname="Range.new_async", binding_module=__name__))
+    new      = staticmethod(_define_function("baml.iter.Range.new", "async", ["min", "max"], ["step"], binding_name="new", binding_qualname="Range.new", binding_module=__name__))
+    new_sync = staticmethod(_define_function("baml.iter.Range.new", "sync",  ["min", "max"], ["step"], binding_name="new_sync", binding_qualname="Range.new_sync", binding_module=__name__))
 
 
 class Repeat(pydantic.BaseModel, typing.Generic[T]):
     """
     An iterator that returns the same value a specified number of times.
-    
+
     It yields the *same* value, not a copy of it: repeating a class instance
     hands out one shared instance, so mutating a yielded element is visible
     through every other one. Pair it with `map` when each round needs its own.
-    
+
     A negative `count` means "forever", which is the default — bound it with
     `baml.iter.Iterator.take` before consuming it.
 
@@ -141,18 +191,18 @@ class Repeat(pydantic.BaseModel, typing.Generic[T]):
     )
     value: T
     count: int
-    new       = staticmethod(_define_function("baml.iter.Repeat.new", "sync",  ["value"], ["count"], binding_name="new", binding_qualname="Repeat.new", binding_module=__name__))
-    new_async = staticmethod(_define_function("baml.iter.Repeat.new", "async", ["value"], ["count"], binding_name="new_async", binding_qualname="Repeat.new_async", binding_module=__name__))
+    new      = staticmethod(_define_function("baml.iter.Repeat.new", "async", ["value"], ["count"], binding_name="new", binding_qualname="Repeat.new", binding_module=__name__))
+    new_sync = staticmethod(_define_function("baml.iter.Repeat.new", "sync",  ["value"], ["count"], binding_name="new_sync", binding_qualname="Repeat.new_sync", binding_module=__name__))
 
 
 class Map(pydantic.BaseModel, typing.Generic[T, R, E, E2]):
     """
     The iterator `baml.iter.Iterator.map` returns.
-    
+
     Each `next` pulls one element from `source` and hands it to `func`, so the
     result has exactly as many elements as the source and `func` runs once per
     element pulled.
-    
+
     Like the other adapter classes here it is built by its method — `map`
     returns it behind the `Iterator` interface — and there is rarely a reason to
     name it directly.
@@ -167,13 +217,13 @@ class Map(pydantic.BaseModel, typing.Generic[T, R, E, E2]):
         populate_by_name=True,
     )
     source: typing.Any
-    func: typing.Callable[[T], R]
+    func: typing.Callable[[T], typing.Union[R, typing.Coroutine[typing.Any, typing.Any, R]]]
 
 
 class Filter(pydantic.BaseModel, typing.Generic[T, E, E2]):
     """
     The iterator `baml.iter.Iterator.filter` returns.
-    
+
     Each `next` pulls from `source` until `predicate` accepts an element or the
     source runs out, so a single `next` may consume many elements and call the
     predicate many times.
@@ -188,13 +238,13 @@ class Filter(pydantic.BaseModel, typing.Generic[T, E, E2]):
         populate_by_name=True,
     )
     source: typing.Any
-    predicate: typing.Callable[[T], bool]
+    predicate: typing.Callable[[T], typing.Union[bool, typing.Coroutine[typing.Any, typing.Any, bool]]]
 
 
 class FilterMap(pydantic.BaseModel, typing.Generic[T, R, E, E2]):
     """
     The iterator `baml.iter.Iterator.filter_map` returns.
-    
+
     Each `next` pulls from `source` until `func` returns a non-null result or
     the source runs out, yielding that result. A `null` from `func` skips the
     element rather than being yielded.
@@ -209,13 +259,13 @@ class FilterMap(pydantic.BaseModel, typing.Generic[T, R, E, E2]):
         populate_by_name=True,
     )
     source: typing.Any
-    func: typing.Callable[[T], typing.Optional[R]]
+    func: typing.Callable[[T], typing.Union[typing.Optional[R], typing.Coroutine[typing.Any, typing.Any, typing.Optional[R]]]]
 
 
 class FlatMap(pydantic.BaseModel, typing.Generic[T, R, E, E2, E3]):
     """
     The iterator `baml.iter.Iterator.flat_map` returns.
-    
+
     Keeps at most one inner iterator live at a time: while `inner` is an
     iterator, elements come from it; when it runs out, `inner` is reset to
     `Done` and the next outer element is mapped to a fresh one. Outer elements
@@ -234,14 +284,14 @@ class FlatMap(pydantic.BaseModel, typing.Generic[T, R, E, E2, E3]):
         populate_by_name=True,
     )
     source: typing.Any
-    func: typing.Callable[[T], typing.Any]
+    func: typing.Callable[[T], typing.Union[typing.Any, typing.Coroutine[typing.Any, typing.Any, typing.Any]]]
     inner: typing.Union[typing.Any, Done]
 
 
 class Flatten(pydantic.BaseModel, typing.Generic[I, R, E, E3]):
     """
     The iterator `baml.iter.flatten` returns.
-    
+
     The same one-inner-iterator-at-a-time structure as `baml.iter.FlatMap`,
     minus the mapping step: each outer element is already iterable, so it is
     asked for its own iterator directly.
@@ -263,12 +313,12 @@ class Flatten(pydantic.BaseModel, typing.Generic[I, R, E, E3]):
 class Peekable(pydantic.BaseModel, typing.Generic[T, E]):
     """
     The iterator `baml.iter.Iterator.peekable` returns.
-    
+
     Wraps a source with room for one look-ahead element, so a caller can decide
     what to do with an element before committing to consuming it. The buffer
     holds at most one item, filled by `peek` and drained by the following
     `next`.
-    
+
     `has_buffer` is a separate flag rather than a `Done` in `buffer` because
     `Done` is also a legitimate buffered answer: a `peek` at the end of the
     source has to be remembered as "peeked, and the answer was `Done`".
@@ -287,14 +337,14 @@ class Peekable(pydantic.BaseModel, typing.Generic[T, E]):
     source: typing.Any
     buffer: typing.Union[T, Done]
     has_buffer: bool
-    peek       = _define_function("baml.iter.Peekable.peek", "sync",  ["self"], binding_name="peek", binding_qualname="Peekable.peek", binding_module=__name__, class_type_params=["T", "E"])
-    peek_async = _define_function("baml.iter.Peekable.peek", "async", ["self"], binding_name="peek_async", binding_qualname="Peekable.peek_async", binding_module=__name__, class_type_params=["T", "E"])
+    peek      = _define_function("baml.iter.Peekable.peek", "async", ["self"], binding_name="peek", binding_qualname="Peekable.peek", binding_module=__name__, class_type_params=["T", "E"])
+    peek_sync = _define_function("baml.iter.Peekable.peek", "sync",  ["self"], binding_name="peek_sync", binding_qualname="Peekable.peek_sync", binding_module=__name__, class_type_params=["T", "E"])
 
 
 class StepBy(pydantic.BaseModel, typing.Generic[T, E]):
     """
     The iterator `baml.iter.Iterator.step_by` returns.
-    
+
     The first `next` simply forwards to the source; every later one discards
     `n - 1` elements before forwarding, which is what makes the yielded
     positions `0`, `n`, `2n`, … The discarded elements are still pulled, so they
@@ -319,7 +369,7 @@ class StepBy(pydantic.BaseModel, typing.Generic[T, E]):
 class Chain(pydantic.BaseModel, typing.Generic[T, E, E2]):
     """
     The iterator `baml.iter.Iterator.chain` returns.
-    
+
     Drains `first`, then `other`. The switch is one-way: once `first` has
     reported the end it is never asked again, even if it could later produce
     more.
@@ -342,7 +392,7 @@ class Chain(pydantic.BaseModel, typing.Generic[T, E, E2]):
 class Take(pydantic.BaseModel, typing.Generic[T, E]):
     """
     The iterator `baml.iter.Iterator.take` returns.
-    
+
     Yields until either the budget or the source runs out, then latches: once
     `remaining` reaches zero the source is never advanced again. A slot is spent
     only after the source has actually yielded, so a `next` that throws and is
@@ -364,7 +414,7 @@ class Take(pydantic.BaseModel, typing.Generic[T, E]):
 class Skip(pydantic.BaseModel, typing.Generic[T, E]):
     """
     The iterator `baml.iter.Iterator.skip` returns.
-    
+
     The first `next` discards `remaining` elements before yielding anything;
     after that it forwards to the source unchanged. As with `baml.iter.Take`, a
     skip is counted only once the source has actually yielded, so a `next` that
@@ -387,7 +437,7 @@ class Skip(pydantic.BaseModel, typing.Generic[T, E]):
 class TakeWhile(pydantic.BaseModel, typing.Generic[T, E, E2]):
     """
     The iterator `baml.iter.Iterator.take_while` returns.
-    
+
     Yields the leading run of elements the predicate accepts, then latches: the
     element that fails is consumed from the source but not yielded, and the
     source is never advanced again.
@@ -404,14 +454,14 @@ class TakeWhile(pydantic.BaseModel, typing.Generic[T, E, E2]):
         populate_by_name=True,
     )
     source: typing.Any
-    predicate: typing.Callable[[T], bool]
+    predicate: typing.Callable[[T], typing.Union[bool, typing.Coroutine[typing.Any, typing.Any, bool]]]
     done: bool
 
 
 class SkipWhile(pydantic.BaseModel, typing.Generic[T, E, E2]):
     """
     The iterator `baml.iter.Iterator.skip_while` returns.
-    
+
     Discards the leading run of elements the predicate accepts, yields the first
     one it rejects, and forwards everything after that without consulting the
     predicate again.
@@ -427,15 +477,20 @@ class SkipWhile(pydantic.BaseModel, typing.Generic[T, E, E2]):
         populate_by_name=True,
     )
     source: typing.Any
-    predicate: typing.Callable[[T], bool]
+    predicate: typing.Callable[[T], typing.Union[bool, typing.Coroutine[typing.Any, typing.Any, bool]]]
     skipping: bool
 
 
 __all__ = [
     "Done",
     "flatten",
-    "flatten_async",
+    "flatten_sync",
+    "unzip",
+    "unzip_sync",
+    "Enumerate",
+    "Zip",
     "ArrayIterator",
+    "MapIterator",
     "Range",
     "Repeat",
     "Map",
@@ -478,8 +533,4 @@ class Iterator:
         return types.GenericAlias(cls, args)
 
 
-try:
-    __all__.extend(["Iterable", "Iterator"])
-except NameError:
-    __all__ = ["Iterable", "Iterator"]
-
+__all__ += ["Iterable", "Iterator"]

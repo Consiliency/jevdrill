@@ -15,6 +15,7 @@ import contextlib
 import errno
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import platform
@@ -1071,6 +1072,8 @@ _TEST_ID = re.compile(
 # Given to every git call of the cleanness check: no file-system monitor, which a checkout's own
 # configuration could name as a command to run.
 GIT_SAFE_OPTIONS = ("-c", "core.fsmonitor=false")
+# The bound of each of those calls, git's output included.
+GIT_CALL_SECONDS = 30
 
 
 def git_config_digest(root):
@@ -1129,23 +1132,24 @@ def checkout_state(root, env, expected_config=None):
     `expected_config` is given (the second reading) and the configuration has changed since,
     `git status` is not run at all, so that nothing a collection added to the configuration (a
     filter, say) can run, and the checkout is not reported clean.
+
+    Each call is a child of `_run`: what git started is stopped with it as far as ProcessTree finds
+    it, and cannot keep the collection waiting for git's output. A call past its bound, or a
+    failed one, reads as None.
     """
     with tempfile.TemporaryDirectory(prefix="jevdrill-git-home-") as home:
         git_env = git_environment(env, home)
 
         def git(*args):
-            try:
-                result = subprocess.run(
-                    ["git", *GIT_SAFE_OPTIONS, "-C", str(root), *args],
-                    capture_output=True,
-                    text=True,
-                    env=git_env,
-                    timeout=30,
-                    check=False,
-                )
-            except OSError, subprocess.SubprocessError:
-                return None
-            return result.stdout.strip() if result.returncode == 0 else None
+            code, output, _ = _run(
+                ["git", *GIT_SAFE_OPTIONS, "-C", str(root), *args],
+                cwd=None,
+                env=git_env,
+                timeout=GIT_CALL_SECONDS,
+                stderr=subprocess.DEVNULL,
+            )
+            # Decoded as `subprocess` decodes text: the locale's encoding, any line ending.
+            return io.TextIOWrapper(io.BytesIO(output)).read().strip() if code == 0 else None
 
         effective = git("config", "--list", "--show-origin", "--includes", "-z")
         files = git_config_digest(root)
@@ -1166,12 +1170,47 @@ def checkout_state(root, env, expected_config=None):
     }
 
 
+# The macOS launch case's private directory (research/evaluation/host/test_bridge_probe.py), which
+# is always made under /tmp, whatever temporary directory the collection uses.
+_MACOS_CASE_DIRECTORY = re.compile(r"(?<![\w.-])(?:/private)?/tmp/jd8-\w+")
+
+
+def redaction_prefixes(*locations):
+    """Each location's text forms with the name that replaces them, the longest form first.
+
+    A location is given as (path or None, name). Its forms are the path as given and with its
+    links resolved, with this platform's separators and with forward slashes, and each of these
+    with its backslashes doubled, as `repr` prints a Windows path, and doubled again, as a
+    traceback prints text that already holds one. A form two locations share takes the first's name.
+    """
+    forms: dict[str, str] = {}
+    for location, name in locations:
+        if not location:
+            continue
+        for path in (Path(location), Path(os.path.realpath(location))):
+            for text in (str(path), path.as_posix()):
+                for escapes in (1, 2, 4):
+                    forms.setdefault(text.replace("\\", "\\" * escapes), name)
+    return sorted(forms.items(), key=lambda item: -len(item[0]))
+
+
 def _redacted(value, prefixes):
+    """`value` with every path form in `prefixes`, and the macOS case's directory, replaced in
+    each text it holds, dictionary keys included. Keys that become equal are numbered."""
     if isinstance(value, dict):
-        return {key: _redacted(item, prefixes) for key, item in value.items()}
+        result = {}
+        for key, item in value.items():
+            name = redacted = _redacted(key, prefixes)
+            count = 1
+            while name in result:
+                count += 1
+                name = f"{redacted} ({count})"
+            result[name] = _redacted(item, prefixes)
+        return result
     if isinstance(value, list):
         return [_redacted(item, prefixes) for item in value]
     if isinstance(value, str):
+        value = _MACOS_CASE_DIRECTORY.sub("<macos-case>", value)
         for prefix, name in prefixes:
             value = value.replace(prefix, name)
     return value
@@ -1267,7 +1306,8 @@ class ProcessTree:
         try:
             result = subprocess.run(
                 ["taskkill", "/F", "/T", "/PID", str(self.child.pid)],
-                capture_output=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
                 env=_system_environment(),
                 timeout=30,
                 check=False,
@@ -1414,14 +1454,15 @@ def _await_exit(child, timeout):
     child.wait(timeout=timeout)
 
 
-def _run(command, *, cwd, env, timeout, capture=True, launched=None):
+def _run(command, *, cwd, env, timeout, capture=True, launched=None, stderr=subprocess.STDOUT):
     """Run one child once: (exit code, output, whether its deadline expired). No retry.
 
     When the child returns or its deadline expires, every process it started is stopped
     (ProcessTree). Output goes to a temporary file, not a pipe, so that a descendant still
     holding it cannot keep the collection waiting; with `capture=False` it goes to this
     process's own output instead. A child whose bound is already spent is not started.
-    `launched`, when given, receives the argument list exactly as it was launched.
+    `launched`, when given, receives the argument list exactly as it was launched. The captured
+    output holds the error stream too, unless `stderr` sends that elsewhere.
     """
     if timeout <= 0:
         return 125, b"TimeoutExpired\nthe bound was reached before this child started\n", True
@@ -1433,7 +1474,7 @@ def _run(command, *, cwd, env, timeout, capture=True, launched=None):
                 cwd=cwd,
                 env=env,
                 stdout=sink if capture else None,
-                stderr=subprocess.STDOUT if capture else None,
+                stderr=stderr if capture else None,
                 **ProcessTree.POPEN_OPTIONS,
             )
         except OSError as error:
@@ -1642,21 +1683,13 @@ def collect(root, companion_root):
             witness = json.loads(witness_path.read_text(encoding="utf-8"))
         except OSError, ValueError:
             witness = None
-        prefixes = sorted(
-            {
-                (str(path), name)
-                for location, name in (
-                    (tmp, "<temporary>"),
-                    (os.environ.get("RUNNER_TEMP"), "<runner-temp>"),
-                    (tempfile.gettempdir(), "<system-temp>"),
-                    (companion_root, "<companion>"),
-                    (root, "<jevdrill>"),
-                    (Path.home(), "<home>"),
-                )
-                if location
-                for path in (Path(location), Path(location).as_posix())
-            },
-            key=lambda item: -len(item[0]),
+        prefixes = redaction_prefixes(
+            (tmp, "<temporary>"),
+            (os.environ.get("RUNNER_TEMP"), "<runner-temp>"),
+            (tempfile.gettempdir(), "<system-temp>"),
+            (companion_root, "<companion>"),
+            (root, "<jevdrill>"),
+            (Path.home(), "<home>"),
         )
         witness = _redacted(witness, prefixes)
         discovery = (witness or {}).get("companion_discovery")

@@ -5,7 +5,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from jevdrill.costing import AttemptCost
-from jevdrill.routing import candidate_fingerprint, select_plan
+from jevdrill.routing import candidate_fingerprint, fixed_exclusion_reasons, select_plan
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -139,3 +139,17 @@ def test_policy_ordering_cannot_override_eligibility_and_pins_model_revision():
         select_plan(payload, [ordinary, preferred], policy=policy)["error_code"]
         == "policy_candidate_changed"
     )
+
+
+def test_fixed_exclusions_do_not_depend_on_judged_quality():
+    payload = request()
+    estimate = AttemptCost(Decimal(0), None, None, "USD", "r")
+    for changes, fixed in (({}, []), ({"available": False}, ["unavailable"])):
+        for quality in (None, False, True):
+            row = candidate() | changes | {"quality_sufficient": quality}
+            assert fixed_exclusion_reasons(payload, row, estimate) == fixed
+            reasons = fixed + ([] if quality else ["quality_unknown_or_insufficient"])
+            exclusions = select_plan(payload, [row], estimate)["details"]["exclusions"]
+            assert [item["reasons"] for item in exclusions] == (
+                [sorted(reasons)] if reasons else []
+            )

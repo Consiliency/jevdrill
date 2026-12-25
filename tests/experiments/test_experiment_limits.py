@@ -30,6 +30,7 @@ from jevdrill.integrations import development as development_module
 from jevdrill.integrations import experiments as container_module
 from jevdrill.storage import SQLiteStorage
 from tests.application.test_experiments import proposal as queue_proposal
+from tests.clock import still_clock
 from tests.experiments.test_development import Container
 from tests.experiments.test_development import development as development  # noqa: PLC0414
 from tests.experiments.test_development import provider as provider  # noqa: PLC0414
@@ -44,10 +45,10 @@ RESERVED = 600_000  # What the fixture host reserves for one run, in microdollar
 DOCKER_INFO = ["docker", "info", "--format", "{{json .}}"]
 ENGINE = {"OSType": "linux", "NCPU": 2, "MemTotal": 2 * GIB}
 # Each fault and the reason `DevelopmentRunner.prepare` gives for it. The reasons `_runtime` states
-# itself pass through (four are here, one of them for a `docker info` that times out, and the fifth
-# is in `PROBE_REASONS`), and so does an error the container probe raises itself; a missing
-# `docker` and output that is not JSON read `development_runtime_unavailable`, and so does a
-# timeout that the container probe raises (a test of its own, below).
+# itself pass through (one more is in `PROBE_REASONS`), and so does an error the container probe
+# raises itself; a missing `docker` and output that is not JSON or is malformed (below) read
+# `development_runtime_unavailable`, and so does a timeout that the container probe raises (a test
+# of its own, below).
 RUNTIME_FAULTS = {
     "not_linux": "development_linux_worker_required",
     "docker_missing": "development_runtime_unavailable",
@@ -56,6 +57,44 @@ RUNTIME_FAULTS = {
     "docker_prints_no_json": "development_runtime_unavailable",
     "engine_not_linux": "development_resources_unavailable",
     "probe_fails": "development_container_unavailable",
+}
+# Docker engine details must be an object with a text OS type and integer resource counts.
+MALFORMED_ENGINES = {
+    "null": None,
+    "boolean": True,
+    "number": 2,
+    "string": "linux",
+    "array": [ENGINE],
+    "empty_array": [],
+    "low_cpu_and_malformed_memory": ENGINE | {"NCPU": 1, "MemTotal": None},
+    "null_os": ENGINE | {"OSType": None},
+    "number_os": ENGINE | {"OSType": 5},
+} | {
+    f"{name}_{label}": ENGINE | {name: value}
+    for name in ("NCPU", "MemTotal")
+    for label, value in {
+        "null": None,
+        "true": True,
+        "false": False,
+        "string": str(4 * GIB),
+        "array": [4 * GIB],
+        "object": {"value": 4 * GIB},
+        "whole_float": float(4 * GIB),
+        "fraction": 4 * GIB + 0.5,
+        "nan": float("nan"),
+        "infinity": float("inf"),
+        "minus_infinity": float("-inf"),
+    }.items()
+}
+# Well-formed engines that are not enough: these keep `development_resources_unavailable`.
+INSUFFICIENT_ENGINES = {
+    "empty": {},
+    "no_os": {name: ENGINE[name] for name in ("NCPU", "MemTotal")},
+    "no_cpus": {name: ENGINE[name] for name in ("OSType", "MemTotal")},
+    "no_memory": {name: ENGINE[name] for name in ("OSType", "NCPU")},
+    "one_cpu": ENGINE | {"NCPU": 1},
+    "a_byte_short": ENGINE | {"MemTotal": 2 * GIB - 1},
+    "not_linux_and_malformed": {"OSType": "windows", "NCPU": "2", "MemTotal": None},
 }
 # What the container probe returns when it does not complete in time or at all
 # (`integrations/experiments.py`). `PROBE_REASONS` holds the reason `_runtime` gives for each.
@@ -541,6 +580,64 @@ def test_prepare_refused_without_a_container_runtime(development, monkeypatch, f
     faults.clear()
     platform.platform = "linux"
     assert runner.prepare(experiment, deadline)["context_available"] is True
+    assert observed["requests"] == [] and others == []
+
+
+@pytest.mark.parametrize(
+    ("stdout", "reason"),
+    [
+        pytest.param(
+            b"[" * 100_000 + b"]" * 100_000,
+            "development_runtime_unavailable",
+            id="deeply_nested",
+        ),
+    ]
+    + [
+        pytest.param(json.dumps(engine).encode(), reason, id=name)
+        for engines, reason in (
+            (MALFORMED_ENGINES, "development_runtime_unavailable"),
+            (INSUFFICIENT_ENGINES, "development_resources_unavailable"),
+        )
+        for name, engine in engines.items()
+    ],
+)
+def test_docker_info_that_is_malformed_or_insufficient_is_refused_before_the_probe(
+    development, monkeypatch, stdout, reason
+):
+    """Consiliency/jevdrill#200. Refuse malformed output and inadequate engines before probing."""
+    service, runner, request, proposal, _, now, observed = development
+    assert type(runner.container) is Container and runner.base_url.startswith("http://127.0.0.1:")
+    del runner._runtime  # The fixture's replacement; the product's own check runs below.
+    experiment = proposal["proposal"]["experiment"]
+    deadline = now[0] + experiment["limits"]["max_duration_ms"]
+    calls, probes, others = [], [], []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if command != DOCKER_INFO:
+            pytest.fail("a process other than `docker info` was started")
+        return SimpleNamespace(returncode=0, stdout=stdout)
+
+    def popen(*args, **kwargs):
+        others.append(args)
+        pytest.fail("a process other than `docker info` was started")
+
+    def probe(source, inputs, *args, **kwargs):
+        probes.append(inputs)
+        return {"status": "completed", "answers": [1]}
+
+    monkeypatch.setattr(development_module, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(development_module, "subprocess", processes(run, popen))
+    runner.container.evaluate = probe
+    with pytest.raises(ContractError, match=f"^{reason}$"):
+        runner.prepare(experiment, deadline)
+    assert_denied(service, request, reason)
+    assert calls == [DOCKER_INFO] * 2 and probes == []
+    assert observed["requests"] == [] and others == []
+    # With a sound engine the same admission is recorded: nothing else refused it.
+    stdout = json.dumps(ENGINE).encode()
+    assert service.execute(request)["status"] == "recorded"
+    assert calls == [DOCKER_INFO] * 3 and probes == [[[1]]]
     assert observed["requests"] == [] and others == []
 
 
@@ -1123,7 +1220,8 @@ def test_policy_orders_nothing_for_another_objective(lifecycle):  # noqa: F811 -
             request_id=str(uuid4()),
             idempotency_key=str(uuid4()),
         )
-        result = app.route(value)
+        with still_clock():
+            result = app.route(value)
         app.storage.deadline = None
         assert result["status"] == "ready", result
         return [row["code"] for row in result["details"]["diagnostics"]]

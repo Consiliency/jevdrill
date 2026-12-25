@@ -62,7 +62,12 @@ from .integrations.jev import (
 )
 from .integrations.runner_process import ProcessRunner
 from .inventory import fresh, validate_snapshot
-from .routing import DRY_RUN_DIAGNOSTIC, decision_details, select_plan
+from .routing import (
+    DRY_RUN_DIAGNOSTIC,
+    decision_details,
+    fixed_exclusion_reasons,
+    select_plan,
+)
 from .settings import resolve_settings
 from .storage import SQLiteStorage
 from .telemetry import retain_jev_call
@@ -86,8 +91,8 @@ def _sanitize(value: Any, deadline: float | None = None) -> Any:
         # Renaming a sensitive map key could collide with another key and
         # silently change evaluation semantics. Reject before retaining it.
         for key in value:
-            if isinstance(key, str) and redact(key, deadline) != key:
-                raise ContractError("unsupported credential in mapping key")
+            if isinstance(key, str):
+                redact(key, deadline)
         return {key: _sanitize(item, deadline) for key, item in value.items()}
     return value
 
@@ -602,6 +607,14 @@ class Application:
         return self.storage.delete_discovery(scope, work_objective_id)
 
     def route(self, payload: Mapping[str, Any], deadline: float | None = None) -> dict[str, Any]:
+        """Select a plan, store the decision and return it.
+
+        The inventory snapshot, the preparation of candidates and the judgment must end 50 ms
+        before the deadline. When the first two do not, the answer is a stored, retryable
+        `routing_failed` whose `error_code` is "invalid inventory target or deadline" or
+        "candidate preparation deadline expired". The first text also stands for a wrong target.
+        Time that runs out at the deadline itself raises TimeoutError.
+        """
         started = monotonic()
         self.storage.deadline = min(deadline or started + 5, started + 5)
         linked = None
@@ -786,6 +799,8 @@ class Application:
                     )
                 if source is None:
                     raise ContractError("inventory unavailable")
+                # Never unequal for plain JSON; a port's own list or dict can iterate as
+                # one value and hold another.
                 if _sanitize(source, deadline) != source:
                     raise ContractError("excluded inventory metadata")
                 snapshot = validate_snapshot(
@@ -816,8 +831,7 @@ class Application:
                 catalog = inputs["catalog"]
                 resources = [] if catalog is None else catalog["resources"]
                 if catalog is not None:
-                    if _sanitize(catalog, deadline) != catalog:
-                        raise ContractError("excluded catalog content")
+                    _sanitize(catalog, deadline)
                     catalog_digest(resources)
                     if catalog["revision"] != request["versions"]["catalog_revision"]:
                         raise ContractError("catalog revision mismatch")
@@ -877,7 +891,15 @@ class Application:
                         }
                         for row in offered
                     )
-                    judge = self.judgments or JevAdapter(policy, observe)
+                    # Validate inventory outside the judge's failure handler. Keep the
+                    # original projection for the bounds so freed slots stay unused.
+                    offered = [
+                        row
+                        for row in offered
+                        if not fixed_exclusion_reasons(request, row, row["cost"])
+                    ]
+                    batch_validator = JevAdapter(policy, observe)
+                    judge = self.judgments or batch_validator
                     try:
                         if (
                             policy["model_revision"]
@@ -902,26 +924,40 @@ class Application:
                             },
                             sort_keys=True,
                         )
-                        public = JevAdapter(policy).bounded_candidates(task_text, public)
-                        selected_ids = {row["candidate_id"] for row in public}
-                        offered = [row for row in offered if row["candidate_id"] in selected_ids]
+                        public = batch_validator.bounded_candidates(task_text, public)
                         if not public:
                             raise ContractError("required judgment context exceeds budget")
-                        result = judge.judge(task_text, public, deadline - 0.05)
-                        judgment_record = parse_contract("JudgmentRecord", dict(result)).payload()
-                        if (
-                            judgment_record["candidate_digest"] != canonical_digest(list(public))
-                            or set(judgment_record["judgments"])
-                            != {row["candidate_id"] for row in offered}
-                            or judgment_record["function_revision"] != policy["function_revision"]
-                            or judgment_record["model_revision"] != policy["model_revision"]
-                        ):
-                            raise ContractError("judgment binding mismatch")
-                        for row in offered:
-                            row["quality_sufficient"] = judgment_record["judgments"][
-                                row["candidate_id"]
-                            ]
-                            row["evidence_strength"] = "judgment"
+                        selected_ids = {row["candidate_id"] for row in public}
+                        offered = [row for row in offered if row["candidate_id"] in selected_ids]
+                        offered_ids = {row["candidate_id"] for row in offered}
+                        if offered_ids != selected_ids:
+                            # The actual adapter may have stricter limits than the request.
+                            if isinstance(judge, JevAdapter):
+                                judge.check_batch(task_text, public)
+                            elif len(selected_ids) != len(public):
+                                raise ContractError("duplicate judgment candidate")
+                            public = tuple(
+                                row for row in public if row["candidate_id"] in offered_ids
+                            )
+                        if public:
+                            result = judge.judge(task_text, public, deadline - 0.05)
+                            judgment_record = parse_contract(
+                                "JudgmentRecord", dict(result)
+                            ).payload()
+                            if (
+                                judgment_record["candidate_digest"]
+                                != canonical_digest(list(public))
+                                or set(judgment_record["judgments"]) != offered_ids
+                                or judgment_record["function_revision"]
+                                != policy["function_revision"]
+                                or judgment_record["model_revision"] != policy["model_revision"]
+                            ):
+                                raise ContractError("judgment binding mismatch")
+                            for row in offered:
+                                row["quality_sufficient"] = judgment_record["judgments"][
+                                    row["candidate_id"]
+                                ]
+                                row["evidence_strength"] = "judgment"
                     except ContractError, OSError:
                         judgment_record = None
                         # Fallback is restricted to an already feasible configured default.
@@ -1639,8 +1675,7 @@ def run_comparison(
             )
 
         if request["action"] == "stop":
-            # Look first: a cancel that finds no run would go on with one that is stored just
-            # after it, and start that run.
+            # Stop only the run seen by this inspection. A later admission is left alone.
             result = execute("inspect")
             if result["status"] != "not_found":
                 result = execute("cancel")

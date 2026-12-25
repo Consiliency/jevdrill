@@ -45,14 +45,14 @@ class SafetySetting(pydantic.BaseModel):
     """
     One Gemini safety filter setting, in the API's own spelling — pass a list
     of these as a client's `safety_settings`:
-    
+
         google.GeminiClient.new(
             model = "gemini-2.5-flash",
             safety_settings = [
                 google.SafetySetting.new("HARM_CATEGORY_DANGEROUS_CONTENT", "BLOCK_ONLY_HIGH"),
             ],
         )
-    
+
     Categories are `HARM_CATEGORY_HARASSMENT`, `HARM_CATEGORY_HATE_SPEECH`,
     `HARM_CATEGORY_SEXUALLY_EXPLICIT`, `HARM_CATEGORY_DANGEROUS_CONTENT` and
     `HARM_CATEGORY_CIVIC_INTEGRITY`; thresholds are `BLOCK_NONE`,
@@ -67,14 +67,14 @@ class SafetySetting(pydantic.BaseModel):
     )
     category: str
     threshold: str
-    new       = staticmethod(_define_function("google.SafetySetting.new", "sync",  ["category", "threshold"], binding_name="new", binding_qualname="SafetySetting.new", binding_module=__name__))
-    new_async = staticmethod(_define_function("google.SafetySetting.new", "async", ["category", "threshold"], binding_name="new_async", binding_qualname="SafetySetting.new_async", binding_module=__name__))
+    new      = staticmethod(_define_function("google.SafetySetting.new", "async", ["category", "threshold"], binding_name="new", binding_qualname="SafetySetting.new", binding_module=__name__))
+    new_sync = staticmethod(_define_function("google.SafetySetting.new", "sync",  ["category", "threshold"], binding_name="new_sync", binding_qualname="SafetySetting.new_sync", binding_module=__name__))
 
 
 class GeminiClient(pydantic.BaseModel):
     """
     The Gemini Developer API client (`generativelanguage.googleapis.com`).
-    
+
     This client always talks to the Developer API. There is no environment
     switch that re-points it at Vertex AI — the `GOOGLE_GENAI_USE_ENTERPRISE` /
     `GOOGLE_GENAI_USE_VERTEXAI` flags of the google-genai SDK are deliberately
@@ -102,21 +102,22 @@ class GeminiClient(pydantic.BaseModel):
     response_modalities: typing.Optional[typing.List[str]] = None
     safety_settings: typing.Optional[typing.List[SafetySetting]] = None
     capture_wire: bool
-    new       = staticmethod(_define_function("google.GeminiClient.new", "sync",  [], ["model", "api_key", "base_url", "request_body", "headers", "query_params", "temperature", "max_output_tokens", "top_p", "top_k", "stop_sequences", "response_modalities", "safety_settings", "capture_wire"], binding_name="new", binding_qualname="GeminiClient.new", binding_module=__name__))
-    new_async = staticmethod(_define_function("google.GeminiClient.new", "async", [], ["model", "api_key", "base_url", "request_body", "headers", "query_params", "temperature", "max_output_tokens", "top_p", "top_k", "stop_sequences", "response_modalities", "safety_settings", "capture_wire"], binding_name="new_async", binding_qualname="GeminiClient.new_async", binding_module=__name__))
-    resolved_api_key       = _define_function("google.GeminiClient.resolved_api_key", "sync",  ["self"], binding_name="resolved_api_key", binding_qualname="GeminiClient.resolved_api_key", binding_module=__name__)
-    resolved_api_key_async = _define_function("google.GeminiClient.resolved_api_key", "async", ["self"], binding_name="resolved_api_key_async", binding_qualname="GeminiClient.resolved_api_key_async", binding_module=__name__)
-    resolved_base_url       = _define_function("google.GeminiClient.resolved_base_url", "sync",  ["self"], binding_name="resolved_base_url", binding_qualname="GeminiClient.resolved_base_url", binding_module=__name__)
-    resolved_base_url_async = _define_function("google.GeminiClient.resolved_base_url", "async", ["self"], binding_name="resolved_base_url_async", binding_qualname="GeminiClient.resolved_base_url_async", binding_module=__name__)
+    timeout: typing.Union[baml.time.Duration, ai.LlmTimeoutOptions, None] = None
+    new      = staticmethod(_define_function("google.GeminiClient.new", "async", [], ["model", "api_key", "base_url", "request_body", "headers", "query_params", "temperature", "max_output_tokens", "top_p", "top_k", "stop_sequences", "response_modalities", "safety_settings", "capture_wire", "timeout"], binding_name="new", binding_qualname="GeminiClient.new", binding_module=__name__))
+    new_sync = staticmethod(_define_function("google.GeminiClient.new", "sync",  [], ["model", "api_key", "base_url", "request_body", "headers", "query_params", "temperature", "max_output_tokens", "top_p", "top_k", "stop_sequences", "response_modalities", "safety_settings", "capture_wire", "timeout"], binding_name="new_sync", binding_qualname="GeminiClient.new_sync", binding_module=__name__))
+    resolved_api_key      = _define_function("google.GeminiClient.resolved_api_key", "async", ["self"], binding_name="resolved_api_key", binding_qualname="GeminiClient.resolved_api_key", binding_module=__name__)
+    resolved_api_key_sync = _define_function("google.GeminiClient.resolved_api_key", "sync",  ["self"], binding_name="resolved_api_key_sync", binding_qualname="GeminiClient.resolved_api_key_sync", binding_module=__name__)
+    resolved_base_url      = _define_function("google.GeminiClient.resolved_base_url", "async", ["self"], binding_name="resolved_base_url", binding_qualname="GeminiClient.resolved_base_url", binding_module=__name__)
+    resolved_base_url_sync = _define_function("google.GeminiClient.resolved_base_url", "sync",  ["self"], binding_name="resolved_base_url_sync", binding_qualname="GeminiClient.resolved_base_url_sync", binding_module=__name__)
 
 
 class VertexClient(pydantic.BaseModel):
     """
     Gemini on Vertex AI: the same models as `google.GeminiClient`, reached
     through a Google Cloud project with Google Cloud credentials.
-    
+
     Three ways to authenticate, in the order the client tries them:
-    
+
       * `credentials_json` — an inline credential document (service account,
         authorized user, workload identity federation, impersonated service
         account);
@@ -126,7 +127,22 @@ class VertexClient(pydantic.BaseModel):
       * nothing — Application Default Credentials
         (`GOOGLE_APPLICATION_CREDENTIALS`, the well-known ADC file, the gcloud
         config file, the GCE metadata server).
-    
+
+    `credentials_json` and `credentials_file` are `ai.Credential`s: a literal,
+    or `env.NAME`, read when a request is built. A variable that is unset, or
+    any blank value, counts as not configured, and the next way is tried.
+    `GOOGLE_APPLICATION_CREDENTIALS` is always a file path, as in google-auth;
+    a document goes in `credentials_json` (or
+    `GOOGLE_APPLICATION_CREDENTIALS_CONTENT`).
+
+    A v0 `credentials` option ports by what it held: a path becomes
+    `credentials_file` and a document becomes `credentials_json` (v0 told the
+    two apart; v1 does not). v0's `credentials_content` is `credentials_json`.
+    A document kept in `GOOGLE_APPLICATION_CREDENTIALS` moves to a variable of
+    its own, read with `credentials_json = env.NAME`, or to
+    `GOOGLE_APPLICATION_CREDENTIALS_CONTENT`: other Google libraries in the same
+    process read `GOOGLE_APPLICATION_CREDENTIALS` as a path.
+
     `api_key` selects Vertex AI **express mode** instead: the key rides the URL
     as `?key=…`, no credentials are read, and the request goes to the
     project-less global endpoint unless a project is configured.
@@ -139,12 +155,11 @@ class VertexClient(pydantic.BaseModel):
     model: str
     project_id: typing.Optional[ai.Credential] = None
     location: typing.Optional[str] = None
-    credentials_json: typing.Optional[str] = None
-    credentials_file: typing.Optional[str] = None
+    credentials_json: typing.Optional[ai.Credential] = None
+    credentials_file: typing.Optional[ai.Credential] = None
     api_key: typing.Optional[ai.Credential] = None
     base_url: typing.Optional[ai.Credential] = None
-    request_timeout_ms: typing.Optional[int] = None
-    time_to_first_token_timeout_ms: typing.Optional[int] = None
+    timeout: typing.Union[baml.time.Duration, ai.LlmTimeoutOptions, None] = None
     request_body: typing.Optional[baml.json.json] = None
     headers: typing.Optional[typing.Dict[str, str]] = None
     query_params: typing.Optional[typing.Dict[str, str]] = None
@@ -156,12 +171,12 @@ class VertexClient(pydantic.BaseModel):
     response_modalities: typing.Optional[typing.List[str]] = None
     safety_settings: typing.Optional[typing.List[SafetySetting]] = None
     capture_wire: bool
-    new       = staticmethod(_define_function("google.VertexClient.new", "sync",  [], ["model", "project_id", "location", "credentials_json", "credentials_file", "api_key", "base_url", "request_timeout_ms", "time_to_first_token_timeout_ms", "request_body", "headers", "query_params", "temperature", "max_output_tokens", "top_p", "top_k", "stop_sequences", "response_modalities", "safety_settings", "capture_wire"], binding_name="new", binding_qualname="VertexClient.new", binding_module=__name__))
-    new_async = staticmethod(_define_function("google.VertexClient.new", "async", [], ["model", "project_id", "location", "credentials_json", "credentials_file", "api_key", "base_url", "request_timeout_ms", "time_to_first_token_timeout_ms", "request_body", "headers", "query_params", "temperature", "max_output_tokens", "top_p", "top_k", "stop_sequences", "response_modalities", "safety_settings", "capture_wire"], binding_name="new_async", binding_qualname="VertexClient.new_async", binding_module=__name__))
-    resolved_api_key       = _define_function("google.VertexClient.resolved_api_key", "sync",  ["self"], binding_name="resolved_api_key", binding_qualname="VertexClient.resolved_api_key", binding_module=__name__)
-    resolved_api_key_async = _define_function("google.VertexClient.resolved_api_key", "async", ["self"], binding_name="resolved_api_key_async", binding_qualname="VertexClient.resolved_api_key_async", binding_module=__name__)
-    resolved_base_url       = _define_function("google.VertexClient.resolved_base_url", "sync",  ["self"], binding_name="resolved_base_url", binding_qualname="VertexClient.resolved_base_url", binding_module=__name__)
-    resolved_base_url_async = _define_function("google.VertexClient.resolved_base_url", "async", ["self"], binding_name="resolved_base_url_async", binding_qualname="VertexClient.resolved_base_url_async", binding_module=__name__)
+    new      = staticmethod(_define_function("google.VertexClient.new", "async", [], ["model", "project_id", "location", "credentials_json", "credentials_file", "api_key", "base_url", "timeout", "request_body", "headers", "query_params", "temperature", "max_output_tokens", "top_p", "top_k", "stop_sequences", "response_modalities", "safety_settings", "capture_wire"], binding_name="new", binding_qualname="VertexClient.new", binding_module=__name__))
+    new_sync = staticmethod(_define_function("google.VertexClient.new", "sync",  [], ["model", "project_id", "location", "credentials_json", "credentials_file", "api_key", "base_url", "timeout", "request_body", "headers", "query_params", "temperature", "max_output_tokens", "top_p", "top_k", "stop_sequences", "response_modalities", "safety_settings", "capture_wire"], binding_name="new_sync", binding_qualname="VertexClient.new_sync", binding_module=__name__))
+    resolved_api_key      = _define_function("google.VertexClient.resolved_api_key", "async", ["self"], binding_name="resolved_api_key", binding_qualname="VertexClient.resolved_api_key", binding_module=__name__)
+    resolved_api_key_sync = _define_function("google.VertexClient.resolved_api_key", "sync",  ["self"], binding_name="resolved_api_key_sync", binding_qualname="VertexClient.resolved_api_key_sync", binding_module=__name__)
+    resolved_base_url      = _define_function("google.VertexClient.resolved_base_url", "async", ["self"], binding_name="resolved_base_url", binding_qualname="VertexClient.resolved_base_url", binding_module=__name__)
+    resolved_base_url_sync = _define_function("google.VertexClient.resolved_base_url", "sync",  ["self"], binding_name="resolved_base_url_sync", binding_qualname="VertexClient.resolved_base_url_sync", binding_module=__name__)
 
 
 __all__ = [

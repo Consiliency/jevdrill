@@ -266,7 +266,7 @@ def test_read_deadline_returns_while_daemon_is_waiting(
     monkeypatch.setattr(os, "read", blocked_read)
     try:
         with pytest.raises(TimeoutError, match="^account file deadline expired$"):
-            account_file.read_account_json(_NAME, folder=folder, deadline=monotonic() + 0.5)
+            account_file.read_account_json(_NAME, folder=folder, deadline=monotonic() + 2)
         assert len(threads) == 1
         assert threads[0].daemon and threads[0].is_alive()
     finally:

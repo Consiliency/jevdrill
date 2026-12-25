@@ -23,17 +23,18 @@ from __future__ import annotations
 
 import typing
 import typing_extensions
-import pydantic
+
+from ..._invocation_types import BamlOptions as _BamlOptions
 
 
 E = typing.TypeVar("E")
 T = typing.TypeVar("T")
 
 
-def call_host_value(handle: Value, args: typing.List[typing.Any], *, _types: dict[str, typing.Any]) -> T:
+async def _call_host_value(handle: typing.Any, args: typing.List[typing.Any], *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
     """Internal: invoked only by compiler-synthesized host-callable wrapper
     closures. Not directly callable by user code.
-    
+
     `T` is the expected return type and `E` the declared error contract,
     both delivered to the native handler at runtime via the type-arg channel
     (`type_arg_0` / `type_arg_1`). The completion site validates the host's
@@ -43,17 +44,20 @@ def call_host_value(handle: Value, args: typing.List[typing.Any], *, _types: dic
     throw rides the VM's normal exception unwinder. A host value left
     untyped at the boundary erases `E` to `unknown`, which accepts any
     thrown value — including an opaque `baml.errors.HostCallable`.
-    
+
     `args` is a two-element pack the VM builds in `host_closure_call_sysop`:
     `[positional_required_args, { optional_name: value }]`. The VM has already
     split the call by the callable's declared params (using the captured
     `Object::HostClosure`), dropping omitted optionals — so each bridge applies
     its own calling convention (TS `$opts`, Python kwargs) without needing the
-    callee type on the wire."""
-async def call_host_value_async(handle: Value, args: typing.List[typing.Any], *, _types: dict[str, typing.Any]) -> T:
+    callee type on the wire.
+
+    `handle` is the host closure being called: the VM passes it, never a
+    program."""
+def _call_host_value_sync(handle: typing.Any, args: typing.List[typing.Any], *, _types: dict[str, typing.Any], _baml: _BamlOptions | None = None) -> T:
     """Internal: invoked only by compiler-synthesized host-callable wrapper
     closures. Not directly callable by user code.
-    
+
     `T` is the expected return type and `E` the declared error contract,
     both delivered to the native handler at runtime via the type-arg channel
     (`type_arg_0` / `type_arg_1`). The completion site validates the host's
@@ -63,21 +67,13 @@ async def call_host_value_async(handle: Value, args: typing.List[typing.Any], *,
     throw rides the VM's normal exception unwinder. A host value left
     untyped at the boundary erases `E` to `unknown`, which accepts any
     thrown value — including an opaque `baml.errors.HostCallable`.
-    
+
     `args` is a two-element pack the VM builds in `host_closure_call_sysop`:
     `[positional_required_args, { optional_name: value }]`. The VM has already
     split the call by the callable's declared params (using the captured
     `Object::HostClosure`), dropping omitted optionals — so each bridge applies
     its own calling convention (TS `$opts`, Python kwargs) without needing the
-    callee type on the wire."""
+    callee type on the wire.
 
-
-class Value(pydantic.BaseModel):
-    ...
-
-
-__all__ = [
-    "call_host_value",
-    "call_host_value_async",
-    "Value",
-]
+    `handle` is the host closure being called: the VM passes it, never a
+    program."""

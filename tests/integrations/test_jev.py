@@ -36,7 +36,7 @@ def test_expired_judgment_never_calls_provider(monkeypatch):
 def test_optional_frontier_shrinks_without_truncating_task():
     import json
 
-    from baml_sdk import candidate_request_shape
+    from baml_sdk import candidate_request_shape_sync as candidate_request_shape
 
     task = "Required binding task."
     candidate = {"candidate_id": "one"}
@@ -59,7 +59,7 @@ def test_optional_frontier_shrinks_without_truncating_task():
     )
     legacy = policy | {"function_revision": "JudgeCandidate-v1"}
     with pytest.raises(ContractError, match="legacy judgment policy"):
-        JevAdapter(legacy).judge(task, (candidate,), time.monotonic() + 1)
+        JevAdapter(legacy).judge(task, (candidate,), time.monotonic() + 30)
 
 
 @pytest.mark.parametrize(

@@ -43,7 +43,7 @@ research/                          existing evidence remains explicitly unvalida
 
 The BAML source location is a proposal subject to the pinned v1 toolchain's packaging convention. Put generated types/bindings in a declared generated package; exclude its provider/runtime dependencies from the pure public-contract import path where the generator permits. Prove that this separation works rather than copying generated fields into handwritten types. Generated artifacts require a reproducible build step. Do not copy agent-harness's v0 BAML syntax or dependency pin into this package. The later `objectives` module is not required for stage 1; objective records are.
 
-CONTRACT selects CPython 3.14 (moved from the originally verified 3.13 on November 19, 2026) with locked Pydantic 2 and BAML compiler/bridge 0.20.1. Linux/macOS/Windows support requires actual matrix results. Generated code lives in `src/baml_sdk` because the pinned compiler hardcodes that import namespace. Public contracts currently require the bridge. The enforced dependency graph is in `docs/vocabulary.yaml`, including explicit generated-package exceptions for contracts and telemetry. SQLite and platform-path selection remain ROUTE work.
+CONTRACT selects CPython 3.14 (moved from the originally verified 3.13 on November 19, 2026) with locked Pydantic 2 and [BAML compiler/bridge 0.28.0](../docs/toolchain.md). Linux/macOS/Windows support requires actual matrix results. Generated code lives in `src/baml_sdk` because the pinned compiler hardcodes that import namespace. Public contracts currently require the bridge. The enforced dependency graph is in `docs/vocabulary.yaml`, including explicit generated-package exceptions for contracts and telemetry. SQLite and platform-path selection remain ROUTE work.
 
 ## 2. Dependency direction
 
@@ -90,7 +90,7 @@ Proposed implementation:
 
 The JEV implementation originated in [BoundaryML/baml#4938](https://github.com/BoundaryML/baml/pull/4938) and is present in the selected release. It supports finite-choice counts of 2–255 and validates unsupported shapes before HTTP. Basic local runtime and Python interoperability are demonstrated; complete contract, cancellation, and event privacy checks remain verification obligations.
 
-Required compatibility proof before integration freeze: use the pinned `baml-language-0.20.1` toolchain to generate the public contracts and compile representative JEV functions in the same proof. Verify the strict validation and schema-export cases above, build requests without credentials, exercise Python interoperation or a BAML CLI bridge, check timeout/cancellation and usage capture, and run privacy-safe mocked response cases. Record exact commands, versions, generated artifacts, and outcomes. Prefer supported in-process Python calls if available; otherwise use an isolated BAML process behind the same adapter and measure startup. Adoption requires these checks to pass together. This is a technical spike, not another product question or permission to bypass BAML.
+Required compatibility proof before integration freeze: use the [pinned BAML toolchain](../docs/toolchain.md) to generate the public contracts and compile representative JEV functions in the same proof. Verify the strict validation and schema-export cases above, build requests without credentials, exercise Python interoperation or a BAML CLI bridge, check timeout/cancellation and usage capture, and run privacy-safe mocked response cases. Record exact commands, versions, generated artifacts, and outcomes. Prefer supported in-process Python calls if available; otherwise use an isolated BAML process behind the same adapter and measure startup. Adoption requires these checks to pass together. This is a technical spike, not another product question or permission to bypass BAML.
 
 ## 4. Verified agent-harness integration points
 
@@ -210,7 +210,7 @@ For quality non-regression, propose task-family paired comparisons with a one-si
 
 The planned product interview is complete. These are technical verification/drafting tasks, not assumed capabilities:
 
-- Verification of the selected `baml-language-0.20.1` pin, matching Python runtime dependencies, Python/CLI interoperability, safe usage events, timeout enforcement and package inclusion.
+- Verification of the [selected BAML pin](../docs/toolchain.md), matching Python runtime dependencies, Python/CLI interoperability, safe usage events, timeout enforcement and package inclusion.
 - Complete public BAML definitions, generated language types/schemas, strict boundary validators, exact event transitions, and SQLite DDL.
 - Agent-harness adapter implementation across launch paths, schema-version negotiation, and confirmed usage extraction.
 - Cross-platform process control, credential backend, scheduler integration, archive format and recovery tests.

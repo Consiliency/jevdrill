@@ -21,6 +21,10 @@
 
 from __future__ import annotations
 
+from ._invocation_types import BamlOptions as BamlOptions
+from . import experimental as experimental
+from .vendor import trace as trace
+
 def get_baml_source_files() -> dict[str, str]: ...
 
 from . import ai
@@ -30,7 +34,7 @@ from . import typesafe_patch
 from . import vendor
 
 from .ai.stream import Done as _BamlStreamDone
-from baml_bridge import BamlStream as _BamlStream
+from ._invocation_types import BamlStream as _BamlStream
 
 import enum
 import typing
@@ -42,6 +46,59 @@ if typing.TYPE_CHECKING:
     from . import typesafe_patch
     from . import vendor
     from .baml import UNSET as UNSET
+
+from ._invocation_types import BamlOptions as _BamlOptions
+
+
+class CatalogQuestion(pydantic.BaseModel):
+    key: str
+    instructions: str
+    options: typing.List[vendor.typesafeai.internal.ChoiceOption]
+
+
+async def catalog_plan(state: str, questions: typing.List[CatalogQuestion], *, _baml: _BamlOptions | None = None) -> vendor.typesafeai.internal.Plan:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+def catalog_plan_sync(state: str, questions: typing.List[CatalogQuestion], *, _baml: _BamlOptions | None = None) -> vendor.typesafeai.internal.Plan:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+
+
+async def catalog_turn(*, _baml: _BamlOptions | None = None) -> ai.ModelTurnInput:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+def catalog_turn_sync(*, _baml: _BamlOptions | None = None) -> ai.ModelTurnInput:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+
+
+async def catalog_request_shape(state: str, questions: typing.List[CatalogQuestion], model: str, long_context: bool, *, _baml: _BamlOptions | None = None) -> str:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, SerializationError, InvalidRequest"""
+def catalog_request_shape_sync(state: str, questions: typing.List[CatalogQuestion], model: str, long_context: bool, *, _baml: _BamlOptions | None = None) -> str:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, SerializationError, InvalidRequest"""
+
+
+class CatalogAnswer(pydantic.BaseModel):
+    type: str
+    choice: typing.Optional[str] = None
+    noul: typing.Optional[float] = None
+    probabilities: typing.Optional[typing.Dict[str, float]] = None
+
+
+class CatalogResponse(pydantic.BaseModel):
+    model: typing.Optional[typing.Any] = None
+    answers: typing.Optional[typing.Any] = None
+    usage: typing.Optional[typesafe_patch.internal.Usage] = None
+
+
+async def ObserveCatalog(state: str, questions: typing.List[CatalogQuestion], model: str, long_context: bool, timeout_ms: int, on_usage: typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], mock: bool, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, CatalogAnswer]:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+def ObserveCatalog_sync(state: str, questions: typing.List[CatalogQuestion], model: str, long_context: bool, timeout_ms: int, on_usage: typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], mock: bool, *, _baml: _BamlOptions | None = None) -> typing.Dict[str, CatalogAnswer]:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
 
 
 class MissingReason(str, enum.Enum):
@@ -474,8 +531,8 @@ class ComparisonExperiment(pydantic.BaseModel):
     assignment_probabilities: typing.Dict[str, float]
 
 
-def echo_decision(value: RoutingDecision) -> RoutingDecision: ...
-async def echo_decision_async(value: RoutingDecision) -> RoutingDecision: ...
+async def echo_decision(value: RoutingDecision, *, _baml: _BamlOptions | None = None) -> RoutingDecision: ...
+def echo_decision_sync(value: RoutingDecision, *, _baml: _BamlOptions | None = None) -> RoutingDecision: ...
 
 
 class RateCard(pydantic.BaseModel):
@@ -1100,180 +1157,180 @@ class PolicyResult(pydantic.BaseModel):
 
 class DevelopmentJevResponse(pydantic.BaseModel):
     model: str
-    answers: typing.Dict[str, typesafe_patch.internal.Answer]
+    answers: typing.Dict[str, vendor.typesafeai.internal.Answer]
     usage: typing.Optional[typesafe_patch.internal.Usage] = None
 
 
-def development_judgment_decode(body: str, model: str) -> bool:
+async def development_judgment_decode(body: str, model: str, *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
         DecodeError, ParseError, ParseFailed"""
-async def development_judgment_decode_async(body: str, model: str) -> bool:
+def development_judgment_decode_sync(body: str, model: str, *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
         DecodeError, ParseError, ParseFailed"""
 
 
-def development_task_request_shape(task: str, offered: str, model: str) -> str:
+async def development_task_request_shape(task: str, offered: str, model: str, *, _baml: _BamlOptions | None = None) -> str:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def development_task_request_shape_async(task: str, offered: str, model: str) -> str:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def development_task_request_shape_sync(task: str, offered: str, model: str, *, _baml: _BamlOptions | None = None) -> str:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-def development_discovery_request_shape(task: str, offered: str, model: str) -> str:
+async def development_discovery_request_shape(task: str, offered: str, model: str, *, _baml: _BamlOptions | None = None) -> str:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def development_discovery_request_shape_async(task: str, offered: str, model: str) -> str:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def development_discovery_request_shape_sync(task: str, offered: str, model: str, *, _baml: _BamlOptions | None = None) -> str:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-def development_discovery_judgment(task: str, offered: str, model: str, api_key: str, base_url: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], None]]) -> bool:
+async def development_discovery_judgment(task: str, offered: str, model: str, api_key: str, base_url: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
-async def development_discovery_judgment_async(task: str, offered: str, model: str, api_key: str, base_url: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], None]]) -> bool:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+def development_discovery_judgment_sync(task: str, offered: str, model: str, api_key: str, base_url: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
 
 
-def development_task_judgment(task: str, offered: str, model: str, api_key: str, base_url: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], None]]) -> bool:
+async def development_task_judgment(task: str, offered: str, model: str, api_key: str, base_url: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
-async def development_task_judgment_async(task: str, offered: str, model: str, api_key: str, base_url: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], None]]) -> bool:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+def development_task_judgment_sync(task: str, offered: str, model: str, api_key: str, base_url: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
 
 
-def DevelopmentText(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> str:
+async def DevelopmentText(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> str:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def DevelopmentText_async(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> str:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def DevelopmentText_sync(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> str:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-def DevelopmentText_spec(task: str) -> ai.FunctionSpec[str]:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+async def DevelopmentText_spec(task: str, *, _baml: _BamlOptions | None = None) -> ai.FunctionSpec[str]:
     """Raises:
         InvalidArgument, Io, ParseError, InvalidRequest"""
-async def DevelopmentText_spec_async(task: str) -> ai.FunctionSpec[str]:
+def DevelopmentText_spec_sync(task: str, *, _baml: _BamlOptions | None = None) -> ai.FunctionSpec[str]:
     """Raises:
         InvalidArgument, Io, ParseError, InvalidRequest"""
-def DevelopmentText_stream(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> _BamlStream[typing.Union[str, _BamlStreamDone], str, str]:
+async def DevelopmentText_stream(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> _BamlStream[typing.Union[str, _BamlStreamDone], str, str]:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def DevelopmentText_stream_async(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> _BamlStream[typing.Union[str, _BamlStreamDone], str, str]:
+        CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def DevelopmentText_stream_sync(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> _BamlStream[typing.Union[str, _BamlStreamDone], str, str]:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+        CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-def development_client(model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int, *, observe_wire: typing.Union[bool, UNSET] = False) -> vendor.openai.ChatClient:
+async def development_client(model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int, *, observe_wire: typing.Union[bool, UNSET] = False, _baml: _BamlOptions | None = None) -> vendor.openai.ChatClient:
     """Raises:
         ParseError"""
-async def development_client_async(model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int, *, observe_wire: typing.Union[bool, UNSET] = False) -> vendor.openai.ChatClient:
-    """Raises:
-        ParseError"""
-
-
-def development_request_shape(task: str, model: str, output_tokens: int) -> str:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def development_request_shape_async(task: str, model: str, output_tokens: int) -> str:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-
-
-def development_completion(task: str, model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int) -> ai.ModelTurn:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def development_completion_async(task: str, model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int) -> ai.ModelTurn:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-
-
-def development_observed_completion(task: str, model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int, family: str) -> ai.ModelTurn:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def development_observed_completion_async(task: str, model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int, family: str) -> ai.ModelTurn:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-
-
-def DevelopmentArtifactText(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> str:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def DevelopmentArtifactText_async(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> str:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-def DevelopmentArtifactText_spec(task: str) -> ai.FunctionSpec[str]:
-    """Raises:
-        InvalidArgument, Io, ParseError, InvalidRequest"""
-async def DevelopmentArtifactText_spec_async(task: str) -> ai.FunctionSpec[str]:
-    """Raises:
-        InvalidArgument, Io, ParseError, InvalidRequest"""
-def DevelopmentArtifactText_stream(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> _BamlStream[typing.Union[str, _BamlStreamDone], str, str]:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def DevelopmentArtifactText_stream_async(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> _BamlStream[typing.Union[str, _BamlStreamDone], str, str]:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-
-
-def development_artifact_request_shape(task: str, model: str, output_tokens: int) -> str:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def development_artifact_request_shape_async(task: str, model: str, output_tokens: int) -> str:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-
-
-def development_artifact_completion(task: str, model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int) -> ai.ModelTurn:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def development_artifact_completion_async(task: str, model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int) -> ai.ModelTurn:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-
-
-def LocalDevelopmentText(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> str:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def LocalDevelopmentText_async(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> str:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-def LocalDevelopmentText_spec(task: str) -> ai.FunctionSpec[str]:
-    """Raises:
-        InvalidArgument, Io, ParseError, InvalidRequest"""
-async def LocalDevelopmentText_spec_async(task: str) -> ai.FunctionSpec[str]:
-    """Raises:
-        InvalidArgument, Io, ParseError, InvalidRequest"""
-def LocalDevelopmentText_stream(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> _BamlStream[typing.Union[str, _BamlStreamDone], str, str]:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def LocalDevelopmentText_stream_async(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> _BamlStream[typing.Union[str, _BamlStreamDone], str, str]:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-
-
-def local_development_client(model: str, base_url: str, timeout_ms: int, output_tokens: int, options_json: str) -> vendor.openai.ChatClient:
-    """Raises:
-        ParseError"""
-async def local_development_client_async(model: str, base_url: str, timeout_ms: int, output_tokens: int, options_json: str) -> vendor.openai.ChatClient:
+def development_client_sync(model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int, *, observe_wire: typing.Union[bool, UNSET] = False, _baml: _BamlOptions | None = None) -> vendor.openai.ChatClient:
     """Raises:
         ParseError"""
 
 
-def local_development_request_shape(task: str, model: str, output_tokens: int, options_json: str) -> str:
+async def development_request_shape(task: str, model: str, output_tokens: int, *, _baml: _BamlOptions | None = None) -> str:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def local_development_request_shape_async(task: str, model: str, output_tokens: int, options_json: str) -> str:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def development_request_shape_sync(task: str, model: str, output_tokens: int, *, _baml: _BamlOptions | None = None) -> str:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-def local_development_completion(task: str, model: str, base_url: str, timeout_ms: int, output_tokens: int, options_json: str) -> ai.ModelTurn:
+async def development_completion(task: str, model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int, *, _baml: _BamlOptions | None = None) -> ai.ModelTurn:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def local_development_completion_async(task: str, model: str, base_url: str, timeout_ms: int, output_tokens: int, options_json: str) -> ai.ModelTurn:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def development_completion_sync(task: str, model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int, *, _baml: _BamlOptions | None = None) -> ai.ModelTurn:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+
+
+async def development_observed_completion(task: str, model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int, family: str, *, _baml: _BamlOptions | None = None) -> ai.ModelTurn:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def development_observed_completion_sync(task: str, model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int, family: str, *, _baml: _BamlOptions | None = None) -> ai.ModelTurn:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+
+
+async def DevelopmentArtifactText(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> str:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def DevelopmentArtifactText_sync(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> str:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+async def DevelopmentArtifactText_spec(task: str, *, _baml: _BamlOptions | None = None) -> ai.FunctionSpec[str]:
+    """Raises:
+        InvalidArgument, Io, ParseError, InvalidRequest"""
+def DevelopmentArtifactText_spec_sync(task: str, *, _baml: _BamlOptions | None = None) -> ai.FunctionSpec[str]:
+    """Raises:
+        InvalidArgument, Io, ParseError, InvalidRequest"""
+async def DevelopmentArtifactText_stream(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> _BamlStream[typing.Union[str, _BamlStreamDone], str, str]:
+    """Raises:
+        CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def DevelopmentArtifactText_stream_sync(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> _BamlStream[typing.Union[str, _BamlStreamDone], str, str]:
+    """Raises:
+        CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+
+
+async def development_artifact_request_shape(task: str, model: str, output_tokens: int, *, _baml: _BamlOptions | None = None) -> str:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def development_artifact_request_shape_sync(task: str, model: str, output_tokens: int, *, _baml: _BamlOptions | None = None) -> str:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+
+
+async def development_artifact_completion(task: str, model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int, *, _baml: _BamlOptions | None = None) -> ai.ModelTurn:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def development_artifact_completion_sync(task: str, model: str, api_key: str, base_url: str, timeout_ms: int, output_tokens: int, *, _baml: _BamlOptions | None = None) -> ai.ModelTurn:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+
+
+async def LocalDevelopmentText(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> str:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def LocalDevelopmentText_sync(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> str:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+async def LocalDevelopmentText_spec(task: str, *, _baml: _BamlOptions | None = None) -> ai.FunctionSpec[str]:
+    """Raises:
+        InvalidArgument, Io, ParseError, InvalidRequest"""
+def LocalDevelopmentText_spec_sync(task: str, *, _baml: _BamlOptions | None = None) -> ai.FunctionSpec[str]:
+    """Raises:
+        InvalidArgument, Io, ParseError, InvalidRequest"""
+async def LocalDevelopmentText_stream(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> _BamlStream[typing.Union[str, _BamlStreamDone], str, str]:
+    """Raises:
+        CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def LocalDevelopmentText_stream_sync(task: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> _BamlStream[typing.Union[str, _BamlStreamDone], str, str]:
+    """Raises:
+        CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+
+
+async def local_development_client(model: str, base_url: str, timeout_ms: int, output_tokens: int, options_json: str, *, _baml: _BamlOptions | None = None) -> vendor.openai.ChatClient:
+    """Raises:
+        ParseError"""
+def local_development_client_sync(model: str, base_url: str, timeout_ms: int, output_tokens: int, options_json: str, *, _baml: _BamlOptions | None = None) -> vendor.openai.ChatClient:
+    """Raises:
+        ParseError"""
+
+
+async def local_development_request_shape(task: str, model: str, output_tokens: int, options_json: str, *, _baml: _BamlOptions | None = None) -> str:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def local_development_request_shape_sync(task: str, model: str, output_tokens: int, options_json: str, *, _baml: _BamlOptions | None = None) -> str:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+
+
+async def local_development_completion(task: str, model: str, base_url: str, timeout_ms: int, output_tokens: int, options_json: str, *, _baml: _BamlOptions | None = None) -> ai.ModelTurn:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def local_development_completion_sync(task: str, model: str, base_url: str, timeout_ms: int, output_tokens: int, options_json: str, *, _baml: _BamlOptions | None = None) -> ai.ModelTurn:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
 class DiscoveryEnvelope(pydantic.BaseModel):
@@ -1527,76 +1584,76 @@ class DiscoveryDeleteRequest(pydantic.BaseModel):
     work_objective_id: str
 
 
-def DiscoveryOptionSuitable(objective: str, option: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> bool:
+async def DiscoveryOptionSuitable(objective: str, option: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def DiscoveryOptionSuitable_async(objective: str, option: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> bool:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def DiscoveryOptionSuitable_sync(objective: str, option: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-def DiscoveryOptionSuitable_spec(objective: str, option: str) -> ai.FunctionSpec[bool]:
-    """Raises:
-        InvalidArgument, Io, ParseError, InvalidRequest"""
-async def DiscoveryOptionSuitable_spec_async(objective: str, option: str) -> ai.FunctionSpec[bool]:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+async def DiscoveryOptionSuitable_spec(objective: str, option: str, *, _baml: _BamlOptions | None = None) -> ai.FunctionSpec[bool]:
     """Raises:
         InvalidArgument, Io, ParseError, InvalidRequest"""
-def DiscoveryOptionSuitable_stream(objective: str, option: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> _BamlStream[typing.Union[bool, _BamlStreamDone], bool, bool]:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def DiscoveryOptionSuitable_stream_async(objective: str, option: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> _BamlStream[typing.Union[bool, _BamlStreamDone], bool, bool]:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-
-
-def discovery_request_shape(objective: str, option: str) -> str:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def discovery_request_shape_async(objective: str, option: str) -> str:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-
-
-def ObserveDiscoveryOption(objective: str, option: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], None]]) -> bool:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
-async def ObserveDiscoveryOption_async(objective: str, option: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], None]]) -> bool:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
-
-
-def MockObserveDiscoveryOption(objective: str, option: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], None]]) -> bool:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
-async def MockObserveDiscoveryOption_async(objective: str, option: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], None]]) -> bool:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
-
-
-def IsSuitable(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> bool:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def IsSuitable_async(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> bool:
-    """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-def IsSuitable_spec(task: str, candidate: str) -> ai.FunctionSpec[bool]:
+def DiscoveryOptionSuitable_spec_sync(objective: str, option: str, *, _baml: _BamlOptions | None = None) -> ai.FunctionSpec[bool]:
     """Raises:
         InvalidArgument, Io, ParseError, InvalidRequest"""
-async def IsSuitable_spec_async(task: str, candidate: str) -> ai.FunctionSpec[bool]:
+async def DiscoveryOptionSuitable_stream(objective: str, option: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> _BamlStream[typing.Union[bool, _BamlStreamDone], bool, bool]:
+    """Raises:
+        CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def DiscoveryOptionSuitable_stream_sync(objective: str, option: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> _BamlStream[typing.Union[bool, _BamlStreamDone], bool, bool]:
+    """Raises:
+        CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+
+
+async def discovery_request_shape(objective: str, option: str, *, _baml: _BamlOptions | None = None) -> str:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def discovery_request_shape_sync(objective: str, option: str, *, _baml: _BamlOptions | None = None) -> str:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+
+
+async def ObserveDiscoveryOption(objective: str, option: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+def ObserveDiscoveryOption_sync(objective: str, option: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+
+
+async def MockObserveDiscoveryOption(objective: str, option: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+def MockObserveDiscoveryOption_sync(objective: str, option: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+
+
+async def IsSuitable(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> bool:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def IsSuitable_sync(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> bool:
+    """Raises:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+async def IsSuitable_spec(task: str, candidate: str, *, _baml: _BamlOptions | None = None) -> ai.FunctionSpec[bool]:
     """Raises:
         InvalidArgument, Io, ParseError, InvalidRequest"""
-def IsSuitable_stream(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> _BamlStream[typing.Union[bool, _BamlStreamDone], bool, bool]:
+def IsSuitable_spec_sync(task: str, candidate: str, *, _baml: _BamlOptions | None = None) -> ai.FunctionSpec[bool]:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def IsSuitable_stream_async(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> _BamlStream[typing.Union[bool, _BamlStreamDone], bool, bool]:
+        InvalidArgument, Io, ParseError, InvalidRequest"""
+async def IsSuitable_stream(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> _BamlStream[typing.Union[bool, _BamlStreamDone], bool, bool]:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+        CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def IsSuitable_stream_sync(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> _BamlStream[typing.Union[bool, _BamlStreamDone], bool, bool]:
+    """Raises:
+        CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-def JudgeCandidate(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[ai.events.Event], None]]) -> bool:
+async def JudgeCandidate(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def JudgeCandidate_async(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[ai.events.Event], None]]) -> bool:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def JudgeCandidate_sync(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
 class JevUsageObservation(pydantic.BaseModel):
@@ -1611,58 +1668,58 @@ class JevUsageObservation(pydantic.BaseModel):
     first_output_ms: typing.Optional[int] = None
 
 
-def ObserveCandidate(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], None]]) -> bool:
+async def ObserveCandidate(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
-async def ObserveCandidate_async(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], None]]) -> bool:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+def ObserveCandidate_sync(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
 
 
-def MockObserveCandidate(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], None]]) -> bool:
+async def MockObserveCandidate(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
-async def MockObserveCandidate_async(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], None]]) -> bool:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+def MockObserveCandidate_sync(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[JevUsageObservation], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
 
 
-def request_shape() -> str:
+async def request_shape(*, _baml: _BamlOptions | None = None) -> str:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def request_shape_async() -> str:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def request_shape_sync(*, _baml: _BamlOptions | None = None) -> str:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-def candidate_request_shape(task: str, candidate: str) -> str:
+async def candidate_request_shape(task: str, candidate: str, *, _baml: _BamlOptions | None = None) -> str:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def candidate_request_shape_async(task: str, candidate: str) -> str:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def candidate_request_shape_sync(task: str, candidate: str, *, _baml: _BamlOptions | None = None) -> str:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-def mock_judgment(base_url: str, timeout_ms: int) -> bool:
+async def mock_judgment(base_url: str, timeout_ms: int, *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def mock_judgment_async(base_url: str, timeout_ms: int) -> bool:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def mock_judgment_sync(base_url: str, timeout_ms: int, *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-def MockJudgeCandidate(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[ai.events.Event], None]]) -> bool:
+async def MockJudgeCandidate(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def MockJudgeCandidate_async(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[ai.events.Event], None]]) -> bool:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def MockJudgeCandidate_sync(task: str, candidate: str, timeout_ms: int, on_event: typing.Optional[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]]], *, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-def loopback_url() -> str:
+async def loopback_url(*, _baml: _BamlOptions | None = None) -> str:
     """Raises:
         Io, ParseError, InvalidRequest"""
-async def loopback_url_async() -> str:
+def loopback_url_sync(*, _baml: _BamlOptions | None = None) -> str:
     """Raises:
         Io, ParseError, InvalidRequest"""
 
@@ -1671,32 +1728,32 @@ class LoopbackClient(pydantic.BaseModel):
     ...
 
 
-def loopback_client() -> vendor.typesafeai.Client:
+async def loopback_client(*, _baml: _BamlOptions | None = None) -> vendor.typesafeai.Client:
     """Raises:
         Io, ParseError, InvalidRequest"""
-async def loopback_client_async() -> vendor.typesafeai.Client:
+def loopback_client_sync(*, _baml: _BamlOptions | None = None) -> vendor.typesafeai.Client:
     """Raises:
         Io, ParseError, InvalidRequest"""
 
 
-def MockIsSuitable(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> bool:
+async def MockIsSuitable(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def MockIsSuitable_async(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> bool:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def MockIsSuitable_sync(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> bool:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-def MockIsSuitable_spec(task: str, candidate: str) -> ai.FunctionSpec[bool]:
-    """Raises:
-        InvalidArgument, Io, ParseError, InvalidRequest"""
-async def MockIsSuitable_spec_async(task: str, candidate: str) -> ai.FunctionSpec[bool]:
+        CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+async def MockIsSuitable_spec(task: str, candidate: str, *, _baml: _BamlOptions | None = None) -> ai.FunctionSpec[bool]:
     """Raises:
         InvalidArgument, Io, ParseError, InvalidRequest"""
-def MockIsSuitable_stream(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> _BamlStream[typing.Union[bool, _BamlStreamDone], bool, bool]:
+def MockIsSuitable_spec_sync(task: str, candidate: str, *, _baml: _BamlOptions | None = None) -> ai.FunctionSpec[bool]:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-async def MockIsSuitable_stream_async(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], None], None, UNSET] = None) -> _BamlStream[typing.Union[bool, _BamlStreamDone], bool, bool]:
+        InvalidArgument, Io, ParseError, InvalidRequest"""
+async def MockIsSuitable_stream(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> _BamlStream[typing.Union[bool, _BamlStreamDone], bool, bool]:
     """Raises:
-        InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+        CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+def MockIsSuitable_stream_sync(task: str, candidate: str, *, on_event: typing.Union[typing.Callable[[ai.events.Event], typing.Union[None, typing.Coroutine[typing.Any, typing.Any, None]]], None, UNSET] = None, _baml: _BamlOptions | None = None) -> _BamlStream[typing.Union[bool, _BamlStreamDone], bool, bool]:
+    """Raises:
+        CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
 MeasurementValue: typing.TypeAlias = typing.Union[KnownMeasurement, UnknownMeasurement]
@@ -1718,6 +1775,17 @@ DiscoveryResult: typing.TypeAlias = typing.Union[SelectedGuidance, NoOptionalGui
 
 
 __all__ = [
+    "CatalogQuestion",
+    "catalog_plan",
+    "catalog_plan_sync",
+    "catalog_turn",
+    "catalog_turn_sync",
+    "catalog_request_shape",
+    "catalog_request_shape_sync",
+    "CatalogAnswer",
+    "CatalogResponse",
+    "ObserveCatalog",
+    "ObserveCatalog_sync",
     "MissingReason",
     "KnownMeasurement",
     "UnknownMeasurement",
@@ -1769,7 +1837,7 @@ __all__ = [
     "ExperimentLimits",
     "ComparisonExperiment",
     "echo_decision",
-    "echo_decision_async",
+    "echo_decision_sync",
     "RateCard",
     "CandidateSnapshot",
     "InventorySnapshot",
@@ -1832,51 +1900,51 @@ __all__ = [
     "PolicyResult",
     "DevelopmentJevResponse",
     "development_judgment_decode",
-    "development_judgment_decode_async",
+    "development_judgment_decode_sync",
     "development_task_request_shape",
-    "development_task_request_shape_async",
+    "development_task_request_shape_sync",
     "development_discovery_request_shape",
-    "development_discovery_request_shape_async",
+    "development_discovery_request_shape_sync",
     "development_discovery_judgment",
-    "development_discovery_judgment_async",
+    "development_discovery_judgment_sync",
     "development_task_judgment",
-    "development_task_judgment_async",
+    "development_task_judgment_sync",
     "DevelopmentText",
-    "DevelopmentText_async",
+    "DevelopmentText_sync",
     "DevelopmentText_spec",
-    "DevelopmentText_spec_async",
+    "DevelopmentText_spec_sync",
     "DevelopmentText_stream",
-    "DevelopmentText_stream_async",
+    "DevelopmentText_stream_sync",
     "development_client",
-    "development_client_async",
+    "development_client_sync",
     "development_request_shape",
-    "development_request_shape_async",
+    "development_request_shape_sync",
     "development_completion",
-    "development_completion_async",
+    "development_completion_sync",
     "development_observed_completion",
-    "development_observed_completion_async",
+    "development_observed_completion_sync",
     "DevelopmentArtifactText",
-    "DevelopmentArtifactText_async",
+    "DevelopmentArtifactText_sync",
     "DevelopmentArtifactText_spec",
-    "DevelopmentArtifactText_spec_async",
+    "DevelopmentArtifactText_spec_sync",
     "DevelopmentArtifactText_stream",
-    "DevelopmentArtifactText_stream_async",
+    "DevelopmentArtifactText_stream_sync",
     "development_artifact_request_shape",
-    "development_artifact_request_shape_async",
+    "development_artifact_request_shape_sync",
     "development_artifact_completion",
-    "development_artifact_completion_async",
+    "development_artifact_completion_sync",
     "LocalDevelopmentText",
-    "LocalDevelopmentText_async",
+    "LocalDevelopmentText_sync",
     "LocalDevelopmentText_spec",
-    "LocalDevelopmentText_spec_async",
+    "LocalDevelopmentText_spec_sync",
     "LocalDevelopmentText_stream",
-    "LocalDevelopmentText_stream_async",
+    "LocalDevelopmentText_stream_sync",
     "local_development_client",
-    "local_development_client_async",
+    "local_development_client_sync",
     "local_development_request_shape",
-    "local_development_request_shape_async",
+    "local_development_request_shape_sync",
     "local_development_completion",
-    "local_development_completion_async",
+    "local_development_completion_sync",
     "DiscoveryEnvelope",
     "DiscoveryScope",
     "DiscoveryGuidanceRef",
@@ -1905,49 +1973,49 @@ __all__ = [
     "DiscoveryInspectRequest",
     "DiscoveryDeleteRequest",
     "DiscoveryOptionSuitable",
-    "DiscoveryOptionSuitable_async",
+    "DiscoveryOptionSuitable_sync",
     "DiscoveryOptionSuitable_spec",
-    "DiscoveryOptionSuitable_spec_async",
+    "DiscoveryOptionSuitable_spec_sync",
     "DiscoveryOptionSuitable_stream",
-    "DiscoveryOptionSuitable_stream_async",
+    "DiscoveryOptionSuitable_stream_sync",
     "discovery_request_shape",
-    "discovery_request_shape_async",
+    "discovery_request_shape_sync",
     "ObserveDiscoveryOption",
-    "ObserveDiscoveryOption_async",
+    "ObserveDiscoveryOption_sync",
     "MockObserveDiscoveryOption",
-    "MockObserveDiscoveryOption_async",
+    "MockObserveDiscoveryOption_sync",
     "IsSuitable",
-    "IsSuitable_async",
+    "IsSuitable_sync",
     "IsSuitable_spec",
-    "IsSuitable_spec_async",
+    "IsSuitable_spec_sync",
     "IsSuitable_stream",
-    "IsSuitable_stream_async",
+    "IsSuitable_stream_sync",
     "JudgeCandidate",
-    "JudgeCandidate_async",
+    "JudgeCandidate_sync",
     "JevUsageObservation",
     "ObserveCandidate",
-    "ObserveCandidate_async",
+    "ObserveCandidate_sync",
     "MockObserveCandidate",
-    "MockObserveCandidate_async",
+    "MockObserveCandidate_sync",
     "request_shape",
-    "request_shape_async",
+    "request_shape_sync",
     "candidate_request_shape",
-    "candidate_request_shape_async",
+    "candidate_request_shape_sync",
     "mock_judgment",
-    "mock_judgment_async",
+    "mock_judgment_sync",
     "MockJudgeCandidate",
-    "MockJudgeCandidate_async",
+    "MockJudgeCandidate_sync",
     "loopback_url",
-    "loopback_url_async",
+    "loopback_url_sync",
     "LoopbackClient",
     "loopback_client",
-    "loopback_client_async",
+    "loopback_client_sync",
     "MockIsSuitable",
-    "MockIsSuitable_async",
+    "MockIsSuitable_sync",
     "MockIsSuitable_spec",
-    "MockIsSuitable_spec_async",
+    "MockIsSuitable_spec_sync",
     "MockIsSuitable_stream",
-    "MockIsSuitable_stream_async",
+    "MockIsSuitable_stream_sync",
     "MeasurementValue",
     "NativeEffort",
     "RoutingDecision",

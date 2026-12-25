@@ -25,13 +25,14 @@ from baml_bridge import BamlRuntime, set_type_map
 from . import _inlinedbaml
 from ._typemap import _TYPE_MAP
 
-BamlRuntime.initialize_runtime_from_bytecode(_inlinedbaml.BYTECODE, _inlinedbaml.EMBEDDED_BAML_TOML)
+BamlRuntime.initialize_runtime_from_blob(_inlinedbaml.BYTECODE, _inlinedbaml.EMBEDDED_BAML_TOML)
 
 def get_baml_source_files() -> dict[str, str]:
     from ._baml_sources import FILES
     return FILES
 
 set_type_map(_TYPE_MAP)
+from ._invocation_types import BamlOptions as BamlOptions
 
 _LAZY_CHILDREN = frozenset({
     "ai",
@@ -42,6 +43,12 @@ _LAZY_CHILDREN = frozenset({
 })
 
 def __getattr__(name):
+    if name == "experimental":
+        import importlib
+        return importlib.import_module(".experimental", __name__)
+    if name == "trace":
+        import importlib
+        return importlib.import_module(".vendor.trace", __name__)
     if name in _LAZY_CHILDREN:
         import importlib
         return importlib.import_module(f".{name}", __name__)
@@ -53,12 +60,78 @@ import typing_extensions
 import pydantic
 
 from . import typesafe_patch
+from . import vendor
 
 if typing.TYPE_CHECKING:
     from . import ai
-    from . import vendor
 
 from baml_bridge import define_function as _define_function
+
+
+class CatalogQuestion(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(
+        arbitrary_types_allowed=True,
+        extra="ignore",
+        populate_by_name=True,
+    )
+    key: str
+    instructions: str
+    options: typing.List[vendor.typesafeai.internal.ChoiceOption]
+
+
+catalog_plan      = _define_function("user.catalog_plan", "async", ["state", "questions"], binding_name="catalog_plan", binding_qualname="catalog_plan", binding_module=__name__)
+catalog_plan.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+catalog_plan_sync = _define_function("user.catalog_plan", "sync",  ["state", "questions"], binding_name="catalog_plan_sync", binding_qualname="catalog_plan_sync", binding_module=__name__)
+catalog_plan_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+
+
+catalog_turn      = _define_function("user.catalog_turn", "async", [], binding_name="catalog_turn", binding_qualname="catalog_turn", binding_module=__name__)
+catalog_turn.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+catalog_turn_sync = _define_function("user.catalog_turn", "sync",  [], binding_name="catalog_turn_sync", binding_qualname="catalog_turn_sync", binding_module=__name__)
+catalog_turn_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, InvalidRequest"""
+
+
+catalog_request_shape      = _define_function("user.catalog_request_shape", "async", ["state", "questions", "model", "long_context"], binding_name="catalog_request_shape", binding_qualname="catalog_request_shape", binding_module=__name__)
+catalog_request_shape.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, SerializationError, InvalidRequest"""
+catalog_request_shape_sync = _define_function("user.catalog_request_shape", "sync",  ["state", "questions", "model", "long_context"], binding_name="catalog_request_shape_sync", binding_qualname="catalog_request_shape_sync", binding_module=__name__)
+catalog_request_shape_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, SerializationError, InvalidRequest"""
+
+
+class CatalogAnswer(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(
+        arbitrary_types_allowed=True,
+        extra="ignore",
+        populate_by_name=True,
+    )
+    type: str
+    choice: typing.Optional[str] = None
+    noul: typing.Optional[float] = None
+    probabilities: typing.Optional[typing.Dict[str, float]] = None
+
+
+class CatalogResponse(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(
+        arbitrary_types_allowed=True,
+        extra="ignore",
+        populate_by_name=True,
+    )
+    model: typing.Optional[typing.Any] = None
+    answers: typing.Optional[typing.Any] = None
+    usage: typing.Optional[typesafe_patch.internal.Usage] = None
+
+
+ObserveCatalog      = _define_function("user.ObserveCatalog", "async", ["state", "questions", "model", "long_context", "timeout_ms", "on_usage", "mock"], binding_name="ObserveCatalog", binding_qualname="ObserveCatalog", binding_module=__name__)
+ObserveCatalog.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+ObserveCatalog_sync = _define_function("user.ObserveCatalog", "sync",  ["state", "questions", "model", "long_context", "timeout_ms", "on_usage", "mock"], binding_name="ObserveCatalog_sync", binding_qualname="ObserveCatalog_sync", binding_module=__name__)
+ObserveCatalog_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
 
 
 class MissingReason(str, enum.Enum):
@@ -736,8 +809,8 @@ class ComparisonExperiment(pydantic.BaseModel):
     assignment_probabilities: typing.Dict[str, float]
 
 
-echo_decision       = _define_function("user.echo_decision", "sync",  ["value"], binding_name="echo_decision", binding_qualname="echo_decision", binding_module=__name__)
-echo_decision_async = _define_function("user.echo_decision", "async", ["value"], binding_name="echo_decision_async", binding_qualname="echo_decision_async", binding_module=__name__)
+echo_decision      = _define_function("user.echo_decision", "async", ["value"], binding_name="echo_decision", binding_qualname="echo_decision", binding_module=__name__)
+echo_decision_sync = _define_function("user.echo_decision", "sync",  ["value"], binding_name="echo_decision_sync", binding_qualname="echo_decision_sync", binding_module=__name__)
 
 
 class RateCard(pydantic.BaseModel):
@@ -1667,180 +1740,180 @@ class DevelopmentJevResponse(pydantic.BaseModel):
         populate_by_name=True,
     )
     model: str
-    answers: typing.Dict[str, typesafe_patch.internal.Answer]
+    answers: typing.Dict[str, vendor.typesafeai.internal.Answer]
     usage: typing.Optional[typesafe_patch.internal.Usage] = None
 
 
-development_judgment_decode       = _define_function("user.development_judgment_decode", "sync",  ["body", "model"], binding_name="development_judgment_decode", binding_qualname="development_judgment_decode", binding_module=__name__)
+development_judgment_decode      = _define_function("user.development_judgment_decode", "async", ["body", "model"], binding_name="development_judgment_decode", binding_qualname="development_judgment_decode", binding_module=__name__)
 development_judgment_decode.__doc__ = """Raises:
     DecodeError, ParseError, ParseFailed"""
-development_judgment_decode_async = _define_function("user.development_judgment_decode", "async", ["body", "model"], binding_name="development_judgment_decode_async", binding_qualname="development_judgment_decode_async", binding_module=__name__)
-development_judgment_decode_async.__doc__ = """Raises:
+development_judgment_decode_sync = _define_function("user.development_judgment_decode", "sync",  ["body", "model"], binding_name="development_judgment_decode_sync", binding_qualname="development_judgment_decode_sync", binding_module=__name__)
+development_judgment_decode_sync.__doc__ = """Raises:
     DecodeError, ParseError, ParseFailed"""
 
 
-development_task_request_shape       = _define_function("user.development_task_request_shape", "sync",  ["task", "offered", "model"], binding_name="development_task_request_shape", binding_qualname="development_task_request_shape", binding_module=__name__)
+development_task_request_shape      = _define_function("user.development_task_request_shape", "async", ["task", "offered", "model"], binding_name="development_task_request_shape", binding_qualname="development_task_request_shape", binding_module=__name__)
 development_task_request_shape.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-development_task_request_shape_async = _define_function("user.development_task_request_shape", "async", ["task", "offered", "model"], binding_name="development_task_request_shape_async", binding_qualname="development_task_request_shape_async", binding_module=__name__)
-development_task_request_shape_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+development_task_request_shape_sync = _define_function("user.development_task_request_shape", "sync",  ["task", "offered", "model"], binding_name="development_task_request_shape_sync", binding_qualname="development_task_request_shape_sync", binding_module=__name__)
+development_task_request_shape_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-development_discovery_request_shape       = _define_function("user.development_discovery_request_shape", "sync",  ["task", "offered", "model"], binding_name="development_discovery_request_shape", binding_qualname="development_discovery_request_shape", binding_module=__name__)
+development_discovery_request_shape      = _define_function("user.development_discovery_request_shape", "async", ["task", "offered", "model"], binding_name="development_discovery_request_shape", binding_qualname="development_discovery_request_shape", binding_module=__name__)
 development_discovery_request_shape.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-development_discovery_request_shape_async = _define_function("user.development_discovery_request_shape", "async", ["task", "offered", "model"], binding_name="development_discovery_request_shape_async", binding_qualname="development_discovery_request_shape_async", binding_module=__name__)
-development_discovery_request_shape_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+development_discovery_request_shape_sync = _define_function("user.development_discovery_request_shape", "sync",  ["task", "offered", "model"], binding_name="development_discovery_request_shape_sync", binding_qualname="development_discovery_request_shape_sync", binding_module=__name__)
+development_discovery_request_shape_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-development_discovery_judgment       = _define_function("user.development_discovery_judgment", "sync",  ["task", "offered", "model", "api_key", "base_url", "timeout_ms", "on_event"], binding_name="development_discovery_judgment", binding_qualname="development_discovery_judgment", binding_module=__name__)
+development_discovery_judgment      = _define_function("user.development_discovery_judgment", "async", ["task", "offered", "model", "api_key", "base_url", "timeout_ms", "on_event"], binding_name="development_discovery_judgment", binding_qualname="development_discovery_judgment", binding_module=__name__)
 development_discovery_judgment.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
-development_discovery_judgment_async = _define_function("user.development_discovery_judgment", "async", ["task", "offered", "model", "api_key", "base_url", "timeout_ms", "on_event"], binding_name="development_discovery_judgment_async", binding_qualname="development_discovery_judgment_async", binding_module=__name__)
-development_discovery_judgment_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+development_discovery_judgment_sync = _define_function("user.development_discovery_judgment", "sync",  ["task", "offered", "model", "api_key", "base_url", "timeout_ms", "on_event"], binding_name="development_discovery_judgment_sync", binding_qualname="development_discovery_judgment_sync", binding_module=__name__)
+development_discovery_judgment_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
 
 
-development_task_judgment       = _define_function("user.development_task_judgment", "sync",  ["task", "offered", "model", "api_key", "base_url", "timeout_ms", "on_event"], binding_name="development_task_judgment", binding_qualname="development_task_judgment", binding_module=__name__)
+development_task_judgment      = _define_function("user.development_task_judgment", "async", ["task", "offered", "model", "api_key", "base_url", "timeout_ms", "on_event"], binding_name="development_task_judgment", binding_qualname="development_task_judgment", binding_module=__name__)
 development_task_judgment.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
-development_task_judgment_async = _define_function("user.development_task_judgment", "async", ["task", "offered", "model", "api_key", "base_url", "timeout_ms", "on_event"], binding_name="development_task_judgment_async", binding_qualname="development_task_judgment_async", binding_module=__name__)
-development_task_judgment_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+development_task_judgment_sync = _define_function("user.development_task_judgment", "sync",  ["task", "offered", "model", "api_key", "base_url", "timeout_ms", "on_event"], binding_name="development_task_judgment_sync", binding_qualname="development_task_judgment_sync", binding_module=__name__)
+development_task_judgment_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
 
 
-DevelopmentText       = _define_function("user.DevelopmentText", "sync",  ["task"], ["on_event"], binding_name="DevelopmentText", binding_qualname="DevelopmentText", binding_module=__name__)
+DevelopmentText      = _define_function("user.DevelopmentText", "async", ["task"], ["on_event"], binding_name="DevelopmentText", binding_qualname="DevelopmentText", binding_module=__name__)
 DevelopmentText.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-DevelopmentText_async = _define_function("user.DevelopmentText", "async", ["task"], ["on_event"], binding_name="DevelopmentText_async", binding_qualname="DevelopmentText_async", binding_module=__name__)
-DevelopmentText_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-DevelopmentText_spec       = _define_function("user.DevelopmentText@spec", "sync",  ["task"], binding_name="DevelopmentText_spec", binding_qualname="DevelopmentText_spec", binding_module=__name__)
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+DevelopmentText_sync = _define_function("user.DevelopmentText", "sync",  ["task"], ["on_event"], binding_name="DevelopmentText_sync", binding_qualname="DevelopmentText_sync", binding_module=__name__)
+DevelopmentText_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+DevelopmentText_spec      = _define_function("user.DevelopmentText@spec", "async", ["task"], binding_name="DevelopmentText_spec", binding_qualname="DevelopmentText_spec", binding_module=__name__)
 DevelopmentText_spec.__doc__ = """Raises:
     InvalidArgument, Io, ParseError, InvalidRequest"""
-DevelopmentText_spec_async = _define_function("user.DevelopmentText@spec", "async", ["task"], binding_name="DevelopmentText_spec_async", binding_qualname="DevelopmentText_spec_async", binding_module=__name__)
-DevelopmentText_spec_async.__doc__ = """Raises:
+DevelopmentText_spec_sync = _define_function("user.DevelopmentText@spec", "sync",  ["task"], binding_name="DevelopmentText_spec_sync", binding_qualname="DevelopmentText_spec_sync", binding_module=__name__)
+DevelopmentText_spec_sync.__doc__ = """Raises:
     InvalidArgument, Io, ParseError, InvalidRequest"""
-DevelopmentText_stream       = _define_function("user.DevelopmentText@stream", "sync",  ["task"], ["on_event"], binding_name="DevelopmentText_stream", binding_qualname="DevelopmentText_stream", binding_module=__name__)
+DevelopmentText_stream      = _define_function("user.DevelopmentText@stream", "async", ["task"], ["on_event"], binding_name="DevelopmentText_stream", binding_qualname="DevelopmentText_stream", binding_module=__name__)
 DevelopmentText_stream.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-DevelopmentText_stream_async = _define_function("user.DevelopmentText@stream", "async", ["task"], ["on_event"], binding_name="DevelopmentText_stream_async", binding_qualname="DevelopmentText_stream_async", binding_module=__name__)
-DevelopmentText_stream_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+DevelopmentText_stream_sync = _define_function("user.DevelopmentText@stream", "sync",  ["task"], ["on_event"], binding_name="DevelopmentText_stream_sync", binding_qualname="DevelopmentText_stream_sync", binding_module=__name__)
+DevelopmentText_stream_sync.__doc__ = """Raises:
+    CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-development_client       = _define_function("user.development_client", "sync",  ["model", "api_key", "base_url", "timeout_ms", "output_tokens"], ["observe_wire"], binding_name="development_client", binding_qualname="development_client", binding_module=__name__)
+development_client      = _define_function("user.development_client", "async", ["model", "api_key", "base_url", "timeout_ms", "output_tokens"], ["observe_wire"], binding_name="development_client", binding_qualname="development_client", binding_module=__name__)
 development_client.__doc__ = """Raises:
     ParseError"""
-development_client_async = _define_function("user.development_client", "async", ["model", "api_key", "base_url", "timeout_ms", "output_tokens"], ["observe_wire"], binding_name="development_client_async", binding_qualname="development_client_async", binding_module=__name__)
-development_client_async.__doc__ = """Raises:
+development_client_sync = _define_function("user.development_client", "sync",  ["model", "api_key", "base_url", "timeout_ms", "output_tokens"], ["observe_wire"], binding_name="development_client_sync", binding_qualname="development_client_sync", binding_module=__name__)
+development_client_sync.__doc__ = """Raises:
     ParseError"""
 
 
-development_request_shape       = _define_function("user.development_request_shape", "sync",  ["task", "model", "output_tokens"], binding_name="development_request_shape", binding_qualname="development_request_shape", binding_module=__name__)
+development_request_shape      = _define_function("user.development_request_shape", "async", ["task", "model", "output_tokens"], binding_name="development_request_shape", binding_qualname="development_request_shape", binding_module=__name__)
 development_request_shape.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-development_request_shape_async = _define_function("user.development_request_shape", "async", ["task", "model", "output_tokens"], binding_name="development_request_shape_async", binding_qualname="development_request_shape_async", binding_module=__name__)
-development_request_shape_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+development_request_shape_sync = _define_function("user.development_request_shape", "sync",  ["task", "model", "output_tokens"], binding_name="development_request_shape_sync", binding_qualname="development_request_shape_sync", binding_module=__name__)
+development_request_shape_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-development_completion       = _define_function("user.development_completion", "sync",  ["task", "model", "api_key", "base_url", "timeout_ms", "output_tokens"], binding_name="development_completion", binding_qualname="development_completion", binding_module=__name__)
+development_completion      = _define_function("user.development_completion", "async", ["task", "model", "api_key", "base_url", "timeout_ms", "output_tokens"], binding_name="development_completion", binding_qualname="development_completion", binding_module=__name__)
 development_completion.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-development_completion_async = _define_function("user.development_completion", "async", ["task", "model", "api_key", "base_url", "timeout_ms", "output_tokens"], binding_name="development_completion_async", binding_qualname="development_completion_async", binding_module=__name__)
-development_completion_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+development_completion_sync = _define_function("user.development_completion", "sync",  ["task", "model", "api_key", "base_url", "timeout_ms", "output_tokens"], binding_name="development_completion_sync", binding_qualname="development_completion_sync", binding_module=__name__)
+development_completion_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-development_observed_completion       = _define_function("user.development_observed_completion", "sync",  ["task", "model", "api_key", "base_url", "timeout_ms", "output_tokens", "family"], binding_name="development_observed_completion", binding_qualname="development_observed_completion", binding_module=__name__)
+development_observed_completion      = _define_function("user.development_observed_completion", "async", ["task", "model", "api_key", "base_url", "timeout_ms", "output_tokens", "family"], binding_name="development_observed_completion", binding_qualname="development_observed_completion", binding_module=__name__)
 development_observed_completion.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-development_observed_completion_async = _define_function("user.development_observed_completion", "async", ["task", "model", "api_key", "base_url", "timeout_ms", "output_tokens", "family"], binding_name="development_observed_completion_async", binding_qualname="development_observed_completion_async", binding_module=__name__)
-development_observed_completion_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+development_observed_completion_sync = _define_function("user.development_observed_completion", "sync",  ["task", "model", "api_key", "base_url", "timeout_ms", "output_tokens", "family"], binding_name="development_observed_completion_sync", binding_qualname="development_observed_completion_sync", binding_module=__name__)
+development_observed_completion_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-DevelopmentArtifactText       = _define_function("user.DevelopmentArtifactText", "sync",  ["task"], ["on_event"], binding_name="DevelopmentArtifactText", binding_qualname="DevelopmentArtifactText", binding_module=__name__)
+DevelopmentArtifactText      = _define_function("user.DevelopmentArtifactText", "async", ["task"], ["on_event"], binding_name="DevelopmentArtifactText", binding_qualname="DevelopmentArtifactText", binding_module=__name__)
 DevelopmentArtifactText.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-DevelopmentArtifactText_async = _define_function("user.DevelopmentArtifactText", "async", ["task"], ["on_event"], binding_name="DevelopmentArtifactText_async", binding_qualname="DevelopmentArtifactText_async", binding_module=__name__)
-DevelopmentArtifactText_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-DevelopmentArtifactText_spec       = _define_function("user.DevelopmentArtifactText@spec", "sync",  ["task"], binding_name="DevelopmentArtifactText_spec", binding_qualname="DevelopmentArtifactText_spec", binding_module=__name__)
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+DevelopmentArtifactText_sync = _define_function("user.DevelopmentArtifactText", "sync",  ["task"], ["on_event"], binding_name="DevelopmentArtifactText_sync", binding_qualname="DevelopmentArtifactText_sync", binding_module=__name__)
+DevelopmentArtifactText_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+DevelopmentArtifactText_spec      = _define_function("user.DevelopmentArtifactText@spec", "async", ["task"], binding_name="DevelopmentArtifactText_spec", binding_qualname="DevelopmentArtifactText_spec", binding_module=__name__)
 DevelopmentArtifactText_spec.__doc__ = """Raises:
     InvalidArgument, Io, ParseError, InvalidRequest"""
-DevelopmentArtifactText_spec_async = _define_function("user.DevelopmentArtifactText@spec", "async", ["task"], binding_name="DevelopmentArtifactText_spec_async", binding_qualname="DevelopmentArtifactText_spec_async", binding_module=__name__)
-DevelopmentArtifactText_spec_async.__doc__ = """Raises:
+DevelopmentArtifactText_spec_sync = _define_function("user.DevelopmentArtifactText@spec", "sync",  ["task"], binding_name="DevelopmentArtifactText_spec_sync", binding_qualname="DevelopmentArtifactText_spec_sync", binding_module=__name__)
+DevelopmentArtifactText_spec_sync.__doc__ = """Raises:
     InvalidArgument, Io, ParseError, InvalidRequest"""
-DevelopmentArtifactText_stream       = _define_function("user.DevelopmentArtifactText@stream", "sync",  ["task"], ["on_event"], binding_name="DevelopmentArtifactText_stream", binding_qualname="DevelopmentArtifactText_stream", binding_module=__name__)
+DevelopmentArtifactText_stream      = _define_function("user.DevelopmentArtifactText@stream", "async", ["task"], ["on_event"], binding_name="DevelopmentArtifactText_stream", binding_qualname="DevelopmentArtifactText_stream", binding_module=__name__)
 DevelopmentArtifactText_stream.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-DevelopmentArtifactText_stream_async = _define_function("user.DevelopmentArtifactText@stream", "async", ["task"], ["on_event"], binding_name="DevelopmentArtifactText_stream_async", binding_qualname="DevelopmentArtifactText_stream_async", binding_module=__name__)
-DevelopmentArtifactText_stream_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+DevelopmentArtifactText_stream_sync = _define_function("user.DevelopmentArtifactText@stream", "sync",  ["task"], ["on_event"], binding_name="DevelopmentArtifactText_stream_sync", binding_qualname="DevelopmentArtifactText_stream_sync", binding_module=__name__)
+DevelopmentArtifactText_stream_sync.__doc__ = """Raises:
+    CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-development_artifact_request_shape       = _define_function("user.development_artifact_request_shape", "sync",  ["task", "model", "output_tokens"], binding_name="development_artifact_request_shape", binding_qualname="development_artifact_request_shape", binding_module=__name__)
+development_artifact_request_shape      = _define_function("user.development_artifact_request_shape", "async", ["task", "model", "output_tokens"], binding_name="development_artifact_request_shape", binding_qualname="development_artifact_request_shape", binding_module=__name__)
 development_artifact_request_shape.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-development_artifact_request_shape_async = _define_function("user.development_artifact_request_shape", "async", ["task", "model", "output_tokens"], binding_name="development_artifact_request_shape_async", binding_qualname="development_artifact_request_shape_async", binding_module=__name__)
-development_artifact_request_shape_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+development_artifact_request_shape_sync = _define_function("user.development_artifact_request_shape", "sync",  ["task", "model", "output_tokens"], binding_name="development_artifact_request_shape_sync", binding_qualname="development_artifact_request_shape_sync", binding_module=__name__)
+development_artifact_request_shape_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-development_artifact_completion       = _define_function("user.development_artifact_completion", "sync",  ["task", "model", "api_key", "base_url", "timeout_ms", "output_tokens"], binding_name="development_artifact_completion", binding_qualname="development_artifact_completion", binding_module=__name__)
+development_artifact_completion      = _define_function("user.development_artifact_completion", "async", ["task", "model", "api_key", "base_url", "timeout_ms", "output_tokens"], binding_name="development_artifact_completion", binding_qualname="development_artifact_completion", binding_module=__name__)
 development_artifact_completion.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-development_artifact_completion_async = _define_function("user.development_artifact_completion", "async", ["task", "model", "api_key", "base_url", "timeout_ms", "output_tokens"], binding_name="development_artifact_completion_async", binding_qualname="development_artifact_completion_async", binding_module=__name__)
-development_artifact_completion_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+development_artifact_completion_sync = _define_function("user.development_artifact_completion", "sync",  ["task", "model", "api_key", "base_url", "timeout_ms", "output_tokens"], binding_name="development_artifact_completion_sync", binding_qualname="development_artifact_completion_sync", binding_module=__name__)
+development_artifact_completion_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-LocalDevelopmentText       = _define_function("user.LocalDevelopmentText", "sync",  ["task"], ["on_event"], binding_name="LocalDevelopmentText", binding_qualname="LocalDevelopmentText", binding_module=__name__)
+LocalDevelopmentText      = _define_function("user.LocalDevelopmentText", "async", ["task"], ["on_event"], binding_name="LocalDevelopmentText", binding_qualname="LocalDevelopmentText", binding_module=__name__)
 LocalDevelopmentText.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-LocalDevelopmentText_async = _define_function("user.LocalDevelopmentText", "async", ["task"], ["on_event"], binding_name="LocalDevelopmentText_async", binding_qualname="LocalDevelopmentText_async", binding_module=__name__)
-LocalDevelopmentText_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-LocalDevelopmentText_spec       = _define_function("user.LocalDevelopmentText@spec", "sync",  ["task"], binding_name="LocalDevelopmentText_spec", binding_qualname="LocalDevelopmentText_spec", binding_module=__name__)
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+LocalDevelopmentText_sync = _define_function("user.LocalDevelopmentText", "sync",  ["task"], ["on_event"], binding_name="LocalDevelopmentText_sync", binding_qualname="LocalDevelopmentText_sync", binding_module=__name__)
+LocalDevelopmentText_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+LocalDevelopmentText_spec      = _define_function("user.LocalDevelopmentText@spec", "async", ["task"], binding_name="LocalDevelopmentText_spec", binding_qualname="LocalDevelopmentText_spec", binding_module=__name__)
 LocalDevelopmentText_spec.__doc__ = """Raises:
     InvalidArgument, Io, ParseError, InvalidRequest"""
-LocalDevelopmentText_spec_async = _define_function("user.LocalDevelopmentText@spec", "async", ["task"], binding_name="LocalDevelopmentText_spec_async", binding_qualname="LocalDevelopmentText_spec_async", binding_module=__name__)
-LocalDevelopmentText_spec_async.__doc__ = """Raises:
+LocalDevelopmentText_spec_sync = _define_function("user.LocalDevelopmentText@spec", "sync",  ["task"], binding_name="LocalDevelopmentText_spec_sync", binding_qualname="LocalDevelopmentText_spec_sync", binding_module=__name__)
+LocalDevelopmentText_spec_sync.__doc__ = """Raises:
     InvalidArgument, Io, ParseError, InvalidRequest"""
-LocalDevelopmentText_stream       = _define_function("user.LocalDevelopmentText@stream", "sync",  ["task"], ["on_event"], binding_name="LocalDevelopmentText_stream", binding_qualname="LocalDevelopmentText_stream", binding_module=__name__)
+LocalDevelopmentText_stream      = _define_function("user.LocalDevelopmentText@stream", "async", ["task"], ["on_event"], binding_name="LocalDevelopmentText_stream", binding_qualname="LocalDevelopmentText_stream", binding_module=__name__)
 LocalDevelopmentText_stream.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-LocalDevelopmentText_stream_async = _define_function("user.LocalDevelopmentText@stream", "async", ["task"], ["on_event"], binding_name="LocalDevelopmentText_stream_async", binding_qualname="LocalDevelopmentText_stream_async", binding_module=__name__)
-LocalDevelopmentText_stream_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+LocalDevelopmentText_stream_sync = _define_function("user.LocalDevelopmentText@stream", "sync",  ["task"], ["on_event"], binding_name="LocalDevelopmentText_stream_sync", binding_qualname="LocalDevelopmentText_stream_sync", binding_module=__name__)
+LocalDevelopmentText_stream_sync.__doc__ = """Raises:
+    CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-local_development_client       = _define_function("user.local_development_client", "sync",  ["model", "base_url", "timeout_ms", "output_tokens", "options_json"], binding_name="local_development_client", binding_qualname="local_development_client", binding_module=__name__)
+local_development_client      = _define_function("user.local_development_client", "async", ["model", "base_url", "timeout_ms", "output_tokens", "options_json"], binding_name="local_development_client", binding_qualname="local_development_client", binding_module=__name__)
 local_development_client.__doc__ = """Raises:
     ParseError"""
-local_development_client_async = _define_function("user.local_development_client", "async", ["model", "base_url", "timeout_ms", "output_tokens", "options_json"], binding_name="local_development_client_async", binding_qualname="local_development_client_async", binding_module=__name__)
-local_development_client_async.__doc__ = """Raises:
+local_development_client_sync = _define_function("user.local_development_client", "sync",  ["model", "base_url", "timeout_ms", "output_tokens", "options_json"], binding_name="local_development_client_sync", binding_qualname="local_development_client_sync", binding_module=__name__)
+local_development_client_sync.__doc__ = """Raises:
     ParseError"""
 
 
-local_development_request_shape       = _define_function("user.local_development_request_shape", "sync",  ["task", "model", "output_tokens", "options_json"], binding_name="local_development_request_shape", binding_qualname="local_development_request_shape", binding_module=__name__)
+local_development_request_shape      = _define_function("user.local_development_request_shape", "async", ["task", "model", "output_tokens", "options_json"], binding_name="local_development_request_shape", binding_qualname="local_development_request_shape", binding_module=__name__)
 local_development_request_shape.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-local_development_request_shape_async = _define_function("user.local_development_request_shape", "async", ["task", "model", "output_tokens", "options_json"], binding_name="local_development_request_shape_async", binding_qualname="local_development_request_shape_async", binding_module=__name__)
-local_development_request_shape_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+local_development_request_shape_sync = _define_function("user.local_development_request_shape", "sync",  ["task", "model", "output_tokens", "options_json"], binding_name="local_development_request_shape_sync", binding_qualname="local_development_request_shape_sync", binding_module=__name__)
+local_development_request_shape_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-local_development_completion       = _define_function("user.local_development_completion", "sync",  ["task", "model", "base_url", "timeout_ms", "output_tokens", "options_json"], binding_name="local_development_completion", binding_qualname="local_development_completion", binding_module=__name__)
+local_development_completion      = _define_function("user.local_development_completion", "async", ["task", "model", "base_url", "timeout_ms", "output_tokens", "options_json"], binding_name="local_development_completion", binding_qualname="local_development_completion", binding_module=__name__)
 local_development_completion.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-local_development_completion_async = _define_function("user.local_development_completion", "async", ["task", "model", "base_url", "timeout_ms", "output_tokens", "options_json"], binding_name="local_development_completion_async", binding_qualname="local_development_completion_async", binding_module=__name__)
-local_development_completion_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+local_development_completion_sync = _define_function("user.local_development_completion", "sync",  ["task", "model", "base_url", "timeout_ms", "output_tokens", "options_json"], binding_name="local_development_completion_sync", binding_qualname="local_development_completion_sync", binding_module=__name__)
+local_development_completion_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
 class DiscoveryEnvelope(pydantic.BaseModel):
@@ -2229,76 +2302,76 @@ class DiscoveryDeleteRequest(pydantic.BaseModel):
     work_objective_id: str
 
 
-DiscoveryOptionSuitable       = _define_function("user.DiscoveryOptionSuitable", "sync",  ["objective", "option"], ["on_event"], binding_name="DiscoveryOptionSuitable", binding_qualname="DiscoveryOptionSuitable", binding_module=__name__)
+DiscoveryOptionSuitable      = _define_function("user.DiscoveryOptionSuitable", "async", ["objective", "option"], ["on_event"], binding_name="DiscoveryOptionSuitable", binding_qualname="DiscoveryOptionSuitable", binding_module=__name__)
 DiscoveryOptionSuitable.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-DiscoveryOptionSuitable_async = _define_function("user.DiscoveryOptionSuitable", "async", ["objective", "option"], ["on_event"], binding_name="DiscoveryOptionSuitable_async", binding_qualname="DiscoveryOptionSuitable_async", binding_module=__name__)
-DiscoveryOptionSuitable_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-DiscoveryOptionSuitable_spec       = _define_function("user.DiscoveryOptionSuitable@spec", "sync",  ["objective", "option"], binding_name="DiscoveryOptionSuitable_spec", binding_qualname="DiscoveryOptionSuitable_spec", binding_module=__name__)
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+DiscoveryOptionSuitable_sync = _define_function("user.DiscoveryOptionSuitable", "sync",  ["objective", "option"], ["on_event"], binding_name="DiscoveryOptionSuitable_sync", binding_qualname="DiscoveryOptionSuitable_sync", binding_module=__name__)
+DiscoveryOptionSuitable_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+DiscoveryOptionSuitable_spec      = _define_function("user.DiscoveryOptionSuitable@spec", "async", ["objective", "option"], binding_name="DiscoveryOptionSuitable_spec", binding_qualname="DiscoveryOptionSuitable_spec", binding_module=__name__)
 DiscoveryOptionSuitable_spec.__doc__ = """Raises:
     InvalidArgument, Io, ParseError, InvalidRequest"""
-DiscoveryOptionSuitable_spec_async = _define_function("user.DiscoveryOptionSuitable@spec", "async", ["objective", "option"], binding_name="DiscoveryOptionSuitable_spec_async", binding_qualname="DiscoveryOptionSuitable_spec_async", binding_module=__name__)
-DiscoveryOptionSuitable_spec_async.__doc__ = """Raises:
+DiscoveryOptionSuitable_spec_sync = _define_function("user.DiscoveryOptionSuitable@spec", "sync",  ["objective", "option"], binding_name="DiscoveryOptionSuitable_spec_sync", binding_qualname="DiscoveryOptionSuitable_spec_sync", binding_module=__name__)
+DiscoveryOptionSuitable_spec_sync.__doc__ = """Raises:
     InvalidArgument, Io, ParseError, InvalidRequest"""
-DiscoveryOptionSuitable_stream       = _define_function("user.DiscoveryOptionSuitable@stream", "sync",  ["objective", "option"], ["on_event"], binding_name="DiscoveryOptionSuitable_stream", binding_qualname="DiscoveryOptionSuitable_stream", binding_module=__name__)
+DiscoveryOptionSuitable_stream      = _define_function("user.DiscoveryOptionSuitable@stream", "async", ["objective", "option"], ["on_event"], binding_name="DiscoveryOptionSuitable_stream", binding_qualname="DiscoveryOptionSuitable_stream", binding_module=__name__)
 DiscoveryOptionSuitable_stream.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-DiscoveryOptionSuitable_stream_async = _define_function("user.DiscoveryOptionSuitable@stream", "async", ["objective", "option"], ["on_event"], binding_name="DiscoveryOptionSuitable_stream_async", binding_qualname="DiscoveryOptionSuitable_stream_async", binding_module=__name__)
-DiscoveryOptionSuitable_stream_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+DiscoveryOptionSuitable_stream_sync = _define_function("user.DiscoveryOptionSuitable@stream", "sync",  ["objective", "option"], ["on_event"], binding_name="DiscoveryOptionSuitable_stream_sync", binding_qualname="DiscoveryOptionSuitable_stream_sync", binding_module=__name__)
+DiscoveryOptionSuitable_stream_sync.__doc__ = """Raises:
+    CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-discovery_request_shape       = _define_function("user.discovery_request_shape", "sync",  ["objective", "option"], binding_name="discovery_request_shape", binding_qualname="discovery_request_shape", binding_module=__name__)
+discovery_request_shape      = _define_function("user.discovery_request_shape", "async", ["objective", "option"], binding_name="discovery_request_shape", binding_qualname="discovery_request_shape", binding_module=__name__)
 discovery_request_shape.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-discovery_request_shape_async = _define_function("user.discovery_request_shape", "async", ["objective", "option"], binding_name="discovery_request_shape_async", binding_qualname="discovery_request_shape_async", binding_module=__name__)
-discovery_request_shape_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+discovery_request_shape_sync = _define_function("user.discovery_request_shape", "sync",  ["objective", "option"], binding_name="discovery_request_shape_sync", binding_qualname="discovery_request_shape_sync", binding_module=__name__)
+discovery_request_shape_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-ObserveDiscoveryOption       = _define_function("user.ObserveDiscoveryOption", "sync",  ["objective", "option", "timeout_ms", "on_event"], binding_name="ObserveDiscoveryOption", binding_qualname="ObserveDiscoveryOption", binding_module=__name__)
+ObserveDiscoveryOption      = _define_function("user.ObserveDiscoveryOption", "async", ["objective", "option", "timeout_ms", "on_event"], binding_name="ObserveDiscoveryOption", binding_qualname="ObserveDiscoveryOption", binding_module=__name__)
 ObserveDiscoveryOption.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
-ObserveDiscoveryOption_async = _define_function("user.ObserveDiscoveryOption", "async", ["objective", "option", "timeout_ms", "on_event"], binding_name="ObserveDiscoveryOption_async", binding_qualname="ObserveDiscoveryOption_async", binding_module=__name__)
-ObserveDiscoveryOption_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+ObserveDiscoveryOption_sync = _define_function("user.ObserveDiscoveryOption", "sync",  ["objective", "option", "timeout_ms", "on_event"], binding_name="ObserveDiscoveryOption_sync", binding_qualname="ObserveDiscoveryOption_sync", binding_module=__name__)
+ObserveDiscoveryOption_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
 
 
-MockObserveDiscoveryOption       = _define_function("user.MockObserveDiscoveryOption", "sync",  ["objective", "option", "timeout_ms", "on_event"], binding_name="MockObserveDiscoveryOption", binding_qualname="MockObserveDiscoveryOption", binding_module=__name__)
+MockObserveDiscoveryOption      = _define_function("user.MockObserveDiscoveryOption", "async", ["objective", "option", "timeout_ms", "on_event"], binding_name="MockObserveDiscoveryOption", binding_qualname="MockObserveDiscoveryOption", binding_module=__name__)
 MockObserveDiscoveryOption.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
-MockObserveDiscoveryOption_async = _define_function("user.MockObserveDiscoveryOption", "async", ["objective", "option", "timeout_ms", "on_event"], binding_name="MockObserveDiscoveryOption_async", binding_qualname="MockObserveDiscoveryOption_async", binding_module=__name__)
-MockObserveDiscoveryOption_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+MockObserveDiscoveryOption_sync = _define_function("user.MockObserveDiscoveryOption", "sync",  ["objective", "option", "timeout_ms", "on_event"], binding_name="MockObserveDiscoveryOption_sync", binding_qualname="MockObserveDiscoveryOption_sync", binding_module=__name__)
+MockObserveDiscoveryOption_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
 
 
-IsSuitable       = _define_function("user.IsSuitable", "sync",  ["task", "candidate"], ["on_event"], binding_name="IsSuitable", binding_qualname="IsSuitable", binding_module=__name__)
+IsSuitable      = _define_function("user.IsSuitable", "async", ["task", "candidate"], ["on_event"], binding_name="IsSuitable", binding_qualname="IsSuitable", binding_module=__name__)
 IsSuitable.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-IsSuitable_async = _define_function("user.IsSuitable", "async", ["task", "candidate"], ["on_event"], binding_name="IsSuitable_async", binding_qualname="IsSuitable_async", binding_module=__name__)
-IsSuitable_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-IsSuitable_spec       = _define_function("user.IsSuitable@spec", "sync",  ["task", "candidate"], binding_name="IsSuitable_spec", binding_qualname="IsSuitable_spec", binding_module=__name__)
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+IsSuitable_sync = _define_function("user.IsSuitable", "sync",  ["task", "candidate"], ["on_event"], binding_name="IsSuitable_sync", binding_qualname="IsSuitable_sync", binding_module=__name__)
+IsSuitable_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+IsSuitable_spec      = _define_function("user.IsSuitable@spec", "async", ["task", "candidate"], binding_name="IsSuitable_spec", binding_qualname="IsSuitable_spec", binding_module=__name__)
 IsSuitable_spec.__doc__ = """Raises:
     InvalidArgument, Io, ParseError, InvalidRequest"""
-IsSuitable_spec_async = _define_function("user.IsSuitable@spec", "async", ["task", "candidate"], binding_name="IsSuitable_spec_async", binding_qualname="IsSuitable_spec_async", binding_module=__name__)
-IsSuitable_spec_async.__doc__ = """Raises:
+IsSuitable_spec_sync = _define_function("user.IsSuitable@spec", "sync",  ["task", "candidate"], binding_name="IsSuitable_spec_sync", binding_qualname="IsSuitable_spec_sync", binding_module=__name__)
+IsSuitable_spec_sync.__doc__ = """Raises:
     InvalidArgument, Io, ParseError, InvalidRequest"""
-IsSuitable_stream       = _define_function("user.IsSuitable@stream", "sync",  ["task", "candidate"], ["on_event"], binding_name="IsSuitable_stream", binding_qualname="IsSuitable_stream", binding_module=__name__)
+IsSuitable_stream      = _define_function("user.IsSuitable@stream", "async", ["task", "candidate"], ["on_event"], binding_name="IsSuitable_stream", binding_qualname="IsSuitable_stream", binding_module=__name__)
 IsSuitable_stream.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-IsSuitable_stream_async = _define_function("user.IsSuitable@stream", "async", ["task", "candidate"], ["on_event"], binding_name="IsSuitable_stream_async", binding_qualname="IsSuitable_stream_async", binding_module=__name__)
-IsSuitable_stream_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+IsSuitable_stream_sync = _define_function("user.IsSuitable@stream", "sync",  ["task", "candidate"], ["on_event"], binding_name="IsSuitable_stream_sync", binding_qualname="IsSuitable_stream_sync", binding_module=__name__)
+IsSuitable_stream_sync.__doc__ = """Raises:
+    CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-JudgeCandidate       = _define_function("user.JudgeCandidate", "sync",  ["task", "candidate", "timeout_ms", "on_event"], binding_name="JudgeCandidate", binding_qualname="JudgeCandidate", binding_module=__name__)
+JudgeCandidate      = _define_function("user.JudgeCandidate", "async", ["task", "candidate", "timeout_ms", "on_event"], binding_name="JudgeCandidate", binding_qualname="JudgeCandidate", binding_module=__name__)
 JudgeCandidate.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-JudgeCandidate_async = _define_function("user.JudgeCandidate", "async", ["task", "candidate", "timeout_ms", "on_event"], binding_name="JudgeCandidate_async", binding_qualname="JudgeCandidate_async", binding_module=__name__)
-JudgeCandidate_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+JudgeCandidate_sync = _define_function("user.JudgeCandidate", "sync",  ["task", "candidate", "timeout_ms", "on_event"], binding_name="JudgeCandidate_sync", binding_qualname="JudgeCandidate_sync", binding_module=__name__)
+JudgeCandidate_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
 class JevUsageObservation(pydantic.BaseModel):
@@ -2318,59 +2391,59 @@ class JevUsageObservation(pydantic.BaseModel):
     first_output_ms: typing.Optional[int] = None
 
 
-ObserveCandidate       = _define_function("user.ObserveCandidate", "sync",  ["task", "candidate", "timeout_ms", "on_event"], binding_name="ObserveCandidate", binding_qualname="ObserveCandidate", binding_module=__name__)
+ObserveCandidate      = _define_function("user.ObserveCandidate", "async", ["task", "candidate", "timeout_ms", "on_event"], binding_name="ObserveCandidate", binding_qualname="ObserveCandidate", binding_module=__name__)
 ObserveCandidate.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
-ObserveCandidate_async = _define_function("user.ObserveCandidate", "async", ["task", "candidate", "timeout_ms", "on_event"], binding_name="ObserveCandidate_async", binding_qualname="ObserveCandidate_async", binding_module=__name__)
-ObserveCandidate_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+ObserveCandidate_sync = _define_function("user.ObserveCandidate", "sync",  ["task", "candidate", "timeout_ms", "on_event"], binding_name="ObserveCandidate_sync", binding_qualname="ObserveCandidate_sync", binding_module=__name__)
+ObserveCandidate_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
 
 
-MockObserveCandidate       = _define_function("user.MockObserveCandidate", "sync",  ["task", "candidate", "timeout_ms", "on_event"], binding_name="MockObserveCandidate", binding_qualname="MockObserveCandidate", binding_module=__name__)
+MockObserveCandidate      = _define_function("user.MockObserveCandidate", "async", ["task", "candidate", "timeout_ms", "on_event"], binding_name="MockObserveCandidate", binding_qualname="MockObserveCandidate", binding_module=__name__)
 MockObserveCandidate.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
-MockObserveCandidate_async = _define_function("user.MockObserveCandidate", "async", ["task", "candidate", "timeout_ms", "on_event"], binding_name="MockObserveCandidate_async", binding_qualname="MockObserveCandidate_async", binding_module=__name__)
-MockObserveCandidate_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
+MockObserveCandidate_sync = _define_function("user.MockObserveCandidate", "sync",  ["task", "candidate", "timeout_ms", "on_event"], binding_name="MockObserveCandidate_sync", binding_qualname="MockObserveCandidate_sync", binding_module=__name__)
+MockObserveCandidate_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, DecodeError, SerializationError"""
 
 
-request_shape       = _define_function("user.request_shape", "sync",  [], binding_name="request_shape", binding_qualname="request_shape", binding_module=__name__)
+request_shape      = _define_function("user.request_shape", "async", [], binding_name="request_shape", binding_qualname="request_shape", binding_module=__name__)
 request_shape.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-request_shape_async = _define_function("user.request_shape", "async", [], binding_name="request_shape_async", binding_qualname="request_shape_async", binding_module=__name__)
-request_shape_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+request_shape_sync = _define_function("user.request_shape", "sync",  [], binding_name="request_shape_sync", binding_qualname="request_shape_sync", binding_module=__name__)
+request_shape_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-candidate_request_shape       = _define_function("user.candidate_request_shape", "sync",  ["task", "candidate"], binding_name="candidate_request_shape", binding_qualname="candidate_request_shape", binding_module=__name__)
+candidate_request_shape      = _define_function("user.candidate_request_shape", "async", ["task", "candidate"], binding_name="candidate_request_shape", binding_qualname="candidate_request_shape", binding_module=__name__)
 candidate_request_shape.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-candidate_request_shape_async = _define_function("user.candidate_request_shape", "async", ["task", "candidate"], binding_name="candidate_request_shape_async", binding_qualname="candidate_request_shape_async", binding_module=__name__)
-candidate_request_shape_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+candidate_request_shape_sync = _define_function("user.candidate_request_shape", "sync",  ["task", "candidate"], binding_name="candidate_request_shape_sync", binding_qualname="candidate_request_shape_sync", binding_module=__name__)
+candidate_request_shape_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-mock_judgment       = _define_function("user.mock_judgment", "sync",  ["base_url", "timeout_ms"], binding_name="mock_judgment", binding_qualname="mock_judgment", binding_module=__name__)
+mock_judgment      = _define_function("user.mock_judgment", "async", ["base_url", "timeout_ms"], binding_name="mock_judgment", binding_qualname="mock_judgment", binding_module=__name__)
 mock_judgment.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-mock_judgment_async = _define_function("user.mock_judgment", "async", ["base_url", "timeout_ms"], binding_name="mock_judgment_async", binding_qualname="mock_judgment_async", binding_module=__name__)
-mock_judgment_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+mock_judgment_sync = _define_function("user.mock_judgment", "sync",  ["base_url", "timeout_ms"], binding_name="mock_judgment_sync", binding_qualname="mock_judgment_sync", binding_module=__name__)
+mock_judgment_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-MockJudgeCandidate       = _define_function("user.MockJudgeCandidate", "sync",  ["task", "candidate", "timeout_ms", "on_event"], binding_name="MockJudgeCandidate", binding_qualname="MockJudgeCandidate", binding_module=__name__)
+MockJudgeCandidate      = _define_function("user.MockJudgeCandidate", "async", ["task", "candidate", "timeout_ms", "on_event"], binding_name="MockJudgeCandidate", binding_qualname="MockJudgeCandidate", binding_module=__name__)
 MockJudgeCandidate.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-MockJudgeCandidate_async = _define_function("user.MockJudgeCandidate", "async", ["task", "candidate", "timeout_ms", "on_event"], binding_name="MockJudgeCandidate_async", binding_qualname="MockJudgeCandidate_async", binding_module=__name__)
-MockJudgeCandidate_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+MockJudgeCandidate_sync = _define_function("user.MockJudgeCandidate", "sync",  ["task", "candidate", "timeout_ms", "on_event"], binding_name="MockJudgeCandidate_sync", binding_qualname="MockJudgeCandidate_sync", binding_module=__name__)
+MockJudgeCandidate_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
-loopback_url       = _define_function("user.loopback_url", "sync",  [], binding_name="loopback_url", binding_qualname="loopback_url", binding_module=__name__)
+loopback_url      = _define_function("user.loopback_url", "async", [], binding_name="loopback_url", binding_qualname="loopback_url", binding_module=__name__)
 loopback_url.__doc__ = """Raises:
     Io, ParseError, InvalidRequest"""
-loopback_url_async = _define_function("user.loopback_url", "async", [], binding_name="loopback_url_async", binding_qualname="loopback_url_async", binding_module=__name__)
-loopback_url_async.__doc__ = """Raises:
+loopback_url_sync = _define_function("user.loopback_url", "sync",  [], binding_name="loopback_url_sync", binding_qualname="loopback_url_sync", binding_module=__name__)
+loopback_url_sync.__doc__ = """Raises:
     Io, ParseError, InvalidRequest"""
 
 
@@ -2382,32 +2455,32 @@ class LoopbackClient(pydantic.BaseModel):
     )
 
 
-loopback_client       = _define_function("user.loopback_client", "sync",  [], binding_name="loopback_client", binding_qualname="loopback_client", binding_module=__name__)
+loopback_client      = _define_function("user.loopback_client", "async", [], binding_name="loopback_client", binding_qualname="loopback_client", binding_module=__name__)
 loopback_client.__doc__ = """Raises:
     Io, ParseError, InvalidRequest"""
-loopback_client_async = _define_function("user.loopback_client", "async", [], binding_name="loopback_client_async", binding_qualname="loopback_client_async", binding_module=__name__)
-loopback_client_async.__doc__ = """Raises:
+loopback_client_sync = _define_function("user.loopback_client", "sync",  [], binding_name="loopback_client_sync", binding_qualname="loopback_client_sync", binding_module=__name__)
+loopback_client_sync.__doc__ = """Raises:
     Io, ParseError, InvalidRequest"""
 
 
-MockIsSuitable       = _define_function("user.MockIsSuitable", "sync",  ["task", "candidate"], ["on_event"], binding_name="MockIsSuitable", binding_qualname="MockIsSuitable", binding_module=__name__)
+MockIsSuitable      = _define_function("user.MockIsSuitable", "async", ["task", "candidate"], ["on_event"], binding_name="MockIsSuitable", binding_qualname="MockIsSuitable", binding_module=__name__)
 MockIsSuitable.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-MockIsSuitable_async = _define_function("user.MockIsSuitable", "async", ["task", "candidate"], ["on_event"], binding_name="MockIsSuitable_async", binding_qualname="MockIsSuitable_async", binding_module=__name__)
-MockIsSuitable_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-MockIsSuitable_spec       = _define_function("user.MockIsSuitable@spec", "sync",  ["task", "candidate"], binding_name="MockIsSuitable_spec", binding_qualname="MockIsSuitable_spec", binding_module=__name__)
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+MockIsSuitable_sync = _define_function("user.MockIsSuitable", "sync",  ["task", "candidate"], ["on_event"], binding_name="MockIsSuitable_sync", binding_qualname="MockIsSuitable_sync", binding_module=__name__)
+MockIsSuitable_sync.__doc__ = """Raises:
+    CompilationError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+MockIsSuitable_spec      = _define_function("user.MockIsSuitable@spec", "async", ["task", "candidate"], binding_name="MockIsSuitable_spec", binding_qualname="MockIsSuitable_spec", binding_module=__name__)
 MockIsSuitable_spec.__doc__ = """Raises:
     InvalidArgument, Io, ParseError, InvalidRequest"""
-MockIsSuitable_spec_async = _define_function("user.MockIsSuitable@spec", "async", ["task", "candidate"], binding_name="MockIsSuitable_spec_async", binding_qualname="MockIsSuitable_spec_async", binding_module=__name__)
-MockIsSuitable_spec_async.__doc__ = """Raises:
+MockIsSuitable_spec_sync = _define_function("user.MockIsSuitable@spec", "sync",  ["task", "candidate"], binding_name="MockIsSuitable_spec_sync", binding_qualname="MockIsSuitable_spec_sync", binding_module=__name__)
+MockIsSuitable_spec_sync.__doc__ = """Raises:
     InvalidArgument, Io, ParseError, InvalidRequest"""
-MockIsSuitable_stream       = _define_function("user.MockIsSuitable@stream", "sync",  ["task", "candidate"], ["on_event"], binding_name="MockIsSuitable_stream", binding_qualname="MockIsSuitable_stream", binding_module=__name__)
+MockIsSuitable_stream      = _define_function("user.MockIsSuitable@stream", "async", ["task", "candidate"], ["on_event"], binding_name="MockIsSuitable_stream", binding_qualname="MockIsSuitable_stream", binding_module=__name__)
 MockIsSuitable_stream.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
-MockIsSuitable_stream_async = _define_function("user.MockIsSuitable@stream", "async", ["task", "candidate"], ["on_event"], binding_name="MockIsSuitable_stream_async", binding_qualname="MockIsSuitable_stream_async", binding_module=__name__)
-MockIsSuitable_stream_async.__doc__ = """Raises:
-    InvalidArgument, Io, ParseError, Timeout, UnknownError, CompilationError"""
+    CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
+MockIsSuitable_stream_sync = _define_function("user.MockIsSuitable@stream", "sync",  ["task", "candidate"], ["on_event"], binding_name="MockIsSuitable_stream_sync", binding_qualname="MockIsSuitable_stream_sync", binding_module=__name__)
+MockIsSuitable_stream_sync.__doc__ = """Raises:
+    CompilationError, SpanError, InvalidArgument, Io, ParseError, Timeout, UnknownError"""
 
 
 MeasurementValue: typing.TypeAlias = typing.Union[KnownMeasurement, UnknownMeasurement]
@@ -2429,6 +2502,17 @@ DiscoveryResult: typing.TypeAlias = typing.Union[SelectedGuidance, NoOptionalGui
 
 
 __all__ = [
+    "CatalogQuestion",
+    "catalog_plan",
+    "catalog_plan_sync",
+    "catalog_turn",
+    "catalog_turn_sync",
+    "catalog_request_shape",
+    "catalog_request_shape_sync",
+    "CatalogAnswer",
+    "CatalogResponse",
+    "ObserveCatalog",
+    "ObserveCatalog_sync",
     "MissingReason",
     "KnownMeasurement",
     "UnknownMeasurement",
@@ -2480,7 +2564,7 @@ __all__ = [
     "ExperimentLimits",
     "ComparisonExperiment",
     "echo_decision",
-    "echo_decision_async",
+    "echo_decision_sync",
     "RateCard",
     "CandidateSnapshot",
     "InventorySnapshot",
@@ -2543,51 +2627,51 @@ __all__ = [
     "PolicyResult",
     "DevelopmentJevResponse",
     "development_judgment_decode",
-    "development_judgment_decode_async",
+    "development_judgment_decode_sync",
     "development_task_request_shape",
-    "development_task_request_shape_async",
+    "development_task_request_shape_sync",
     "development_discovery_request_shape",
-    "development_discovery_request_shape_async",
+    "development_discovery_request_shape_sync",
     "development_discovery_judgment",
-    "development_discovery_judgment_async",
+    "development_discovery_judgment_sync",
     "development_task_judgment",
-    "development_task_judgment_async",
+    "development_task_judgment_sync",
     "DevelopmentText",
-    "DevelopmentText_async",
+    "DevelopmentText_sync",
     "DevelopmentText_spec",
-    "DevelopmentText_spec_async",
+    "DevelopmentText_spec_sync",
     "DevelopmentText_stream",
-    "DevelopmentText_stream_async",
+    "DevelopmentText_stream_sync",
     "development_client",
-    "development_client_async",
+    "development_client_sync",
     "development_request_shape",
-    "development_request_shape_async",
+    "development_request_shape_sync",
     "development_completion",
-    "development_completion_async",
+    "development_completion_sync",
     "development_observed_completion",
-    "development_observed_completion_async",
+    "development_observed_completion_sync",
     "DevelopmentArtifactText",
-    "DevelopmentArtifactText_async",
+    "DevelopmentArtifactText_sync",
     "DevelopmentArtifactText_spec",
-    "DevelopmentArtifactText_spec_async",
+    "DevelopmentArtifactText_spec_sync",
     "DevelopmentArtifactText_stream",
-    "DevelopmentArtifactText_stream_async",
+    "DevelopmentArtifactText_stream_sync",
     "development_artifact_request_shape",
-    "development_artifact_request_shape_async",
+    "development_artifact_request_shape_sync",
     "development_artifact_completion",
-    "development_artifact_completion_async",
+    "development_artifact_completion_sync",
     "LocalDevelopmentText",
-    "LocalDevelopmentText_async",
+    "LocalDevelopmentText_sync",
     "LocalDevelopmentText_spec",
-    "LocalDevelopmentText_spec_async",
+    "LocalDevelopmentText_spec_sync",
     "LocalDevelopmentText_stream",
-    "LocalDevelopmentText_stream_async",
+    "LocalDevelopmentText_stream_sync",
     "local_development_client",
-    "local_development_client_async",
+    "local_development_client_sync",
     "local_development_request_shape",
-    "local_development_request_shape_async",
+    "local_development_request_shape_sync",
     "local_development_completion",
-    "local_development_completion_async",
+    "local_development_completion_sync",
     "DiscoveryEnvelope",
     "DiscoveryScope",
     "DiscoveryGuidanceRef",
@@ -2616,49 +2700,49 @@ __all__ = [
     "DiscoveryInspectRequest",
     "DiscoveryDeleteRequest",
     "DiscoveryOptionSuitable",
-    "DiscoveryOptionSuitable_async",
+    "DiscoveryOptionSuitable_sync",
     "DiscoveryOptionSuitable_spec",
-    "DiscoveryOptionSuitable_spec_async",
+    "DiscoveryOptionSuitable_spec_sync",
     "DiscoveryOptionSuitable_stream",
-    "DiscoveryOptionSuitable_stream_async",
+    "DiscoveryOptionSuitable_stream_sync",
     "discovery_request_shape",
-    "discovery_request_shape_async",
+    "discovery_request_shape_sync",
     "ObserveDiscoveryOption",
-    "ObserveDiscoveryOption_async",
+    "ObserveDiscoveryOption_sync",
     "MockObserveDiscoveryOption",
-    "MockObserveDiscoveryOption_async",
+    "MockObserveDiscoveryOption_sync",
     "IsSuitable",
-    "IsSuitable_async",
+    "IsSuitable_sync",
     "IsSuitable_spec",
-    "IsSuitable_spec_async",
+    "IsSuitable_spec_sync",
     "IsSuitable_stream",
-    "IsSuitable_stream_async",
+    "IsSuitable_stream_sync",
     "JudgeCandidate",
-    "JudgeCandidate_async",
+    "JudgeCandidate_sync",
     "JevUsageObservation",
     "ObserveCandidate",
-    "ObserveCandidate_async",
+    "ObserveCandidate_sync",
     "MockObserveCandidate",
-    "MockObserveCandidate_async",
+    "MockObserveCandidate_sync",
     "request_shape",
-    "request_shape_async",
+    "request_shape_sync",
     "candidate_request_shape",
-    "candidate_request_shape_async",
+    "candidate_request_shape_sync",
     "mock_judgment",
-    "mock_judgment_async",
+    "mock_judgment_sync",
     "MockJudgeCandidate",
-    "MockJudgeCandidate_async",
+    "MockJudgeCandidate_sync",
     "loopback_url",
-    "loopback_url_async",
+    "loopback_url_sync",
     "LoopbackClient",
     "loopback_client",
-    "loopback_client_async",
+    "loopback_client_sync",
     "MockIsSuitable",
-    "MockIsSuitable_async",
+    "MockIsSuitable_sync",
     "MockIsSuitable_spec",
-    "MockIsSuitable_spec_async",
+    "MockIsSuitable_spec_sync",
     "MockIsSuitable_stream",
-    "MockIsSuitable_stream_async",
+    "MockIsSuitable_stream_sync",
     "MeasurementValue",
     "NativeEffort",
     "RoutingDecision",
@@ -2669,3 +2753,5 @@ __all__ = [
 
 # BEP-066 host reflection surface.
 from . import reflect as reflect
+
+__all__ = list(globals().get("__all__", [])) + ["BamlOptions", "experimental", "trace"]

@@ -28,124 +28,198 @@ import pydantic
 if typing.TYPE_CHECKING:
     from ... import baml
 
+from ..._invocation_types import BamlOptions as _BamlOptions
+
 
 Item = typing_extensions.TypeAliasType("Item", typing.Union["Table", typing.List["Item"], bool, int, float, str, "baml.time.ZonedDateTime", "baml.time.PlainDateTime", "baml.time.PlainDate", "baml.time.PlainTime"])
 
 
 class Table(pydantic.BaseModel):
     items: typing.Dict[str, Item]
+    field_source: typing.Optional[str] = pydantic.Field(default=None, alias="_source")
+    field_renamed: typing.Optional[typing.Dict[str, typing.Optional[str]]] = pydantic.Field(default=None, alias="_renamed")
     @staticmethod
-    def parse(s: str) -> Table:
-        """Raises:
+    async def new(*, _baml: _BamlOptions | None = None) -> Table:
+        """Creates an empty table. Values can also be edited directly through `items`."""
+    @staticmethod
+    def new_sync(*, _baml: _BamlOptions | None = None) -> Table:
+        """Creates an empty table. Values can also be edited directly through `items`."""
+    @staticmethod
+    async def parse(s: str, *, _baml: _BamlOptions | None = None) -> Table:
+        """Parses the text of a TOML file into a table.
+
+        # Throws
+
+        - `baml.toml.ParseError` if `s` is not valid TOML, or if a datetime
+          names a calendar date that does not exist. TOML integers are 64-bit,
+          like BAML's `int`, so every one of them is representable.
+
+        Raises:
             ParseError"""
     @staticmethod
-    async def parse_async(s: str) -> Table:
-        """Raises:
+    def parse_sync(s: str, *, _baml: _BamlOptions | None = None) -> Table:
+        """Parses the text of a TOML file into a table.
+
+        # Throws
+
+        - `baml.toml.ParseError` if `s` is not valid TOML, or if a datetime
+          names a calendar date that does not exist. TOML integers are 64-bit,
+          like BAML's `int`, so every one of them is representable.
+
+        Raises:
             ParseError"""
+    async def get(self, key: str, *, _baml: _BamlOptions | None = None) -> typing.Optional[Item]:
+        """Returns a value, or null when the key is absent."""
+    def get_sync(self, key: str, *, _baml: _BamlOptions | None = None) -> typing.Optional[Item]:
+        """Returns a value, or null when the key is absent."""
+    async def set(self, key: str, value: Item, *, _baml: _BamlOptions | None = None) -> None:
+        """Sets any TOML value: scalars, datetimes, arrays, or nested tables."""
+    def set_sync(self, key: str, value: Item, *, _baml: _BamlOptions | None = None) -> None:
+        """Sets any TOML value: scalars, datetimes, arrays, or nested tables."""
+    async def remove(self, key: str, *, _baml: _BamlOptions | None = None) -> typing.Optional[Item]:
+        """Removes and returns a value, or null when the key is absent."""
+    def remove_sync(self, key: str, *, _baml: _BamlOptions | None = None) -> typing.Optional[Item]:
+        """Removes and returns a value, or null when the key is absent."""
+    async def table(self, key: str, *, _baml: _BamlOptions | None = None) -> Table:
+        """Returns a child table, creating it when absent. Throws if the existing
+        value is not a table. Chain calls to work with nested configuration.
+
+        Raises:
+            InvalidArgument"""
+    def table_sync(self, key: str, *, _baml: _BamlOptions | None = None) -> Table:
+        """Returns a child table, creating it when absent. Throws if the existing
+        value is not a table. Chain calls to work with nested configuration.
+
+        Raises:
+            InvalidArgument"""
+    async def rename(self, from_: str, to: str, *, _baml: _BamlOptions | None = None) -> bool:
+        """Renames a key together with its value and comments. Returns false when
+        absent; throws if the destination already exists. Renaming to the same
+        name is a no-op. No comments move implicitly when removing/adding keys.
+
+        Raises:
+            InvalidArgument"""
+    def rename_sync(self, from_: str, to: str, *, _baml: _BamlOptions | None = None) -> bool:
+        """Renames a key together with its value and comments. Returns false when
+        absent; throws if the destination already exists. Renaming to the same
+        name is a no-op. No comments move implicitly when removing/adding keys.
+
+        Raises:
+            InvalidArgument"""
+    async def _to_string_impl_(self, *, _baml: _BamlOptions | None = None) -> str:
+        """(internal) Fallible TOML encoder used by ToString.
+
+        Raises:
+            InvalidArgument"""
+    def _to_string_impl__sync(self, *, _baml: _BamlOptions | None = None) -> str:
+        """(internal) Fallible TOML encoder used by ToString.
+
+        Raises:
+            InvalidArgument"""
 
 
-def table_from_json(j: baml.json.json) -> Table:
+async def table_from_json(j: baml.json.json, *, _baml: _BamlOptions | None = None) -> Table:
     """Decodes a JSON object into a `Table`, skipping null values.
-    
+
     A `null` object value is dropped key and all — the key does not appear in
     `items` — and nested objects are decoded the same way. A `null` inside an
     *array* has no key to drop, so it throws: TOML arrays have no hole to put
     it in.
-    
+
     The return type is a concrete `Table` so that arm-reachability over the
     recursive `json` map pattern is analyzed without the abstract `Self` of
     `Table`'s `baml.FromJson` impl.
-    
+
     # Throws
-    
+
     - `baml.json.DecodeError` if `j` is not a JSON object, or if a `null`
       appears as an array element anywhere beneath it.
-    
+
     Raises:
         DecodeError"""
-async def table_from_json_async(j: baml.json.json) -> Table:
+def table_from_json_sync(j: baml.json.json, *, _baml: _BamlOptions | None = None) -> Table:
     """Decodes a JSON object into a `Table`, skipping null values.
-    
+
     A `null` object value is dropped key and all — the key does not appear in
     `items` — and nested objects are decoded the same way. A `null` inside an
     *array* has no key to drop, so it throws: TOML arrays have no hole to put
     it in.
-    
+
     The return type is a concrete `Table` so that arm-reachability over the
     recursive `json` map pattern is analyzed without the abstract `Self` of
     `Table`'s `baml.FromJson` impl.
-    
+
     # Throws
-    
+
     - `baml.json.DecodeError` if `j` is not a JSON object, or if a `null`
       appears as an array element anywhere beneath it.
-    
+
     Raises:
         DecodeError"""
 
 
-def item_to_json(item: Item) -> baml.json.json:
+async def item_to_json(item: Item, *, _baml: _BamlOptions | None = None) -> baml.json.json:
     """Converts a TOML item to a JSON value.
-    
+
     Lossy: TOML datetimes become JSON strings — `ZonedDateTime` as RFC 3339,
     the `Plain*` types as zoneless ISO 8601. The conversion does not
     round-trip, because `item_from_json` reads those strings back as strings.
-    
+
     # Throws
-    
+
     - `baml.json.SerializationError` if a datetime cannot be formatted: a year
       outside the 4-digit range the ISO 8601 / RFC 3339 forms admit, or a
       `ZonedDateTime` naming an IANA zone the host does not know.
-    
+
     Raises:
         SerializationError"""
-async def item_to_json_async(item: Item) -> baml.json.json:
+def item_to_json_sync(item: Item, *, _baml: _BamlOptions | None = None) -> baml.json.json:
     """Converts a TOML item to a JSON value.
-    
+
     Lossy: TOML datetimes become JSON strings — `ZonedDateTime` as RFC 3339,
     the `Plain*` types as zoneless ISO 8601. The conversion does not
     round-trip, because `item_from_json` reads those strings back as strings.
-    
+
     # Throws
-    
+
     - `baml.json.SerializationError` if a datetime cannot be formatted: a year
       outside the 4-digit range the ISO 8601 / RFC 3339 forms admit, or a
       `ZonedDateTime` naming an IANA zone the host does not know.
-    
+
     Raises:
         SerializationError"""
 
 
-def item_from_json(json: baml.json.json) -> Item:
+async def item_from_json(json: baml.json.json, *, _baml: _BamlOptions | None = None) -> Item:
     """Converts a JSON value to a TOML item.
-    
+
     `Table.from_json` is usually the better entry point, since it skips nulls
     instead of erroring on them. This inverts `item_to_json` only up to the
     datetime loss noted there: a JSON string stays a `string`, never a
     `baml.time` value.
-    
+
     # Throws
-    
+
     - `baml.json.DecodeError` if `json` is `null` or `bigint`, or if either
       appears as an array element anywhere beneath it. Nulls in *object* values
       are skipped by the `Table.from_json` this recurses through.
-    
+
     Raises:
         DecodeError"""
-async def item_from_json_async(json: baml.json.json) -> Item:
+def item_from_json_sync(json: baml.json.json, *, _baml: _BamlOptions | None = None) -> Item:
     """Converts a JSON value to a TOML item.
-    
+
     `Table.from_json` is usually the better entry point, since it skips nulls
     instead of erroring on them. This inverts `item_to_json` only up to the
     datetime loss noted there: a JSON string stays a `string`, never a
     `baml.time` value.
-    
+
     # Throws
-    
+
     - `baml.json.DecodeError` if `json` is `null` or `bigint`, or if either
       appears as an array element anywhere beneath it. Nulls in *object* values
       are skipped by the `Table.from_json` this recurses through.
-    
+
     Raises:
         DecodeError"""
 
@@ -158,10 +232,10 @@ __all__ = [
     "Item",
     "Table",
     "table_from_json",
-    "table_from_json_async",
+    "table_from_json_sync",
     "item_to_json",
-    "item_to_json_async",
+    "item_to_json_sync",
     "item_from_json",
-    "item_from_json_async",
+    "item_from_json_sync",
     "ParseError",
 ]

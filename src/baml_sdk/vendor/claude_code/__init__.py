@@ -59,8 +59,8 @@ class ClaudeCodeClient(pydantic.BaseModel):
     harness_tools: typing.List[str]
     mcp_servers: typing.Dict[str, baml.json.json]
     capture_wire: bool
-    new       = staticmethod(_define_function("claude_code.ClaudeCodeClient.new", "sync",  [], ["model", "executable", "cwd", "timeout_ms", "permission_mode", "harness_tools", "mcp_servers", "capture_wire"], binding_name="new", binding_qualname="ClaudeCodeClient.new", binding_module=__name__))
-    new_async = staticmethod(_define_function("claude_code.ClaudeCodeClient.new", "async", [], ["model", "executable", "cwd", "timeout_ms", "permission_mode", "harness_tools", "mcp_servers", "capture_wire"], binding_name="new_async", binding_qualname="ClaudeCodeClient.new_async", binding_module=__name__))
+    new      = staticmethod(_define_function("claude_code.ClaudeCodeClient.new", "async", [], ["model", "executable", "cwd", "timeout_ms", "permission_mode", "harness_tools", "mcp_servers", "capture_wire"], binding_name="new", binding_qualname="ClaudeCodeClient.new", binding_module=__name__))
+    new_sync = staticmethod(_define_function("claude_code.ClaudeCodeClient.new", "sync",  [], ["model", "executable", "cwd", "timeout_ms", "permission_mode", "harness_tools", "mcp_servers", "capture_wire"], binding_name="new_sync", binding_qualname="ClaudeCodeClient.new_sync", binding_module=__name__))
 
 
 __all__ = [

@@ -25,7 +25,9 @@ import typing
 import typing_extensions
 import pydantic
 
-from baml_bridge import BamlPyHandle as _BamlPyHandle
+from ..._invocation_types import BamlOptions as _BamlOptions
+
+from baml_bridge import BamlOpaque as _BamlOpaque
 
 
 class ScanOptions(pydantic.BaseModel):
@@ -37,48 +39,47 @@ class ScanOptions(pydantic.BaseModel):
     only_files: typing.Optional[bool] = None
 
 
-class Glob(pydantic.BaseModel):
-    field_handle: _BamlPyHandle = pydantic.Field(alias="_handle")
-    def scan(self, root: typing.Union[str, ScanOptions]) -> typing.List[str]:
+class Glob(_BamlOpaque):
+    async def scan(self, start: typing.Union[str, ScanOptions], *, _baml: _BamlOptions | None = None) -> typing.List[str]:
         """Scans the filesystem and returns all paths matching this glob pattern.
-        Pass a `string` root path or a `ScanOptions` object for more control.
-        
+        Pass a `string` start path or a `ScanOptions` object for more control.
+
         Raises:
             Io"""
-    async def scan_async(self, root: typing.Union[str, ScanOptions]) -> typing.List[str]:
+    def scan_sync(self, start: typing.Union[str, ScanOptions], *, _baml: _BamlOptions | None = None) -> typing.List[str]:
         """Scans the filesystem and returns all paths matching this glob pattern.
-        Pass a `string` root path or a `ScanOptions` object for more control.
-        
+        Pass a `string` start path or a `ScanOptions` object for more control.
+
         Raises:
             Io"""
-    def matches(self, path: str) -> bool:
+    async def matches(self, path: str, *, _baml: _BamlOptions | None = None) -> bool:
         """Returns `true` if `path` matches this glob pattern.
-        
+
         Pure pattern matching against the already-compiled pattern — it touches
         no filesystem, so there is nothing for it to throw."""
-    async def matches_async(self, path: str) -> bool:
+    def matches_sync(self, path: str, *, _baml: _BamlOptions | None = None) -> bool:
         """Returns `true` if `path` matches this glob pattern.
-        
+
         Pure pattern matching against the already-compiled pattern — it touches
         no filesystem, so there is nothing for it to throw."""
 
 
-def new(pattern: str) -> Glob:
+async def new(pattern: str, *, _baml: _BamlOptions | None = None) -> Glob:
     """Compiles a glob `pattern` and returns a `Glob` object for scanning or matching.
-    
+
     # Throws
-    
+
     - `ParseError` if `pattern` is not a well-formed glob.
-    
+
     Raises:
         ParseError"""
-async def new_async(pattern: str) -> Glob:
+def new_sync(pattern: str, *, _baml: _BamlOptions | None = None) -> Glob:
     """Compiles a glob `pattern` and returns a `Glob` object for scanning or matching.
-    
+
     # Throws
-    
+
     - `ParseError` if `pattern` is not a well-formed glob.
-    
+
     Raises:
         ParseError"""
 
@@ -87,5 +88,5 @@ __all__ = [
     "ScanOptions",
     "Glob",
     "new",
-    "new_async",
+    "new_sync",
 ]
