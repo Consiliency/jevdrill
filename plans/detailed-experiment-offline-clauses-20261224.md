@@ -8,7 +8,7 @@ and dispatching `experiment-phase.yml`, each need separate authority.
 | Lane | State after the coordinator's scope ruling of 2026-12-24 |
 | --- | --- |
 | SL-29, outside effects | May be built as written here, once it is given out |
-| SL-30, contention | Waits for the owner on the two points under "Owner questions" |
+| SL-30, contention | Waits for the owner on the two points under "Owner questions", and then until a host asks for it |
 
 **Outcome served:** the EXPERIMENT record can name, each under its own id, what
 is shown about outside effects and about contention, with controls that can
@@ -74,8 +74,8 @@ interactive work is meant to come first.
   harness (`storage.py:423`). A run waiting in one project can refuse an
   immediate run in another project of the same store that uses the same harness.
 
-If `fix/experiment-dispatch-guards` merges first, a waiting run has one more way
-to end ("If `fix/experiment-dispatch-guards` merges first"). Recommended: accept
+Since Consiliency/jevdrill#318 merged, a waiting run has one more way to end
+("What the merged dispatch guards change"). Recommended: accept
 this for now, say it in the documentation and test it. Letting a waiting run
 give up its place means it must win a place again before it starts, a change to
 admission that this plan does not make.
@@ -409,7 +409,7 @@ Add three tests, with a small `background_dispatch` helper:
   `OWNER_INPUT` (`:60`) is not changed: every need it lists must start with "an
   owner input" (`:997`), and this one no longer does. The tests that use the
   parent as their example of a clause not covered stay as they are.
-- Totals: `(113, 278)` to `(127, 310)`, `EXPERIMENT: 247` to `279`.
+- Totals: `(113, 278)` to `(128, 312)`, `EXPERIMENT: 247` to `281`.
 - The phase plan's row at `:240`, with question 1, its answer and the
   slot's consequence in it.
 
@@ -455,12 +455,13 @@ Add three tests, with a small `background_dispatch` helper:
 SL-29 needs no owner input. Neither lane needs a credential, a model call or
 spend. Merging needs what any pull request here needs.
 
-## If `fix/experiment-dispatch-guards` merges first
+## What the merged dispatch guards change
 
-Read at its local head `7927592db` (issues #48, #49, #218), not merged and not
-run with this plan. It changes `_advance`, `authorize_dispatch` and
-`storage.py`, and neither the verifier nor the record. If it merges before
-SL-30:
+Consiliency/jevdrill#318 (issues #48, #49, #218) merged as `cd90205b3` after
+this plan was written, and was not run with it. It changes `_advance`,
+`authorize_dispatch` and `storage.py`, and neither the verifier nor the record.
+The line numbers in this plan are still those of its base; renew them before
+either lane is cut. For SL-30 it means:
 
 - **The contention question comes before the last look at the clock**, since a
   host's callback takes time too.
@@ -612,11 +613,11 @@ SL-29:
 
 SL-30, after the owner's two answers:
 
-- [ ] Its fourteen controls, 32 cases, pass on the three systems; each new one was
+- [ ] Its fifteen controls, 34 cases, pass on the three systems; each new one was
   seen to fail under its change above.
 - [ ] `…/background-runs-give-way` and `…/one-run-at-a-time` are `covered`; the
   parent and `…/immediate-runs` are `not_covered`, and the need of the second
-  names the owner's answer and its date; the record holds 127 controls, 310
+  names the owner's answer and its date; the record holds 128 controls, 312
   cases and 67 clauses (52, 14, 1); the verdict is `blocked`.
 
 Both:
