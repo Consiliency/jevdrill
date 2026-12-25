@@ -44,6 +44,15 @@ execution-time ceiling, separate from the routing deadline. The CLI accepts
 Hosts must account for spawn time and enforce the output bounds advertised in
 their inventory when they execute a selected plan.
 
+Eligible candidates are ordered by a verified learned policy's order when one
+applies, then measured evidence before other evidence, then the objective. For a
+cost objective, a candidate with a known, comparable cost goes before one
+without, and then the lower cost first. For `completion_time_ms`, the shorter
+time goes first whether or not its cost is known; between equal times a known,
+comparable cost goes first. In both cases a decision with an unknown cost, or
+costs in more than one currency, lists its candidates in `close_calls` with
+`no cheapest claim`: a plan chosen for its time is not said to be the cheapest.
+
 The inspected `phase-loop-runtime` version is 0.7.19. Its
 `capability_registry()`, `ExecutorCapabilityRecord`, `auth_ok_for()` and
 `LaunchRequest` describe executor eligibility and dispatch inputs. These are
