@@ -2,6 +2,7 @@ import contextlib
 import copy
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -1131,8 +1132,8 @@ class Children:
         self.calls.append((list(args), kwargs))
         if args[0] == "git":
             command = next(a for a in args[1:] if a in ("rev-parse", "status", "remote", "config"))
-            output = {"rev-parse": "a" * 40, "status": "", "remote": "", "config": ""}[command]
-            return subprocess.CompletedProcess(args, 0, stdout=output)
+            output = b"a" * 40 if command == "rev-parse" else b""
+            return subprocess.CompletedProcess(args, 0, output, b"")
         if args[1:3] == ["-c", runner.INHERITED_CALL]:
             # The inherited call writes the ROUTE collector's receipt where it is told to.
             route_receipt = {"assertions": [], "checks": [], "runner_identity": "machine"}
@@ -1189,7 +1190,9 @@ def collection(tmp_path, monkeypatch):
         pytest.fail(f"the installed jevdrill CLI is not beside this interpreter: {cli}", False)
     seen = []
 
-    def run_child(command, *, cwd, env, timeout, capture=True, launched=None):
+    def run_child(
+        command, *, cwd, env, timeout, capture=True, launched=None, stderr=subprocess.STDOUT
+    ):
         """The collector's one way to start a child, through `subprocess.run` as stood in for."""
         if launched is not None:
             launched.append(list(command))
@@ -1298,7 +1301,7 @@ def test_collector_stops_when_the_companion_does_not_import(collection, tmp_path
     def children(args, **kwargs):
         calls.append(args)
         if args[0] == "git":
-            return subprocess.CompletedProcess(args, 0, stdout="")
+            return subprocess.CompletedProcess(args, 0, b"", b"")
         return subprocess.CompletedProcess(args, 1, b"", b"ModuleNotFoundError: fcntl")
 
     monkeypatch.setattr(runner.subprocess, "run", children)
@@ -1608,7 +1611,7 @@ def test_requirement_6_the_order_is_fixed_and_checkouts_are_read_again_after_the
             and "status" in args
             and any(kind(call) == "static" for call, _ in children.calls)
         ):
-            return subprocess.CompletedProcess(args, 0, stdout=" M scripts/verify_host_phase.py")
+            return subprocess.CompletedProcess(args, 0, b" M scripts/verify_host_phase.py", b"")
         return result
 
     monkeypatch.setattr(runner.subprocess, "run", dirtied_at_the_end)
@@ -2474,7 +2477,8 @@ class AsWindows:
     name = "nt"
 
     def __getattr__(self, attribute):
-        return getattr(runner.os, attribute)
+        # Not `runner.os`, which a test replaces with this object.
+        return getattr(os, attribute)
 
 
 def test_n4a_on_windows_the_job_is_terminated_before_the_child_is_reaped(monkeypatch):
@@ -2672,6 +2676,215 @@ def test_final_a_a_filter_added_during_the_collection_is_not_run_at_the_second_r
     after = runner.checkout_state(repository, env, expected_config=before)
     assert not marker.exists()
     assert after["clean"] is False and after["git_config_sha256"] != before
+
+
+# Consiliency/jevdrill#147: a git call's bound covers what git started, on every platform.
+
+
+def test_a_git_call_past_its_bound_stops_what_git_started(tmp_path, monkeypatch):
+    """A filter configured in the checkout hangs and holds git's error stream open. When the call's
+    bound is reached the filter is stopped with git, so nothing is left to wait for.
+
+    With pipes, `subprocess.run` on Windows waits for the filter after it has killed git. The
+    filter holds a loopback connection open, so its end is seen as the connection closing. The
+    bound is reached when the filter is known to be running; nothing here waits on a deadline.
+    """
+    import signal
+    import socket
+
+    repository = git_repository(tmp_path / "repository")
+    listener = socket.create_server(("127.0.0.1", 0))
+    listener.settimeout(GIT_TIMEOUT_SECONDS)
+    code = (
+        "import os,socket,time;"
+        f"c=socket.create_connection(('127.0.0.1',{listener.getsockname()[1]}));"
+        "c.sendall(str(os.getpid()).encode()+bytes([10]));time.sleep(300)"
+    )
+    command = f'"{Path(runner.sys.executable).as_posix()}" -c "{code}"'
+    set_config(tmp_path, "filter.x.clean", command, repository=repository)
+    (repository / ".git" / "info").mkdir(exist_ok=True)
+    (repository / ".git" / "info" / "attributes").write_text("* filter=x\n")
+    force_rehash(repository / "file.txt")
+    held = {}
+
+    def accept():
+        connection, _ = listener.accept()
+        connection.settimeout(GIT_TIMEOUT_SECONDS)
+        held.update(connection=connection, pid=int(connection.makefile("rb").readline()))
+
+    real_await_exit = runner._await_exit
+
+    def await_exit(child, timeout):
+        if "status" not in child.args:
+            return real_await_exit(child, timeout)
+        accept()
+        raise subprocess.TimeoutExpired(child.args, timeout)
+
+    monkeypatch.setattr(runner, "_await_exit", await_exit)
+    try:
+        state = runner.checkout_state(repository, runner.child_environment(tmp_path))
+        if not held:
+            accept()
+        assert state["commit"] and state["clean"] is False
+        held["connection"].settimeout(60)
+        try:
+            ended = held["connection"].recv(64) == b""
+        except ConnectionResetError, ConnectionAbortedError:
+            ended = True
+        except TimeoutError:
+            ended = False
+        assert ended, "the filter outlived the git call that started it"
+    finally:
+        listener.close()
+        if held:
+            held["connection"].close()
+            with contextlib.suppress(OSError):
+                runner.os.kill(held["pid"], getattr(signal, "SIGKILL", signal.SIGTERM))
+
+
+def test_no_git_call_reads_its_output_from_a_pipe(tmp_path, monkeypatch):
+    """A pipe a surviving process holds open is what an unbounded read would wait on."""
+    repository = git_repository(tmp_path / "repository")
+    real_popen = runner.subprocess.Popen
+    calls = []
+
+    class Popen(real_popen):
+        def __init__(self, args, **kwargs):
+            calls.append((args, kwargs))
+            super().__init__(args, **kwargs)
+
+    monkeypatch.setattr(runner.subprocess, "Popen", Popen)
+    state = runner.checkout_state(repository, runner.child_environment(tmp_path))
+    assert state["commit"] and state["clean"] is True
+    git_calls = [kwargs for args, kwargs in calls if args[0] == "git"]
+    assert len(git_calls) == 4
+    for kwargs in git_calls:
+        for stream in ("stdout", "stderr"):
+            assert kwargs[stream] not in (None, subprocess.PIPE), stream
+
+
+def test_git_warnings_are_not_read_as_changes(tmp_path):
+    """Git's error stream is kept apart from its output: a warning leaves a clean checkout clean."""
+    repository = git_repository(tmp_path / "repository")
+    env = {**runner.child_environment(tmp_path), "GIT_TRACE": "1"}
+    state = runner.checkout_state(repository, env)
+    assert state["clean"] is True and state["commit"]
+
+
+def test_the_taskkill_fallback_reads_nothing_from_a_pipe(monkeypatch):
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append((args, kwargs))
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(runner, "os", AsWindows())
+    monkeypatch.setattr(runner, "_windows_job", lambda _pid: None)
+    monkeypatch.setattr(runner.subprocess, "run", run)
+
+    class Child:
+        pid = 4242
+
+    assert runner.ProcessTree(Child()).stop() is True
+    ((args, kwargs),) = calls
+    assert args[0] == "taskkill" and kwargs["timeout"] == 30
+    assert "capture_output" not in kwargs
+    assert kwargs["stdout"] == kwargs["stderr"] == subprocess.DEVNULL
+
+
+# Consiliency/jevdrill#174: every form of a path the witness can hold is redacted.
+WINDOWS_HOME = "D:\\a\\planted-account"
+LINKED_HOME = str(Path("/linked/planted-account"))
+RESOLVED_HOME = str(Path("/private/linked/planted-account"))
+
+
+@pytest.mark.parametrize(
+    ("home", "text", "expected"),
+    [
+        (WINDOWS_HOME, f"at {WINDOWS_HOME}\\x", "at <home>\\x"),
+        (WINDOWS_HOME, f"at {WINDOWS_HOME + chr(92) + 'x'!r}", "at '<home>\\\\x'"),
+        (WINDOWS_HOME, repr(repr(WINDOWS_HOME))[2:-2], "<home>"),
+        (LINKED_HOME, f"at {LINKED_HOME}/x", "at <home>/x"),
+        (LINKED_HOME, f"at {RESOLVED_HOME}/x", "at <home>/x"),
+        (LINKED_HOME, f"at {RESOLVED_HOME!r}", "at '<home>'"),
+        (LINKED_HOME, f"at {Path(RESOLVED_HOME).as_posix()}/x", "at <home>/x"),
+        (LINKED_HOME, "bind /tmp/jd8-a_9zq81x/s", "bind <macos-case>/s"),
+        (LINKED_HOME, "bind /private/tmp/jd8-a_9zq81x/s", "bind <macos-case>/s"),
+    ],
+    ids=[
+        "windows",
+        "windows_repr",
+        "windows_repr_of_repr",
+        "as_given",
+        "resolved",
+        "resolved_repr",
+        "resolved_posix",
+        "macos_case",
+        "macos_case_resolved",
+    ],
+)
+def test_every_path_form_in_the_witness_is_redacted(
+    collection, tmp_path, monkeypatch, home, text, expected
+):
+    """The collector's own witness, read back from its receipt: a value, a list item and a key.
+
+    `realpath` is stood in for where a link is needed: making one needs a privilege on Windows, and
+    nothing in this file may skip."""
+    companion_root, _ = collection
+    real_realpath = runner.os.path.realpath
+
+    def realpath(path, **kwargs):
+        return RESOLVED_HOME if str(path) == LINKED_HOME else real_realpath(path, **kwargs)
+
+    monkeypatch.setattr(runner.os.path, "realpath", realpath)
+    monkeypatch.setenv("HOME", home)
+    monkeypatch.setenv("USERPROFILE", home)
+    children = Children(tmp_path)
+
+    def run(args, **kwargs):
+        if reports(args, "host.xml"):
+            witness = {"value": text, "list": [{"nested": text}], "keys": {text: 1}, "count": 2}
+            Path(kwargs["env"]["JEVDRILL_EVALUATION_OUTPUT"]).write_text(json.dumps(witness))
+        return children(args, **kwargs)
+
+    monkeypatch.setattr(runner.subprocess, "run", run)
+    receipt_value = runner.collect(ROOT, companion_root)
+    assert receipt_value["witnesses"] == {
+        "value": expected,
+        "list": [{"nested": expected}],
+        "keys": {expected: 1},
+        "count": 2,
+    }
+    assert receipt_value["witness_sha256"] == runner.digest_value(receipt_value["witnesses"])
+
+
+def test_a_path_inside_another_takes_the_inner_ones_name(tmp_path):
+    """The longest form is replaced first, and a form two locations share takes the first's name."""
+    inner = tmp_path / "inner"
+    prefixes = runner.redaction_prefixes(
+        (inner, "<inner>"), (None, "<absent>"), (tmp_path, "<outer>"), (tmp_path, "<again>")
+    )
+    assert runner._redacted([f"{inner}|{tmp_path}|{inner}"], prefixes) == [
+        "<inner>|<outer>|<inner>"
+    ]
+    assert {name for _, name in prefixes} == {"<inner>", "<outer>"}
+
+
+def test_keys_that_become_equal_are_all_kept(tmp_path):
+    prefixes = runner.redaction_prefixes((tmp_path, "<home>"))
+    # The third key already reads like the number the second is given.
+    value = {f"{tmp_path}/a": 1, "<home>/a": 2, "<home>/a (2)": 3}
+    assert runner._redacted(value, prefixes) == {
+        "<home>/a": 1,
+        "<home>/a (2)": 2,
+        "<home>/a (2) (2)": 3,
+    }
+
+
+@pytest.mark.parametrize("before", ["/srv/alice", "alice", "a-", "a."])
+def test_a_directory_named_like_the_macos_case_inside_another_is_not_it(before):
+    text = f"{before}/tmp/jd8-abcdefgh/s"
+    assert runner._redacted(text, []) == text
 
 
 def test_final_b_a_path_with_dot_segments_is_not_a_test_id(evidence):
