@@ -1541,7 +1541,9 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   script's own: eight run it against stand-ins, two through a real child
   process that is not docker, and one reads the product's call as text and
   holds that the script's command is the same and that the product's limit
-  is 1 second. No test runs docker.
+  is 1 second. No test runs docker. Since the change for
+  Consiliency/jevdrill#250 the product allows 5 seconds, and that case
+  holds 5.
 - **What it changes about the proof:** until this item nothing in the job
   ran `docker info` before the proof. From this item on the proof's first
   `docker info` follows the step's two. A proof that passes then says

@@ -51,6 +51,8 @@ The runtime job's receipt reads `"status": "passed"`. It records docker 29.4.2, 
 
 **The proof ran on an image the workflow had already started.** The job's log prints `first start of the pinned image: 2985 ms` and `second start of the pinned image: 156 ms`, and the proof ran after both. The product's readiness probe allows a container's start 2 seconds and denies the request otherwise. In the earlier run, which had no such step, the first of the 12 runtime tests was denied ([Earlier run](#earlier-run)). That a slow first start was the cause there is supported by these two times and is not shown: the probe records no reason. **This run says nothing of a host's first request,** and whether a first request should be denied after 2 seconds is open in Consiliency/jevdrill#250.
 
+**Changed since these runs.** The product now allows the container check 5 seconds, and `docker info` 5 seconds where it allowed 1 (Consiliency/jevdrill#250). Every mention of 2 seconds on this page is of the limit when the runs were made. No run has been made with the new limits.
+
 ## The verdict
 
 The reduce job uploaded the verdict as the run's `experiment-verification` artifact. Selected fields of it, quoted; the artifact holds the rest:
