@@ -113,9 +113,9 @@ with a fixed set of items, every item is reached within
 When a run completes, the application passes the stored objectives of the last
 analysis to a new analysis request that enables no analysis, which applies the
 credential check to them and saves nothing. If stored text now fails that check,
-the command answers `invalid_input` although the maintenance work is done and
-committed, and each later completed run does the same until that evidence is
-replaced (Consiliency/jevdrill#58).
+the command answers `invalid_input`, with the cause `credential_like_text`,
+although the maintenance work is done and committed, and each later completed
+run does the same until that evidence is replaced (Consiliency/jevdrill#58).
 
 Active raw task/output/context content is prompted at 30 days, archived after
 seven additional days, and expires one year after successful archival with
