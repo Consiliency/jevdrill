@@ -211,6 +211,28 @@ def test_grant_required_and_bounded_routes_survive_restart(setup):
     assert action(resumed, request, "inspect")["record"]["used_routes"] == 2
 
 
+def test_no_use_is_recorded_for_a_task_deleted_while_evidence_is_prepared(setup):
+    """The deletion commits after `ordering` found the task live and before it records (#51)."""
+    service, request, _, evidence, _ = setup
+    evaluate(setup)
+    action(service, request, "promote")
+    scope, definition, task = request["scope"], request["definition"], str(uuid4())
+    seed_task(service.storage, scope, task)
+    prepare = evidence.prepare
+
+    def deleting(value):
+        service.storage.delete_task(scope, task)
+        return prepare(value)
+
+    evidence.prepare = deleting
+    arguments = (scope, definition["task_group"], definition["objective"], str(uuid4()), task)
+    assert service.ordering(*arguments) == {"status": "blocked"}
+    record = action(service, request, "inspect")["record"]
+    assert (record["policy_status"], record["used_routes"]) == ("active", 0)
+    evidence.prepare = prepare
+    assert ordering(service, request)["status"] == "ready"
+
+
 @pytest.mark.parametrize(
     "change,reason",
     [
