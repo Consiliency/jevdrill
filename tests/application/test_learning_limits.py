@@ -37,6 +37,7 @@ from jevdrill.integrations.archive import decrypt_archive
 from jevdrill.maintenance import DAY, Maintenance
 from jevdrill.routing import candidate_fingerprint
 from jevdrill.storage import SQLiteStorage
+from tests.clock import still_clock
 from tests.experiments.test_execution import seed_task
 from tests.promotion.test_lifecycle import Evidence
 
@@ -189,7 +190,8 @@ def application(path, scope, synthetic, policy=False, observer=False):
 def discover(app, discovery, key):
     payload = copy.deepcopy(discovery)
     payload["envelope"].update(request_id=key, idempotency_key=key)
-    result = app.discover(payload)
+    with still_clock():
+        result = app.discover(payload)
     app.storage.deadline = None
     return result
 
@@ -207,11 +209,12 @@ def route_task(app, route, task, request, link=None, retain_raw=None, text=None)
     if retain_raw is not None:
         payload["settings_layers"][0]["values"]["retain_raw_tasks"] = retain_raw
     try:
-        return app.route(
-            payload
-            if link is None
-            else {"schema_version": "2", "route_inputs": payload, "discovery_ref": link}
-        )
+        with still_clock():
+            return app.route(
+                payload
+                if link is None
+                else {"schema_version": "2", "route_inputs": payload, "discovery_ref": link}
+            )
     finally:
         app.storage.deadline = None
 

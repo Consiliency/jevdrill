@@ -41,7 +41,11 @@ def test_reservation_crash_recovery_never_dispatches_or_replenishes(
     before = app.storage.load_discovery(scope(discovery_inputs), discovery_id)
     assert len(before["calls"]) == 1 and before["calls"][0]["observation"] is None
     original_allowance = before["allowance"]
+    # The crashed call's deadline has passed, so the storage refuses to work under it. The retry
+    # sets its own on entry (Consiliency/jevdrill#61).
     app.storage.deadline = time.monotonic() - 1
+    with pytest.raises(TimeoutError, match="^storage deadline expired$"):
+        app.storage.load_discovery(scope(discovery_inputs), discovery_id)
     result = app.discover(discovery_inputs)
     assert result["status"] == "discovery_failed" and result["error_code"] == "interrupted"
     after = app.storage.load_discovery(scope(discovery_inputs), discovery_id)

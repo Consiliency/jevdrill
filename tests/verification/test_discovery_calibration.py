@@ -111,9 +111,10 @@ def complete_record(tmp_path_factory):
     # is copied from the loopback driver test below, for case 0 and no fault. Every replacement is
     # undone before the fixture returns.
     import threading
-    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from http.server import BaseHTTPRequestHandler
 
     from jevdrill.integrations import development, experiments
+    from tests.loopback import ThreadingLoopbackHTTPServer
 
     root = tmp_path_factory.mktemp("complete-record")
     protocol = copy.deepcopy(checks.read_protocol())
@@ -175,7 +176,7 @@ def complete_record(tmp_path_factory):
                 self.end_headers()
                 self.wfile.write(json.dumps(body).encode())
 
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         url = f"http://127.0.0.1:{server.server_port}/v1"
@@ -1001,6 +1002,32 @@ def test_recorded_database_uri_encodes_delimiters_and_closes_reader(tmp_path):
     path.rename(path.with_name("reader-closed.db"))
 
 
+def record_raising_calls(monkeypatch, *calls):
+    """Wrap each (owner, name) and list what it raised, for this test's own output (#288).
+
+    The driver stores only an exception's class name, so its record cannot say which call ran past
+    its deadline. That rule stands: this list is never written to the study."""
+    raised = []
+
+    def wrap(owner, name):
+        original = getattr(owner, name)
+
+        def call(*args, **kwargs):
+            started = time.monotonic()
+            try:
+                return original(*args, **kwargs)
+            except Exception as error:
+                seconds = round(time.monotonic() - started, 2)
+                raised.append(f"{owner.__name__}.{name} after {seconds} s: {error!r}")
+                raise
+
+        monkeypatch.setattr(owner, name, call)
+
+    for owner, name in calls:
+        wrap(owner, name)
+    return raised
+
+
 @pytest.mark.parametrize(
     "case_index,fault",
     [
@@ -1019,9 +1046,10 @@ def test_guarded_driver_records_five_distinct_arms_with_loopback_and_explicit_fi
     tmp_path, monkeypatch, case_index, fault
 ):
     import threading
-    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from http.server import BaseHTTPRequestHandler
 
     from jevdrill.integrations import development, experiments
+    from tests.loopback import ThreadingLoopbackHTTPServer
 
     protocol = copy.deepcopy(checks.read_protocol())
     protocol["cases"] = [protocol["cases"][case_index]]
@@ -1077,7 +1105,7 @@ def test_guarded_driver_records_five_distinct_arms_with_loopback_and_explicit_fi
             self.end_headers()
             self.wfile.write(json.dumps(body).encode())
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     url = f"http://127.0.0.1:{server.server_port}/v1"
@@ -1170,6 +1198,22 @@ def test_guarded_driver_records_five_distinct_arms_with_loopback_and_explicit_fi
                 return prepared
 
             monkeypatch.setattr(checks.Application, "_prepare", require_optional)
+    from jevdrill.experiments import Experiments
+
+    # Every product call the driver makes for a case, wrapped last so that a fault above is inside.
+    raised = record_raising_calls(
+        monkeypatch,
+        (checks.Application, "discover"),
+        (checks.Application, "route"),
+        (Experiments, "handle"),
+        (Experiments, "execute"),
+        (original_judge, "_call"),
+        (original_runner, "run"),
+        (original_runner, "_complete"),
+        (original_runner, "retained_observations"),
+        (FixtureGrader, "grade"),
+        (checks, "database_payloads"),
+    )
     authority = checks.trusted_authority(tmp_path) | {"enabled": True}
     path = tmp_path / "new-synthetic-grant.json"
     path.write_text(json.dumps(authority))
@@ -1184,7 +1228,8 @@ def test_guarded_driver_records_five_distinct_arms_with_loopback_and_explicit_fi
         server.shutdown()
         thread.join(timeout=2)
         server.server_close()
-    assert study["failure"] is None, study
+    assert study["failure"] is None, (raised, study)
+    assert raised == []
     assert len(study["cases"]) == 1
     assert len(study["cases"][0]["arms"]) == state["candidate_calls"] == 5
     assert study["reservation_ledger"]["candidate_attempts"] == 5

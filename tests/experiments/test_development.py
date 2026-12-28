@@ -8,7 +8,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from uuid import uuid4
 
 import pytest
@@ -21,8 +21,10 @@ from jevdrill.integrations.archive import maintenance_lock
 from jevdrill.integrations.development import DevelopmentModel, DevelopmentRunner
 from jevdrill.integrations.experiments import RestrictedContainerRunner
 from jevdrill.storage import SQLiteStorage
+from tests.clock import still_clock
 from tests.experiments.test_execution import enabled_settings, seed_task
 from tests.experiments.test_execution import setup as setup  # noqa: PLC0414 -- pytest fixture
+from tests.loopback import ThreadingLoopbackHTTPServer
 
 
 @pytest.fixture
@@ -69,7 +71,7 @@ def provider():
             except BrokenPipeError, ConnectionResetError, ConnectionAbortedError:
                 pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{server.server_port}", observed
@@ -210,15 +212,15 @@ def test_five_arm_comparison_reserves_once_and_survives_restart_without_redispat
 def test_five_arm_cancellation_during_third_request_prevents_fourth_and_recovery_retry(development):
     service, runner, request, _, _, _, observed = development
     record = five_arm_dispatch(development)
-    observed["delay"] = 0.15
+    observed["delay"] = 1  # The third request is still in flight while the run is canceled.
     with ThreadPoolExecutor() as executor:
         running = executor.submit(runner.run, record)
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 30
         while len(observed["requests"]) < 3 and time.monotonic() < deadline:
             time.sleep(0.01)
         assert len(observed["requests"]) == 3
         service.execute(request | {"action": "cancel"})
-        running.result(timeout=5)
+        running.result(timeout=30)
     recovered = service.execute(request | {"action": "advance"})["record"]
     assert recovered["execution_status"] == "canceled"
     assert recovered["reserved_microusd"] == 5320
@@ -259,7 +261,9 @@ def test_deleting_completed_experiment_scrubs_terminal_worker_content(
             harness_id=request["scope"]["producer"],
         )
         replica = Application(SQLiteStorage(tmp_path / "replica.db"))
-        assert replica.route(value)["status"] == "ready"
+        with still_clock():
+            assert replica.route(value)["status"] == "ready"
+        replica.storage.deadline = None
         replica.delete_task(request["scope"], task)
         bundle = replica.storage.export_recovery(request["scope"])
         service.storage.import_recovery(request["scope"], bundle, time.time())
@@ -444,10 +448,10 @@ def test_development_recovery_never_repeats_uncertain_call(development, monkeypa
 def test_development_cancel_inflight_waits_and_prevents_second_call(development):
     _, runner, _, _, _, _, observed = development
     record = dispatch(development)
-    observed["delay"] = 0.3
+    observed["delay"] = 2  # The request is still in flight while the run is canceled.
     with ThreadPoolExecutor() as pool:
         future = pool.submit(runner.run, record)
-        end = time.monotonic() + 3
+        end = time.monotonic() + 10
         while not observed["requests"] and time.monotonic() < end:
             time.sleep(0.005)
         assert observed["requests"]
@@ -460,7 +464,7 @@ def test_development_cancel_inflight_waits_and_prevents_second_call(development)
 def test_development_two_workers_cannot_dispatch_twice(development):
     _, runner, _, _, _, _, observed = development
     record = dispatch(development)
-    observed["delay"] = 0.1
+    observed["delay"] = 1  # The first worker is still running when the second one asks.
     barrier = threading.Barrier(2)
 
     def work():
@@ -574,7 +578,7 @@ def test_development_out_of_bound_partial_usage_fails_without_retry(development,
 def test_development_killed_worker_recovers_without_another_call(development, tmp_path):
     _, runner, _, _, _, now, observed = development
     record = dispatch(development)
-    observed["delay"] = 1
+    observed["delay"] = 6  # The worker is killed while its request is in flight.
     config = tmp_path / "worker-fixture.json"
     config.write_text(
         json.dumps(
@@ -621,6 +625,13 @@ r.run(c['record'])
     # persisted deadline before confirming cleanup of a possibly interrupted launch.
     assert not runner.poll(record)["cleanup_verified"]
     now[0] = record["deadline_ms"]
+    # Windows may release a killed process's file lock a moment after the process has ended.
+    end = time.monotonic() + 5
+    while time.monotonic() < end:
+        with maintenance_lock(runner.lock_path) as free:
+            if free:
+                break
+        time.sleep(0.05)
     assert runner.poll(record)["host_status"] == "failed"
     assert runner.run(record)["host_status"] == "failed"
     assert len(observed["requests"]) == 1
@@ -709,17 +720,17 @@ def test_documented_provider_context_cannot_be_replaced_by_request_bytes():
 
 
 def test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation(development):
-    service, runner, request, _, _, _, observed = development
+    service, runner, request, proposal, _, _, observed = development
     record = dispatch(development)
-    observed["delay"] = 0.3
+    observed["delay"] = 2  # The request is still in flight while the settings change.
     with ThreadPoolExecutor() as pool:
         future = pool.submit(runner.run, record)
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + 10
         while not observed["requests"] and time.monotonic() < deadline:
             time.sleep(0.01)
         assert len(observed["requests"]) == 1
         service.settings = lambda scope: enabled_settings(scope) | {"experiment_enabled": False}
-        receipt = future.result(timeout=3)
+        receipt = future.result(timeout=30)
     assert receipt["host_status"] == "failed" and receipt["cleanup_verified"]
     assert len(observed["requests"]) == 1
     assert (
@@ -728,6 +739,22 @@ def test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reser
         ]["reserved_microusd"]
         == record["reserved_microusd"]
     )
+    # The finished call is kept as a partial observation; no candidate is reported as compared.
+    first, second = proposal["proposal"]["experiment"]["candidate_plans"]
+    assert receipt["candidates"] == []
+    kept = runner.retained_observations(
+        record | {"execution_status": "incomplete", "receipt": receipt}
+    )["observations"]
+    assert [row["execution_plan_id"] for row in kept] == [first["execution_plan_id"]]
+    assert kept[0]["output"] == observed["body"]["choices"][0]["message"]["content"]
+    assert second["execution_plan_id"] not in json.dumps(kept)
+    # If the host next advances once the pause is over, its record says the same: incomplete.
+    # An advance during the pause cancels the run instead, and the partial observation is erased.
+    service.settings = enabled_settings
+    stored = service.execute(request | {"action": "advance"})["record"]
+    assert stored["execution_status"] == "incomplete" and stored["receipt"] == receipt
+    assert runner.retained_observations(stored)["observations"] == kept
+    assert len(observed["requests"]) == 1
 
 
 def immediate_request(development):

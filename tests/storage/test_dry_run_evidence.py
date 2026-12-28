@@ -18,6 +18,7 @@ from jevdrill import routing, storage
 from jevdrill.application import Application
 from jevdrill.contracts import canonical_digest, parse_contract
 from jevdrill.storage import SQLiteStorage
+from tests.clock import still_clock
 
 LIFECYCLE = (
     "queued",
@@ -49,7 +50,8 @@ def route(app, mode, task=None):
     value["request"]["envelope"].update(request_id=str(uuid4()), idempotency_key=str(uuid4()))
     value["settings_layers"] = [{"source": "request", "values": {"local_analysis_enabled": True}}]
     value["inventory"]["candidates"][0]["guidance_options"] = []
-    result = app.route(value)
+    with still_clock():
+        result = app.route(value)
     assert result["status"] == "ready"
     envelope = value["request"]["envelope"]
     scope = {

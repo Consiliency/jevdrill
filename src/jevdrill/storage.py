@@ -1,11 +1,14 @@
 """Local transactional storage with scoped retries and deletion-safe recovery."""
 
+import errno
 import hashlib
 import hmac
 import json
 import os
 import secrets
 import sqlite3
+import stat
+import sys
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from decimal import Decimal
@@ -22,17 +25,75 @@ DRY_RUN_DIAGNOSTIC = "dry_run_decision"
 # deletion removed its comparison (#212).
 NIL_TASK_ID = "00000000-0000-0000-0000-000000000000"
 NIL_EXPERIMENT_DIGEST = "0" * 64
+# The tables of the layout before versions, with their columns in the order the upgrade reads.
+FIRST_LAYOUT = {
+    "decisions": ("scope", "key", "digest", "decision_id", "bundle"),
+    "events": ("scope", "event_id", "digest", "payload"),
+    "tombstones": ("scope", "task_id"),
+    "deleted_tasks": ("scope", "task_id"),
+}
+
+
+class NotAStore(sqlite3.DatabaseError):
+    """The file is an SQLite database, but not a jevdrill store, so it is left as it is."""
 
 
 def _open_private(path: str, flags: int) -> int:
     return os.open(path, flags, 0o600)
 
 
+def _tighten(path: str | Path, kind: int, private: int) -> bool:
+    """Take the permissions beyond `private` from an older store's file or folder (#23).
+
+    Only from the current account's own, of this kind, and not through a link. One that cannot be
+    tightened stays as it is. The file is not opened: closing it would drop the locks this process's
+    SQLite connections hold on it. True if the account's own is at `path`.
+    """
+    if sys.platform == "win32":
+        return False
+    try:
+        info = os.lstat(path)
+        if stat.S_IFMT(info.st_mode) != kind or info.st_uid != os.geteuid():
+            return False
+        mode = stat.S_IMODE(info.st_mode)
+        if mode & ~private:
+            os.chmod(path, mode & private, follow_symlinks=False)
+    except OSError, NotImplementedError:
+        return False
+    return True
+
+
+class StoreHasSecondName(sqlite3.OperationalError):
+    """The store is a regular file with more than one hard-link name, so it is not opened."""
+
+
+class StoreLogBesideLink(sqlite3.OperationalError):
+    """The store is given by a link beside which a log of its own stands, so it is not opened."""
+
+
+def _same_file(one: str, other: str) -> bool:
+    try:
+        return os.path.samefile(one, other)
+    except OSError:
+        return False
+
+
 class SQLiteStorage:
     def __init__(self, path: Path, deadline: float | None = None) -> None:
-        self.path = path
         self.deadline = deadline
         self._remaining()
+        # Resolved once, so that everything beside the store stands beside the file itself,
+        # also when the path given is a link. A part that does not exist is kept as given.
+        self.path = Path(os.path.realpath(path, strict=os.path.ALLOW_MISSING))
+        # A path whose last part is no link names the same entry of the same folder as its real
+        # path: there is no second place for a log, and a look there can meet SQLite while it
+        # removes or makes its own log.
+        linked = os.path.islink(path)
+        if linked:
+            for ending in ("-wal", "-journal"):
+                log = os.fspath(path) + ending
+                if os.path.lexists(log) and not _same_file(log, os.fspath(self.path) + ending):
+                    raise StoreLogBesideLink("a log stands beside the link given for the store")
         try:
             os.close(os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600))
         except OSError:
@@ -41,10 +102,13 @@ class SQLiteStorage:
         self._initialize_discovery()
         self._initialize_learning()
         self._initialize_experiments()
+        if not linked:  # a store given by a link keeps its modes (#23)
+            self._tighten_store()
         self.recover_artifacts()
 
     def _initialize_experiments(self) -> None:
         with self._connect(True) as connection:
+            self._require_store(connection)
             for statement in (
                 "CREATE TABLE IF NOT EXISTS experiment_proposals (scope TEXT, identity TEXT, dedup TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope,identity), UNIQUE(scope,dedup))",
                 "CREATE TABLE IF NOT EXISTS experiment_occurrences (scope TEXT, identity TEXT, task TEXT, PRIMARY KEY(scope,identity,task))",
@@ -105,30 +169,32 @@ class SQLiteStorage:
         return {"decisions": decisions, "events": events}
 
     def experiment_context_current(self, scope: Mapping[str, str], identity: str) -> bool:
-        pair = self._task_scope(scope)
         with self._connect() as connection:
-            # A run is judged by its own task: once that task has opted out, a proposal recorded
-            # since under the run's identity does not make it current (#204).
-            if connection.execute(
-                "SELECT 1 FROM experiment_executions e JOIN task_learning_policy l "
-                "ON e.scope=l.scope AND e.task=l.task "
-                "WHERE e.scope=? AND e.identity=? AND l.enabled=0",
-                (pair, identity),
-            ).fetchone():
-                return False
-            row = connection.execute(
-                "SELECT p.payload,l.payload FROM experiment_proposals p JOIN experiment_lineage l ON p.scope=l.scope AND p.identity=l.identity WHERE p.scope=? AND p.identity=?",
-                (pair, identity),
-            ).fetchone()
-            if row is None:
-                return False
-            try:
-                source = self._experiment_source(
-                    connection, pair, json.loads(row[0])["experiment"]["task_id"]
-                )
-            except ContractError:
-                return False
-            return bool(self._encode(source) == row[1])
+            return self._context_current(connection, self._task_scope(scope), identity)
+
+    def _context_current(self, connection: sqlite3.Connection, pair: str, identity: str) -> bool:
+        # A run is judged by its own task: once that task has opted out, a proposal recorded
+        # since under the run's identity does not make it current (#204).
+        if connection.execute(
+            "SELECT 1 FROM experiment_executions e JOIN task_learning_policy l "
+            "ON e.scope=l.scope AND e.task=l.task "
+            "WHERE e.scope=? AND e.identity=? AND l.enabled=0",
+            (pair, identity),
+        ).fetchone():
+            return False
+        row = connection.execute(
+            "SELECT p.payload,l.payload FROM experiment_proposals p JOIN experiment_lineage l ON p.scope=l.scope AND p.identity=l.identity WHERE p.scope=? AND p.identity=?",
+            (pair, identity),
+        ).fetchone()
+        if row is None:
+            return False
+        try:
+            source = self._experiment_source(
+                connection, pair, json.loads(row[0])["experiment"]["task_id"]
+            )
+        except ContractError:
+            return False
+        return bool(self._encode(source) == row[1])
 
     def freeze_policy_study(self, scope: Mapping[str, str], protocol: Mapping[str, Any]) -> None:
         """Trusted study registration must precede admission of every comparison."""
@@ -287,10 +353,21 @@ class SQLiteStorage:
         return True
 
     def use_policy(
-        self, scope: Mapping[str, str], record: Mapping[str, Any], request_id: str, observed_at: str
+        self,
+        scope: Mapping[str, str],
+        record: Mapping[str, Any],
+        request_id: str,
+        observed_at: str,
+        task: str,
     ) -> bool:
         pair, revision = self._task_scope(scope), record["definition"]["policy_revision"]
         with self._connect(True) as connection:
+            # The task may have been deleted since the caller looked (#51).
+            deleted = connection.execute(
+                "SELECT deleted FROM tasks WHERE scope=? AND task=?", (pair, task)
+            ).fetchone()
+            if deleted is not None and deleted[0]:
+                return False
             current = connection.execute(
                 "SELECT payload FROM policy_records WHERE scope=? AND revision=? AND status='active'",
                 (pair, revision),
@@ -486,8 +563,11 @@ class SQLiteStorage:
 
         Counted and written in one transaction. Counted are the runs under the runner's
         `harness_id` that it may still hold; one that only waits (`accepted`) is not at the runner.
+        The context is checked again in it too: an opt-out may have come during the lookups (#240).
         """
         with self._connect(True) as connection:
+            if not self._context_current(connection, self._task_scope(scope), identity):
+                raise ContractError("experiment_context_changed")
             count = connection.execute(
                 "SELECT count(*) FROM experiment_executions WHERE harness=?"
                 " AND NOT (scope=? AND identity=?) AND status IN ('running','cancel_pending')"
@@ -742,7 +822,17 @@ class SQLiteStorage:
 
     @contextmanager
     def _connect(self, write: bool = False) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.path, timeout=self._remaining(), isolation_level=None)
+        remaining = self._remaining()
+        # SQLite keeps its log beside the name it is given, so a file opened by two names gets two
+        # logs. A second name can be made at any time, so every connection looks again. Only a
+        # regular file is refused: the link count of a folder says nothing about a second name.
+        try:
+            info = os.stat(self.path)
+        except FileNotFoundError:
+            info = None  # SQLite makes the file or reports why it cannot.
+        if info is not None and stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
+            raise StoreHasSecondName("the store file has more than one name")
+        connection = sqlite3.connect(self.path, timeout=remaining, isolation_level=None)
         try:
             connection.execute("PRAGMA foreign_keys = ON")
             connection.execute("PRAGMA secure_delete = ON")
@@ -761,14 +851,85 @@ class SQLiteStorage:
         finally:
             connection.close()
 
+    @staticmethod
+    def _require_store(connection: sqlite3.Connection) -> int:
+        """Give the version of the store, or 0 for an empty file; raise for any other file.
+
+        Called in a transaction, so that the version and the tables are of one moment.
+        """
+        version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+        if version > 4:
+            raise ContractError("unsupported storage version")
+        tables = dict(
+            connection.execute(
+                "SELECT name,type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite~_%' ESCAPE '~'"
+            ).fetchall()
+        )
+        if version >= 1:
+            # Every version since the first has these seven, made in one transaction.
+            known = tables.keys() >= {
+                "tasks",
+                "decisions_v1",
+                "retries",
+                "events_v1",
+                "artifacts",
+                "notices",
+                "policy_validation",
+            }
+        elif version == 0 and not tables:
+            known = connection.execute("PRAGMA application_id").fetchone()[0] == 0
+        else:
+            # The names are common and `_initialize` drops these tables, so all must match.
+            known = version == 0 and all(
+                kind == "table"
+                and name in FIRST_LAYOUT
+                and FIRST_LAYOUT[name]
+                == tuple(row[1] for row in connection.execute(f"PRAGMA table_info({name})"))
+                for name, kind in tables.items()
+            )
+        if not known:
+            raise NotAStore("the file is not a jevdrill store")
+        return version
+
+    def _look(self) -> None:
+        """Require a store or an empty file before the log mode is set (#299).
+
+        SQLite itself first rolls back a transaction that the file's program left unfinished:
+        until then nobody can tell what the file holds.
+        """
+        with self._connect() as connection:
+            if os.path.exists(os.path.realpath(self.path) + "-wal"):
+                # The last connection to close would write this log back into the file.
+                connection.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
+            connection.execute("BEGIN")
+            self._require_store(connection)
+
+    def _tighten_store(self) -> None:
+        """Make an older store private: the file, its log files and its folders of kept material.
+
+        Nothing if the store's file is a link or another account's: that account may need the rest.
+        """
+        if not _tighten(self.path, stat.S_IFREG, 0o600):
+            return
+        for end in ("-wal", "-shm"):
+            _tighten(f"{self.path}{end}", stat.S_IFREG, 0o600)
+        artifacts = self.path.parent / "artifacts"
+        if artifacts.is_symlink():
+            return
+        # By the store's own scopes, so that another program's `artifacts` is left alone.
+        with self._connect() as connection:
+            pairs = connection.execute("SELECT DISTINCT scope FROM tasks").fetchall()
+        folders = [self._artifact_directory(pair) for (pair,) in pairs]
+        if any(folder.is_dir() for folder in folders):
+            for folder in (artifacts, *folders):
+                _tighten(folder, stat.S_IFDIR, 0o700)
+
     def _initialize(self) -> None:
+        self._look()
         with self._connect() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
         with self._connect(True) as connection:
-            version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version > 4:
-                raise ContractError("unsupported storage version")
-            if version >= 1:
+            if self._require_store(connection) >= 1:
                 return
             statements = (
                 "CREATE TABLE tasks (scope TEXT, task TEXT, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(scope,task))",
@@ -840,6 +1001,7 @@ class SQLiteStorage:
 
     def _initialize_discovery(self) -> None:
         with self._connect(True) as connection:
+            self._require_store(connection)
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS discovery_objectives (scope TEXT, objective TEXT, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(scope,objective))"
             )
@@ -857,6 +1019,7 @@ class SQLiteStorage:
 
     def _initialize_learning(self) -> None:
         with self._connect(True) as connection:
+            self._require_store(connection)
             for statement in (
                 "CREATE TABLE IF NOT EXISTS learning_context (scope TEXT, task TEXT, decision_id TEXT, payload TEXT NOT NULL, PRIMARY KEY(scope,decision_id))",
                 "CREATE TABLE IF NOT EXISTS learning_evidence (scope TEXT, revision TEXT, created REAL, valid INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(scope,revision))",
@@ -1562,10 +1725,10 @@ class SQLiteStorage:
                     "INSERT INTO tasks VALUES (?,?,?) ON CONFLICT(scope,task) DO UPDATE SET deleted=max(deleted,excluded.deleted)",
                     (pair, task, int(deleted)),
                 )
-            # The bundle carries a discovery deletion record, new to this store or not.
-            # While a reader blocks the checkpoint, the store cannot tell whether the log
-            # still holds what such a record erases (#21, SL-9).
-            erasing = False
+            # The bundle carries a deletion record of a task or a discovery, new to this store
+            # or not. While a reader blocks the checkpoint, the store cannot tell whether the
+            # log still holds what such a record erases (#21, SL-9).
+            erasing = any(body["tasks"].values())
             for objective, deleted in body["objectives"].items():
                 parent = self._objective_scope(scope)
                 c.execute(
@@ -1776,10 +1939,10 @@ class SQLiteStorage:
         with self._connect() as c:
             busy, _, _ = c.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
         if busy and erasing:
-            # A discovery deletion record was applied and committed, but its erased rows
-            # may remain in the database file or the write-ahead log: as `delete_discovery`,
-            # this fails as a storage failure, and the same import finishes the erasure. A
-            # bundle with no discovery deletion record ignores it, as before (#21's remainder).
+            # A deletion record was applied and committed, but its erased rows may remain in
+            # the database file or the write-ahead log: as `delete_task` and
+            # `delete_discovery`, this fails as a storage failure, and the same import finishes
+            # the erasure. A bundle with no deletion record ignores it, as before (#21).
             raise sqlite3.OperationalError("deleted content not yet erased; retry the request")
         return restored
 
@@ -1826,7 +1989,9 @@ class SQLiteStorage:
         objective: str,
         allowance: Mapping[str, Any],
         seed: Mapping[str, Any],
+        raw_task: bytes | None = None,
     ) -> dict[str, Any]:
+        """Reserve a discovery; `raw_task` is text to keep, in the same transaction (#59)."""
         if scope["operation"] != "discover" or not key:
             raise ContractError("invalid discovery reservation")
         parent, encoded = self._objective_scope(scope), self._scope(scope)
@@ -1861,7 +2026,20 @@ class SQLiteStorage:
                     self._encode(seed),
                 ),
             )
-            return {"discovery_id": identity, "created": True}
+            if raw_task is not None:
+                self._stage(
+                    connection,
+                    scope,
+                    identity,
+                    raw_task,
+                    kind="raw_task",
+                    retention="active",
+                    encryption="none",
+                    discovery_id=identity,
+                )
+        if raw_task is not None:
+            self.recover_artifacts()
+        return {"discovery_id": identity, "created": True}
 
     def load_discovery(self, scope: Mapping[str, str], discovery_id: str) -> dict[str, Any] | None:
         with self._connect() as connection:
@@ -2147,6 +2325,25 @@ class SQLiteStorage:
         return Path("\\\\?\\" + absolute)
 
     @staticmethod
+    def _sync_directory(path: Path) -> None:
+        """Make the names in a folder outlast a power loss, where the system can do that (#19)."""
+        if os.name == "nt":
+            return  # A folder cannot be opened there.
+        try:
+            descriptor = os.open(path, os.O_RDONLY)
+        except PermissionError:
+            return  # A folder that may be written but not read.
+        try:
+            os.fsync(descriptor)
+        except OSError as error:
+            # Each says that this file system cannot sync a folder, not that a sync failed.
+            unsupported = {errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EBADF}
+            if error.errno not in unsupported:
+                raise
+        finally:
+            os.close(descriptor)
+
+    @staticmethod
     def _admit(connection: sqlite3.Connection, scope: str, task: str) -> bool:
         connection.execute("INSERT OR IGNORE INTO tasks VALUES (?,?,0)", (scope, task))
         return bool(
@@ -2214,8 +2411,18 @@ class SQLiteStorage:
         return dict(json.loads(row[1]))
 
     def commit_decision(
-        self, scope: Mapping[str, str], key: str, digest: str, bundle: Mapping[str, Any]
+        self,
+        scope: Mapping[str, str],
+        key: str,
+        digest: str,
+        bundle: Mapping[str, Any],
+        raw_task: bytes | None = None,
     ) -> Mapping[str, Any]:
+        """Store a decision; `raw_task` is task text to keep, in the same transaction (#59).
+
+        A key already stored keeps no text again: its text may have been archived since, and
+        would come back as a new plain copy.
+        """
         encoded, pair = self._scope(scope), self._task_scope(scope)
         expected = bundle.get("request_digest", canonical_digest(bundle))
         if (
@@ -2264,6 +2471,18 @@ class SQLiteStorage:
                 "INSERT INTO retries VALUES (?,?,?,?,?,?)",
                 (encoded, key, digest, pair, bundle["task_id"], self._encode(response)),
             )
+            if raw_task is not None:
+                self._stage(
+                    connection,
+                    scope,
+                    bundle["task_id"],
+                    raw_task,
+                    kind="raw_task",
+                    retention="active",
+                    encryption="none",
+                )
+        if raw_task is not None:
+            self.recover_artifacts()
         return response
 
     def ingest_report(
@@ -2440,57 +2659,100 @@ class SQLiteStorage:
             return None
         if kind == "archive" and encryption == "none":
             raise ContractError("plaintext archive prohibited")
+        with self._connect(True) as connection:
+            identity = self._stage(
+                connection,
+                scope,
+                task,
+                content,
+                kind=kind,
+                retention=retention,
+                encryption=encryption,
+                discovery_id=discovery_id,
+                created_at=created_at,
+                archive_source=archive_source,
+                archived_at=archived_at,
+            )
+        self.recover_artifacts()
+        return identity
+
+    def _stage(
+        self,
+        connection: sqlite3.Connection,
+        scope: Mapping[str, str],
+        task: str,
+        content: bytes,
+        *,
+        kind: str,
+        retention: str,
+        encryption: str,
+        discovery_id: str | None = None,
+        created_at: float | None = None,
+        archive_source: str | None = None,
+        archived_at: float | None = None,
+    ) -> str:
+        """Hold content in the caller's transaction; `recover_artifacts` writes its file later."""
         pair = self._task_scope(scope)
         digest = hashlib.sha256(content).hexdigest()
         identity = hashlib.sha256((pair + task + kind + digest).encode()).hexdigest()
-        with self._connect(True) as connection:
-            linked = connection.execute(
-                "SELECT discovery_id FROM discovery_content_artifacts WHERE scope=? AND (artifact_id=? OR artifact_id=?)",
-                (pair, identity, archive_source),
+        linked = connection.execute(
+            "SELECT discovery_id FROM discovery_content_artifacts WHERE scope=? AND (artifact_id=? OR artifact_id=?)",
+            (pair, identity, archive_source),
+        ).fetchone()
+        discovery_id = discovery_id or (linked[0] if linked else None)
+        if discovery_id is not None:
+            owner = connection.execute(
+                "SELECT scope FROM discoveries WHERE discovery_id=? AND objective_scope=?",
+                (discovery_id, self._objective_scope(scope)),
             ).fetchone()
-            discovery_id = discovery_id or (linked[0] if linked else None)
-            if discovery_id is not None:
-                owner = connection.execute(
-                    "SELECT scope FROM discoveries WHERE discovery_id=? AND objective_scope=?",
-                    (discovery_id, self._objective_scope(scope)),
-                ).fetchone()
-                if task != discovery_id or owner is None:
-                    raise ContractError("discovery content deleted or unavailable")
-                self._discovery_row(connection, json.loads(owner[0]), discovery_id)
-            if not self._admit(connection, pair, task):
-                raise ContractError("task deleted")
+            if task != discovery_id or owner is None:
+                raise ContractError("discovery content deleted or unavailable")
+            self._discovery_row(connection, json.loads(owner[0]), discovery_id)
+        if not self._admit(connection, pair, task):
+            raise ContractError("task deleted")
+        connection.execute(
+            "INSERT OR IGNORE INTO artifacts VALUES (?,?,?,?,?,?,?,?)",
+            (pair, task, identity, digest, kind, retention, encryption, content),
+        )
+        connection.execute(
+            "INSERT OR IGNORE INTO artifact_lifecycle VALUES (?,?,?,NULL,?,?)",
+            (
+                pair,
+                identity,
+                time() if created_at is None else created_at,
+                archived_at,
+                archive_source,
+            ),
+        )
+        if discovery_id is not None:
             connection.execute(
-                "INSERT OR IGNORE INTO artifacts VALUES (?,?,?,?,?,?,?,?)",
-                (pair, task, identity, digest, kind, retention, encryption, content),
+                "INSERT OR IGNORE INTO discovery_content_artifacts VALUES (?,?,?)",
+                (pair, discovery_id, identity),
             )
-            connection.execute(
-                "INSERT OR IGNORE INTO artifact_lifecycle VALUES (?,?,?,NULL,?,?)",
-                (
-                    pair,
-                    identity,
-                    time() if created_at is None else created_at,
-                    archived_at,
-                    archive_source,
-                ),
-            )
-            if discovery_id is not None:
-                connection.execute(
-                    "INSERT OR IGNORE INTO discovery_content_artifacts VALUES (?,?,?)",
-                    (pair, discovery_id, identity),
-                )
-        self.recover_artifacts()
         return identity
 
     def recover_artifacts(self) -> None:
         # A short write transaction serializes replacement with deletion.
+        blocked: OSError | None = None
         with self._connect(True) as connection:
             deleted = connection.execute(
                 "SELECT artifacts.scope,artifact_id FROM artifacts JOIN tasks ON artifacts.scope=tasks.scope AND artifacts.task=tasks.task WHERE tasks.deleted=1 OR artifacts.retention='retired'"
             ).fetchall()
             for pair, identity in deleted:
                 directory = self._artifact_directory(pair)
-                (directory / identity).unlink(missing_ok=True)
-                (directory / (identity + ".pending")).unlink(missing_ok=True)
+                try:
+                    (directory / identity).unlink(missing_ok=True)
+                    (directory / (identity + ".pending")).unlink(missing_ok=True)
+                except OSError as error:
+                    # One file that cannot be removed keeps its row, for the next pass, and the
+                    # other items are finished first. The call still fails (#22). Content still
+                    # held in the row goes now, and so is not written out below.
+                    blocked = blocked or error
+                    connection.execute(
+                        "UPDATE artifacts SET pending=NULL WHERE scope=? AND artifact_id=?",
+                        (pair, identity),
+                    )
+                    continue
                 connection.execute(
                     "DELETE FROM artifacts WHERE scope=? AND artifact_id=?", (pair, identity)
                 )
@@ -2501,6 +2763,7 @@ class SQLiteStorage:
             rows = connection.execute(
                 "SELECT scope,artifact_id,digest,pending FROM artifacts WHERE pending IS NOT NULL"
             ).fetchall()
+            folders: set[Path] = set()
             for pair, identity, digest, content in rows:
                 if hashlib.sha256(content).hexdigest() != digest:
                     raise ContractError("artifact digest mismatch")
@@ -2513,10 +2776,17 @@ class SQLiteStorage:
                     stream.flush()
                     os.fsync(stream.fileno())
                 os.replace(temporary, directory / identity)
+                folders.update((directory, directory.parent, directory.parent.parent))
                 connection.execute(
                     "UPDATE artifacts SET pending=NULL WHERE scope=? AND artifact_id=?",
                     (pair, identity),
                 )
+            # Before the commit: it drops the only other copy of the content. The folders above
+            # are synced too, since an earlier pass that ended early may have made them.
+            for folder in folders:
+                self._sync_directory(folder)
+        if blocked is not None:
+            raise blocked
 
     def archive(
         self,

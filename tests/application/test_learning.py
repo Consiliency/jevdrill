@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from uuid import uuid4
 
 
 def analysis_request(scope, context=None, action="analyze"):
@@ -22,26 +23,100 @@ def analysis_request(scope, context=None, action="analyze"):
 
 def test_analysis_batch_interval_objective_history_and_immutable_replay(tmp_path, monkeypatch):
     from jevdrill.contracts import canonical_digest
-    from tests.analysis.test_observations import case
+    from tests.analysis.test_observations import case, measurement, report
 
     app, scope, context, decision = case(tmp_path)
+    usage = {"kind": "usage", "measurements": [measurement()]}
+    report(app, scope, context, str(uuid4()), usage)
+    raw = app.storage.learning_observations(scope)
+    assert [o["measurements"] for o in raw] == [[measurement()]]
     request = analysis_request(scope)
     request["objectives"] = [decision["details"]["optimization_objective"]]
     before = canonical_digest(app.replay(scope, context["routing_decision_id"]))
     monkeypatch.setattr("jevdrill.application.time", lambda: 100)
     assert app.analyze(dict(request, minimum_batch=5))["status"] == "not_due"
+    assert app.storage.latest_evidence(scope) is None
     monkeypatch.setattr("jevdrill.application.time", lambda: 161)
     first = app.analyze(dict(request, minimum_batch=5))
     assert first["status"] == "updated"
+    # The interval trigger saved exactly what it answered, and a call that is not due saves nothing.
+    assert app.storage.latest_evidence(scope) == (161, first)
+    monkeypatch.setattr("jevdrill.application.time", lambda: 162)
     assert app.analyze(request)["status"] == "not_due"
-    request["objectives"] = [
-        dict(request["objectives"][0], version="reclassified-v2", direction="maximize")
-    ]
+    assert app.storage.latest_evidence(scope) == (161, first)
+    original = request["objectives"][0]
+    changed = dict(original, version="reclassified-v2", direction="maximize")
+    request["objectives"] = [changed]
     second = app.analyze(request)
     assert second["status"] == "updated" and len(second["objective_history"]) == 2
+    assert app.storage.latest_evidence(scope) == (162, second)
+    # Reclassifying keeps both definitions as they were given, and the raw measurements.
+    for history in (second["objective_history"], app.storage.objective_versions(scope)):
+        assert sorted(history, key=canonical_digest) == sorted(
+            [original, changed], key=canonical_digest
+        )
+    assert [a["objective"] for a in first["assessments"]] == [original]
+    assert [a["objective"] for a in second["assessments"]] == [changed]
+    assert app.storage.learning_observations(scope) == raw
     assert second["groups"] == first["groups"]
     assert all(a["classification"] == "insufficient_evidence" for a in second["assessments"])
     assert canonical_digest(app.replay(scope, context["routing_decision_id"])) == before
+
+
+def test_analysis_credits_nothing_to_a_sibling_task_or_domain_that_was_not_observed(tmp_path):
+    """Valid observations of one task say nothing of a sibling whose run was never reported, of
+    another domain, or of a task analysis was never told of."""
+    from tests.analysis.test_observations import case, measurement, report
+    from tests.experiments.test_execution import seed_task
+
+    app, scope, observed, decision = case(tmp_path)
+    run = str(uuid4())
+    finished = {"kind": "lifecycle", "event_type": "completed", "reason": None}
+    finished["applied_plan_id"] = decision["execution_plan"]["execution_plan_id"]
+    report(app, scope, observed, run, finished)
+    report(app, scope, observed, run, {"kind": "usage", "measurements": [measurement()]}, 2)
+    checks = {"kind": "evaluation", "check_results": {"test": True}, "measurements": []}
+    checks.update(evaluator_ref=observed["evaluator_ref"], rubric_revision="v1")
+    report(app, scope, observed, run, checks, 3)
+    # Two siblings in the same scope, with a decision and no report: one of the same family, one
+    # of another. A third task has a decision and was never given to analysis.
+    unobserved = {}
+    for family in ("implementation", "documentation"):
+        app, sibling_scope, sibling, _ = case(tmp_path)
+        assert sibling_scope == scope
+        sibling["task_family"] = family
+        with app.storage._connect(True) as connection:
+            connection.execute(
+                "UPDATE learning_context SET payload=? WHERE task=?",
+                (app.storage._encode(sibling), sibling["task_id"]),
+            )
+        unobserved[sibling["task_id"]] = family
+    unknown = str(uuid4())
+    seed_task(app.storage, scope, unknown)
+
+    request = analysis_request(scope)
+    request["objectives"] = [decision["details"]["optimization_objective"]]
+    result = app.analyze(request)
+    assert result["status"] == "updated"
+    credited = [
+        g
+        for g in result["groups"]
+        if g["completed_count"] or g["accepted_count"] or g["retained_count"] or g["metrics"]
+    ]
+    assert len(credited) == 1
+    assert [s["task_id"] for s in credited[0]["sources"]] == [observed["task_id"]]
+    assert credited[0]["run_count"] == credited[0]["completed_count"] == 1
+    others = [g for g in result["groups"] if g != credited[0]]
+    assert {
+        s["task_id"]: g["conditions"]["task_family"] for g in others for s in g["sources"]
+    } == unobserved
+    for group in others:
+        assert group["incomplete_count"] == group["run_count"] == len(group["sources"])
+        assert group["acceptance_unknown_count"] == group["run_count"]
+        assert all(source["execution_run_id"] is None for source in group["sources"])
+    assert all(g["evidence_scope"] == "observed_task_group" for g in result["groups"])
+    assert unknown not in json.dumps(result)
+    assert [a["classification"] for a in result["assessments"]] == ["insufficient_evidence"]
 
 
 def test_settings_optout_exclusions_and_disabled_model_analysis_enter_application(

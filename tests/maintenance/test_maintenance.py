@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
 from cryptography.fernet import Fernet
 
 from jevdrill.integrations.archive import maintenance_lock
@@ -132,21 +133,15 @@ def test_a_new_lock_file_held_by_another_worker_is_busy(tmp_path):
         assert acquired is True
 
 
-def test_a_refused_first_write_is_busy_on_every_platform(tmp_path, monkeypatch):
-    """#171: the refusal is not raised by the write, nor again when the file is closed."""
+def test_another_error_at_the_first_write_is_raised(tmp_path, monkeypatch):
+    """A full disk is not another worker: it is not answered as busy."""
 
-    class Refused(io.FileIO):
+    class Full(io.FileIO):
         def write(self, data):
-            raise PermissionError(errno.EACCES, "Permission denied")
-
-    def refused(path, mode="r", buffering=-1):
-        raw = Refused(path, mode.replace("b", ""))
-        return raw if buffering == 0 else io.BufferedRandom(raw)
+            raise OSError(errno.ENOSPC, "No space left on device")
 
     path = tmp_path / "maintenance.lock"
-    with monkeypatch.context() as patch:
-        patch.setattr(Path, "open", refused)
-        with maintenance_lock(path) as acquired:
-            assert acquired is False
-    with maintenance_lock(path) as acquired:
-        assert acquired is True
+    monkeypatch.setattr(Path, "open", lambda path, *_, **__: Full(path, "a+"))
+    with pytest.raises(OSError) as error, maintenance_lock(path):
+        pass
+    assert error.value.errno == errno.ENOSPC

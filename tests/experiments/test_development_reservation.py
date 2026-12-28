@@ -10,12 +10,13 @@ import sqlite3
 import threading
 import time
 from contextlib import closing
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from uuid import uuid4
 
 import pytest
 
 from jevdrill.integrations.development import DevelopmentJudge
+from tests.loopback import ThreadingLoopbackHTTPServer
 
 CALLS = {
     "judge": lambda service: service.judge(
@@ -28,7 +29,7 @@ CALLS = {
 
 
 def stored(path):
-    with closing(sqlite3.connect(path, timeout=1)) as db:
+    with closing(sqlite3.connect(path, timeout=5)) as db:
         count, reserved = db.execute(
             "SELECT COUNT(*),SUM(reservation) FROM judgment_calls"
         ).fetchone()
@@ -67,7 +68,7 @@ def reservation(tmp_path):
                 ).encode()
             )
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     service = DevelopmentJudge(

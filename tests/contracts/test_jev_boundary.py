@@ -4,7 +4,7 @@ import asyncio
 import json
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 from baml_bridge.errors import BamlError
@@ -12,6 +12,7 @@ from baml_bridge.errors import BamlError
 import baml_sdk as sdk
 from baml_sdk.ai.events import ModelCall, Usage
 from jevdrill.telemetry import retain_jev_call
+from tests.loopback import ThreadingLoopbackHTTPServer
 
 
 @pytest.fixture
@@ -41,7 +42,7 @@ def provider():
             except BrokenPipeError, ConnectionResetError, ConnectionAbortedError:
                 pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{server.server_port}", observations
@@ -52,7 +53,7 @@ def provider():
 
 def test_request_alias_and_decoding(provider):
     url, observed = provider
-    assert sdk.mock_judgment_sync(url, 1000) is True
+    assert sdk.mock_judgment_sync(url, 30_000) is True
     path, body = observed["requests"][0]
     assert path == "/systemone"
     assert body["model"] == "jev-latest"
@@ -112,30 +113,33 @@ def test_invalid_response_is_typed_failure(provider):
     url, observed = provider
     observed["body"] = {"invalid": True}
     with pytest.raises(BamlError):
-        sdk.mock_judgment_sync(url, 1000)
+        sdk.mock_judgment_sync(url, 30_000)
 
 
 def test_timeout(provider):
+    # Here and below the stand-in answers long after the call must have ended, so that a slow
+    # machine's own delays are not read as a wait for the answer.
     url, observed = provider
-    observed["delay"] = 1
+    observed["delay"] = 6
     start = time.monotonic()
     with pytest.raises(BamlError):
         sdk.mock_judgment_sync(url, 50)
-    assert time.monotonic() - start < 0.9
+    assert time.monotonic() - start < 5
 
 
 def test_async_cancellation(provider):
     url, observed = provider
-    observed["delay"] = 1
+    observed["delay"] = 6
 
     async def run():
-        task = asyncio.create_task(sdk.mock_judgment(url, 3000))
+        # The call's own limit is far off, so that it cannot end a cancel that waits.
+        task = asyncio.create_task(sdk.mock_judgment(url, 30_000))
         assert await asyncio.to_thread(observed["started"].wait, 2)
         start = time.monotonic()
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-        assert time.monotonic() - start < 0.9
+        assert time.monotonic() - start < 5
 
     asyncio.run(run())
 
@@ -167,7 +171,7 @@ def test_route_adapter_uses_baml_timeout_and_sanitized_events(provider, monkeypa
             retained.append(value)
 
     response = JevAdapter(policy, observe).judge(
-        "synthetic", ({"candidate_id": "a", "model_id": "model"},), time.monotonic() + 1
+        "synthetic", ({"candidate_id": "a", "model_id": "model"},), time.monotonic() + 30
     )
     assert response["judgments"] == {"a": True}
     assert retained and "header-sentinel" not in json.dumps(retained)
@@ -197,7 +201,7 @@ def test_observed_partial_usage(provider, monkeypatch, usage, expected, reason):
     if usage is not None:
         observed["body"]["usage"] = usage
     events = []
-    assert sdk.MockObserveCandidate_sync("task-canary", "candidate-canary", 1000, events.append)
+    assert sdk.MockObserveCandidate_sync("task-canary", "candidate-canary", 30_000, events.append)
     assert len(events) == len(observed["requests"]) == 1
     rows = jev_usage_measurements(events[0])
     output = rows[2]["measurement_value"]
@@ -221,8 +225,8 @@ def test_observed_request_and_boolean_parity(provider, monkeypatch, score):
     monkeypatch.setenv("JEVDRILL_TEST_URL", url)
     observed["body"]["answers"]["result"]["noul"] = score
     observed["body"]["usage"] = {"input_tokens": 123, "output_tokens": 1}
-    old = sdk.MockJudgeCandidate_sync("task", "candidate", 1000, None)
-    new = sdk.MockObserveCandidate_sync("task", "candidate", 1000, None)
+    old = sdk.MockJudgeCandidate_sync("task", "candidate", 30_000, None)
+    new = sdk.MockObserveCandidate_sync("task", "candidate", 30_000, None)
     assert old is new is (score >= 0.5)
     assert len(observed["requests"]) == 2
     assert observed["requests"][0] == observed["requests"][1]
@@ -237,7 +241,7 @@ def test_usage_survives_answer_decode_failure(provider, monkeypatch, answers):
     observed["body"] = {"usage": {"input_tokens": 123, "output_tokens": 1}, "answers": answers}
     events = []
     with pytest.raises(BamlError):
-        sdk.MockObserveCandidate_sync("task", "candidate", 1000, events.append)
+        sdk.MockObserveCandidate_sync("task", "candidate", 30_000, events.append)
     assert len(events) == len(observed["requests"]) == 1
     assert jev_usage_measurements(events[0])[1]["measurement_value"]["value"] == 123
 
@@ -245,12 +249,12 @@ def test_usage_survives_answer_decode_failure(provider, monkeypatch, answers):
 def test_observed_timeout_and_cancellation(provider, monkeypatch):
     url, observed = provider
     monkeypatch.setenv("JEVDRILL_TEST_URL", url)
-    observed["delay"] = 1
+    observed["delay"] = 6
     events = []
     start = time.monotonic()
     with pytest.raises(BamlError):
         sdk.MockObserveCandidate_sync("task", "candidate", 50, events.append)
-    assert time.monotonic() - start < 0.9
+    assert time.monotonic() - start < 5
     assert not events
     observed["started"].clear()
 

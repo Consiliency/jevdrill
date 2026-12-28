@@ -32,6 +32,13 @@ model identities. Every candidate binds a resolved revision, access route,
 freshness, native effort, token-counter revision, quality evidence and nullable
 rates. Unknown rates and quality remain unknown.
 
+In the resolved `Settings`, `setting_sources` names for a setting the layer
+whose value is in effect. `routing_deadline_ms` and `max_description_utf8_bytes`
+keep the smallest value given, and never go above the built-in 5,000 ms and
+2,048 bytes. When every layer asks for more, the built-in value is in effect and
+`setting_sources` has no entry for that setting, as when no layer gives it.
+When two layers give the same smallest value, the later one is named.
+
 `InspectRequest`, `DeleteRequest` and `CommandScope` validate management inputs.
 `ReplayBundle` retains the validated response, request/cache digests and optional
 `JudgmentRecord`; replay does not call a provider. Request idempotency is scoped
@@ -43,6 +50,15 @@ execution-time ceiling, separate from the routing deadline. The CLI accepts
 `--remaining-budget-ms` and starts its local timer before heavyweight imports.
 Hosts must account for spawn time and enforce the output bounds advertised in
 their inventory when they execute a selected plan.
+
+Eligible candidates are ordered by a verified learned policy's order when one
+applies, then measured evidence before other evidence, then the objective. For a
+cost objective, a candidate with a known, comparable cost goes before one
+without, and then the lower cost first. For `completion_time_ms`, the shorter
+time goes first whether or not its cost is known; between equal times a known,
+comparable cost goes first. In both cases a decision with an unknown cost, or
+costs in more than one currency, lists its candidates in `close_calls` with
+`no cheapest claim`: a plan chosen for its time is not said to be the cheapest.
 
 The inspected `phase-loop-runtime` version is 0.7.19. Its
 `capability_registry()`, `ExecutorCapabilityRecord`, `auth_ok_for()` and

@@ -12,4 +12,4 @@ def test_no_policy_never_calls_provider(monkeypatch):
 
     monkeypatch.setattr("jevdrill.integrations.jev.JudgeCandidate", forbidden)
     with pytest.raises(ContractError, match="not authorized"):
-        JevAdapter().judge("synthetic", ({"candidate_id": "candidate"},), monotonic() + 1)
+        JevAdapter().judge("synthetic", ({"candidate_id": "candidate"},), monotonic() + 30)

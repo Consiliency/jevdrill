@@ -1799,7 +1799,7 @@ def test_the_runtime_step_checks_its_own_environment_before_the_proof():
     # Of the line's own commands only `grep` finding no name is let pass.
     names = (
         "names=\"$(env -0 | cut -z -d= -f1 | tr '\\0' '\\n' "
-        "| { grep -i -E 'TOKEN|SECRET|PASSWORD|CREDENTIAL' || [ $? -eq 1 ]; } | tr '\\n' ' ')\""
+        "| { LC_ALL=C grep -i -E 'TOKEN|SECRET|PASSWORD|CREDENTIAL' || [ $? -eq 1 ]; } | tr '\\n' ' ')\""
     )
     assert lines[:5] == [
         names,

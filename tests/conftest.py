@@ -1016,6 +1016,15 @@ def privacy_storage(privacy_case_path, privacy_database_template):
 
 
 @pytest.fixture
+def still_clock():
+    """The product's clock stands still for the whole test (tests/clock.py)."""
+    from tests.clock import still_clock as stopped
+
+    with stopped() as clock:
+        yield clock
+
+
+@pytest.fixture
 def discovery_inputs():
     path = Path(__file__).parent / "contracts/fixtures/discovery.json"
     return copy.deepcopy(json.loads(path.read_text())[0]["payload"])

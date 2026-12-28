@@ -29,6 +29,7 @@ from tests.application.test_learning import analysis_request
 from tests.cli.test_experiment_host_contract import INSTALLED
 from tests.cli.test_experiment_run import outcome
 from tests.cli.test_experiment_run import world as world  # noqa: PLC0414
+from tests.clock import still_clock
 from tests.experiments.test_runner_process import (
     python_program as python_program,  # noqa: PLC0414
 )
@@ -177,7 +178,9 @@ def fifteen(world, discovery_inputs):
     )
     earlier = copy.deepcopy(discovery_inputs)
     earlier["envelope"]["idempotency_key"] = str(uuid4())
-    discovered = Application(world.store).discover(earlier)["details"]["discovery_id"]
+    with still_clock():
+        discovered = Application(world.store).discover(earlier)["details"]["discovery_id"]
+    world.store.deadline = None
     with closing(sqlite3.connect(world.path)) as connection:
         (routed,) = connection.execute("SELECT decision_id FROM decisions_v1").fetchone()
     scope = json.dumps(world.scope)

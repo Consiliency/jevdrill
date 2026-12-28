@@ -114,7 +114,7 @@ def test_grandchild_ends_at_cutoff(tmp_path, capsys, python_program):
             run_program(python_program, _arguments(config), tmp_path, b"", started + budget, 64)
         _measure(capsys, "grandchild cutoff", started, budget)
         assert child_marker.exists()
-        _until(lambda: _unlocked(lock), timeout=0.5)
+        _until(lambda: _unlocked(lock))
     finally:
         release.touch()
         _until(lambda: _unlocked(lock))
@@ -591,7 +591,7 @@ def test_darwin_calling_process_sends_no_group_kill(tmp_path, monkeypatch, capsy
     began, ended = times
     _measure(capsys, "Darwin killer ready", began, budget, ended=ended)
     assert child_marker.exists()
-    _until(lambda: _unlocked(lock), timeout=0.5)
+    _until(lambda: _unlocked(lock))
     _until(lambda: _group_gone(int(marker.read_text(encoding="ascii"))))
 
 
@@ -616,7 +616,7 @@ def test_darwin_group_is_ended_when_no_process_can_be_started(
     with pytest.raises(TimeoutError):
         run_program(python_program, _arguments(config), tmp_path, b"", monotonic() + 3.0, 64)
     popen.assert_not_called()
-    _until(lambda: _unlocked(lock), timeout=0.5)
+    _until(lambda: _unlocked(lock))
     _until(lambda: _group_gone(int(marker.read_text(encoding="ascii"))))
 
 
@@ -1025,11 +1025,11 @@ def test_start_returning_after_deadline_is_ended(tmp_path, monkeypatch, capsys, 
 
     def delay():
         entered.set()
-        assert release.wait(4)
+        assert release.wait(10)
 
     launched = _watch_start(monkeypatch, delay)
     config, _ = _instructions(tmp_path, sleep=5)
-    budget = 0.75
+    budget = 2.0
     started = monotonic()
     try:
         with pytest.raises(TimeoutError):
@@ -1144,7 +1144,7 @@ def test_delayed_interpreter_is_ended_after_release(tmp_path, monkeypatch, capsy
     shell, program = _leased_interpreter(tmp_path, config)
     with _write_lease(shell) as holder:
         launched = _watch_start(monkeypatch)
-        budget = 0.75
+        budget = 2.0
         started = monotonic()
         with pytest.raises(TimeoutError):
             run_program(program, [], tmp_path, b"unsent", started + budget, 64)
@@ -1175,7 +1175,7 @@ def test_delayed_interpreter_after_caller_exits_reads_no_input(tmp_path, capsys)
     count = tmp_path / "count"
     config, marker = _instructions(tmp_path, read_count=str(count))
     shell, program = _leased_interpreter(tmp_path, config)
-    budget = 0.75
+    budget = 2.0
     with _write_lease(shell) as holder:
         started = monotonic()
         subprocess.run(

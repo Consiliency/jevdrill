@@ -10,6 +10,9 @@ from jevdrill.contracts import ContractError
 from jevdrill.discovery import reference
 from jevdrill.storage import SQLiteStorage
 
+# None of these is about the five-second deadline (Consiliency/jevdrill#197).
+pytestmark = pytest.mark.usefixtures("still_clock")
+
 
 def scope(inputs):
     envelope = inputs["envelope"]

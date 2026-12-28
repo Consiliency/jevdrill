@@ -153,3 +153,40 @@ def test_fixed_exclusions_do_not_depend_on_judged_quality():
             assert [item["reasons"] for item in exclusions] == (
                 [sorted(reasons)] if reasons else []
             )
+
+
+def test_a_completion_time_objective_ranks_by_time_before_a_known_cost():
+    """Consiliency/jevdrill#24. Between equal times a known cost still goes first, and with a
+    cost objective it does whatever the times are. An unknown cost is never called cheapest."""
+
+    def row(name, milliseconds, cost):
+        return candidate() | {
+            "candidate_id": name,
+            "completion_time_ms": milliseconds,
+            "cost": AttemptCost(cost, None, None, "USD", "synthetic"),
+        }
+
+    rows = [
+        row("slow_known", 200, Decimal(1)),
+        row("fast_unknown", 20, None),
+        row("middle_unknown", 100, None),
+        row("middle_known", 100, Decimal(9)),
+    ]
+    by_time = ["fast_unknown", "middle_known", "middle_unknown", "slow_known"]
+    by_cost = ["slow_known", "middle_known", "fast_unknown", "middle_unknown"]
+    for metric, expected in (("completion_time_ms", by_time), ("raw_token_cost", by_cost)):
+        payload = request()
+        payload["optimization_objective"]["metric_id"] = metric
+        for order in itertools.permutations(rows):
+            result = select_plan(payload, list(order))
+            assert result["status"] == "ready"
+            (close,) = result["details"]["close_calls"]
+            assert close["candidate_ids"] == expected
+            assert result["details"]["alternatives"] == expected[1:]
+            assert close["uncertainty_reason"].endswith("no cheapest claim")
+    # Measured evidence still goes before the time.
+    payload["optimization_objective"]["metric_id"] = "completion_time_ms"
+    rows[0]["evidence_strength"] = "measured"
+    rows[1]["evidence_strength"] = "judgment"
+    result = select_plan(payload, rows[:2])
+    assert result["details"]["alternatives"] == ["fast_unknown"]

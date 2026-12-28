@@ -79,3 +79,45 @@ def test_private_context_is_excluded_before_provider_and_retention(tmp_path):
         if path.is_file():
             assert b"PRIVATE_SENTINEL" not in path.read_bytes()
             assert b"PRIVATE_ATTACHMENT" not in path.read_bytes()
+
+
+def test_a_ready_route_with_retention_off_stores_no_task_text(tmp_path):
+    sentinel = "RAW_TASK_SENTINEL"
+    judged = []
+
+    class Judge:
+        def judge(self, task, candidates, deadline):
+            judged.append(task)
+            return {
+                "schema_version": "1",
+                "function_revision": "JudgeCandidate-v2",
+                "model_revision": "jev-latest",
+                "candidate_digest": canonical_digest(list(candidates)),
+                "judgments": {row["candidate_id"]: True for row in candidates},
+                "measurements": [],
+            }
+
+    def files_with_the_text(retained):
+        directory = tmp_path / str(retained)
+        directory.mkdir()
+        payload = inputs()
+        payload["judgment_policy"] = policy()
+        payload["inventory"]["candidates"][0]["quality_sufficient"] = None
+        payload["request"]["task_representation"] = sentinel + " ordinary task"
+        payload["settings_layers"] = [
+            {"source": "request", "values": {"retain_raw_tasks": retained}}
+        ]
+        app = Application(SQLiteStorage(directory / "route.db"), judgments=Judge())
+        assert app.route(payload)["status"] == "ready"
+        app.storage.deadline = None
+        with app.storage._connect() as connection:
+            (artifacts,) = connection.execute("SELECT count(*) FROM artifacts").fetchone()
+        assert artifacts == int(retained)
+        files = [path for path in directory.rglob("*") if path.is_file()]
+        assert directory / "route.db" in files
+        return [path for path in files if sentinel.encode() in path.read_bytes()]
+
+    # With retention on the scan finds the text, so finding none with it off means something.
+    assert files_with_the_text(True)
+    assert files_with_the_text(False) == []
+    assert len(judged) == 2 and all(sentinel in task for task in judged)
