@@ -204,16 +204,17 @@ def test_an_import_that_deletes_a_task_answers_a_storage_failure_then_imported(t
         "encrypted_bundle": None,
         "restored_count": 0,
     }
+    # Between the commands this process neither reads nor closes the database file: on
+    # POSIX, closing any handle to it drops the locks its open connections hold, and the
+    # next command would then clear the log as if it were the last connection.
     keeper, held = idle(store), reader(store)
     try:
         pending = recovery()
-        assert found(store, sentinel)
-        assert store.is_deleted(scope, task_id)  # committed, as a deletion's is
         repeated = recovery()  # nothing new to delete, but the content is still on disk
-        held.close()
-        assert found(store, sentinel)
+        held.rollback()  # ends the read without closing the connection
         finished = recovery()
         assert found(store, sentinel) == []  # before the last close, which would checkpoint
+        assert store.is_deleted(scope, task_id)
     finally:
         held.close()
         keeper.close()
