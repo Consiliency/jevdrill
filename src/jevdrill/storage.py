@@ -7,6 +7,8 @@ import json
 import os
 import secrets
 import sqlite3
+import stat
+import sys
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from decimal import Decimal
@@ -40,11 +42,58 @@ def _open_private(path: str, flags: int) -> int:
     return os.open(path, flags, 0o600)
 
 
+def _tighten(path: str | Path, kind: int, private: int) -> bool:
+    """Take the permissions beyond `private` from an older store's file or folder (#23).
+
+    Only from the current account's own, of this kind, and not through a link. One that cannot be
+    tightened stays as it is. The file is not opened: closing it would drop the locks this process's
+    SQLite connections hold on it. True if the account's own is at `path`.
+    """
+    if sys.platform == "win32":
+        return False
+    try:
+        info = os.lstat(path)
+        if stat.S_IFMT(info.st_mode) != kind or info.st_uid != os.geteuid():
+            return False
+        mode = stat.S_IMODE(info.st_mode)
+        if mode & ~private:
+            os.chmod(path, mode & private, follow_symlinks=False)
+    except OSError, NotImplementedError:
+        return False
+    return True
+
+
+class StoreHasSecondName(sqlite3.OperationalError):
+    """The store is a regular file with more than one hard-link name, so it is not opened."""
+
+
+class StoreLogBesideLink(sqlite3.OperationalError):
+    """The store is given by a link beside which a log of its own stands, so it is not opened."""
+
+
+def _same_file(one: str, other: str) -> bool:
+    try:
+        return os.path.samefile(one, other)
+    except OSError:
+        return False
+
+
 class SQLiteStorage:
     def __init__(self, path: Path, deadline: float | None = None) -> None:
-        self.path = path
         self.deadline = deadline
         self._remaining()
+        # Resolved once, so that everything beside the store stands beside the file itself,
+        # also when the path given is a link. A part that does not exist is kept as given.
+        self.path = Path(os.path.realpath(path, strict=os.path.ALLOW_MISSING))
+        # A path whose last part is no link names the same entry of the same folder as its real
+        # path: there is no second place for a log, and a look there can meet SQLite while it
+        # removes or makes its own log.
+        linked = os.path.islink(path)
+        if linked:
+            for ending in ("-wal", "-journal"):
+                log = os.fspath(path) + ending
+                if os.path.lexists(log) and not _same_file(log, os.fspath(self.path) + ending):
+                    raise StoreLogBesideLink("a log stands beside the link given for the store")
         try:
             os.close(os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600))
         except OSError:
@@ -53,6 +102,8 @@ class SQLiteStorage:
         self._initialize_discovery()
         self._initialize_learning()
         self._initialize_experiments()
+        if not linked:  # a store given by a link keeps its modes (#23)
+            self._tighten_store()
         self.recover_artifacts()
 
     def _initialize_experiments(self) -> None:
@@ -118,30 +169,32 @@ class SQLiteStorage:
         return {"decisions": decisions, "events": events}
 
     def experiment_context_current(self, scope: Mapping[str, str], identity: str) -> bool:
-        pair = self._task_scope(scope)
         with self._connect() as connection:
-            # A run is judged by its own task: once that task has opted out, a proposal recorded
-            # since under the run's identity does not make it current (#204).
-            if connection.execute(
-                "SELECT 1 FROM experiment_executions e JOIN task_learning_policy l "
-                "ON e.scope=l.scope AND e.task=l.task "
-                "WHERE e.scope=? AND e.identity=? AND l.enabled=0",
-                (pair, identity),
-            ).fetchone():
-                return False
-            row = connection.execute(
-                "SELECT p.payload,l.payload FROM experiment_proposals p JOIN experiment_lineage l ON p.scope=l.scope AND p.identity=l.identity WHERE p.scope=? AND p.identity=?",
-                (pair, identity),
-            ).fetchone()
-            if row is None:
-                return False
-            try:
-                source = self._experiment_source(
-                    connection, pair, json.loads(row[0])["experiment"]["task_id"]
-                )
-            except ContractError:
-                return False
-            return bool(self._encode(source) == row[1])
+            return self._context_current(connection, self._task_scope(scope), identity)
+
+    def _context_current(self, connection: sqlite3.Connection, pair: str, identity: str) -> bool:
+        # A run is judged by its own task: once that task has opted out, a proposal recorded
+        # since under the run's identity does not make it current (#204).
+        if connection.execute(
+            "SELECT 1 FROM experiment_executions e JOIN task_learning_policy l "
+            "ON e.scope=l.scope AND e.task=l.task "
+            "WHERE e.scope=? AND e.identity=? AND l.enabled=0",
+            (pair, identity),
+        ).fetchone():
+            return False
+        row = connection.execute(
+            "SELECT p.payload,l.payload FROM experiment_proposals p JOIN experiment_lineage l ON p.scope=l.scope AND p.identity=l.identity WHERE p.scope=? AND p.identity=?",
+            (pair, identity),
+        ).fetchone()
+        if row is None:
+            return False
+        try:
+            source = self._experiment_source(
+                connection, pair, json.loads(row[0])["experiment"]["task_id"]
+            )
+        except ContractError:
+            return False
+        return bool(self._encode(source) == row[1])
 
     def freeze_policy_study(self, scope: Mapping[str, str], protocol: Mapping[str, Any]) -> None:
         """Trusted study registration must precede admission of every comparison."""
@@ -510,8 +563,11 @@ class SQLiteStorage:
 
         Counted and written in one transaction. Counted are the runs under the runner's
         `harness_id` that it may still hold; one that only waits (`accepted`) is not at the runner.
+        The context is checked again in it too: an opt-out may have come during the lookups (#240).
         """
         with self._connect(True) as connection:
+            if not self._context_current(connection, self._task_scope(scope), identity):
+                raise ContractError("experiment_context_changed")
             count = connection.execute(
                 "SELECT count(*) FROM experiment_executions WHERE harness=?"
                 " AND NOT (scope=? AND identity=?) AND status IN ('running','cancel_pending')"
@@ -766,7 +822,17 @@ class SQLiteStorage:
 
     @contextmanager
     def _connect(self, write: bool = False) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.path, timeout=self._remaining(), isolation_level=None)
+        remaining = self._remaining()
+        # SQLite keeps its log beside the name it is given, so a file opened by two names gets two
+        # logs. A second name can be made at any time, so every connection looks again. Only a
+        # regular file is refused: the link count of a folder says nothing about a second name.
+        try:
+            info = os.stat(self.path)
+        except FileNotFoundError:
+            info = None  # SQLite makes the file or reports why it cannot.
+        if info is not None and stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
+            raise StoreHasSecondName("the store file has more than one name")
+        connection = sqlite3.connect(self.path, timeout=remaining, isolation_level=None)
         try:
             connection.execute("PRAGMA foreign_keys = ON")
             connection.execute("PRAGMA secure_delete = ON")
@@ -837,6 +903,26 @@ class SQLiteStorage:
                 connection.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
             connection.execute("BEGIN")
             self._require_store(connection)
+
+    def _tighten_store(self) -> None:
+        """Make an older store private: the file, its log files and its folders of kept material.
+
+        Nothing if the store's file is a link or another account's: that account may need the rest.
+        """
+        if not _tighten(self.path, stat.S_IFREG, 0o600):
+            return
+        for end in ("-wal", "-shm"):
+            _tighten(f"{self.path}{end}", stat.S_IFREG, 0o600)
+        artifacts = self.path.parent / "artifacts"
+        if artifacts.is_symlink():
+            return
+        # By the store's own scopes, so that another program's `artifacts` is left alone.
+        with self._connect() as connection:
+            pairs = connection.execute("SELECT DISTINCT scope FROM tasks").fetchall()
+        folders = [self._artifact_directory(pair) for (pair,) in pairs]
+        if any(folder.is_dir() for folder in folders):
+            for folder in (artifacts, *folders):
+                _tighten(folder, stat.S_IFDIR, 0o700)
 
     def _initialize(self) -> None:
         self._look()
@@ -1639,10 +1725,10 @@ class SQLiteStorage:
                     "INSERT INTO tasks VALUES (?,?,?) ON CONFLICT(scope,task) DO UPDATE SET deleted=max(deleted,excluded.deleted)",
                     (pair, task, int(deleted)),
                 )
-            # The bundle carries a discovery deletion record, new to this store or not.
-            # While a reader blocks the checkpoint, the store cannot tell whether the log
-            # still holds what such a record erases (#21, SL-9).
-            erasing = False
+            # The bundle carries a deletion record of a task or a discovery, new to this store
+            # or not. While a reader blocks the checkpoint, the store cannot tell whether the
+            # log still holds what such a record erases (#21, SL-9).
+            erasing = any(body["tasks"].values())
             for objective, deleted in body["objectives"].items():
                 parent = self._objective_scope(scope)
                 c.execute(
@@ -1853,10 +1939,10 @@ class SQLiteStorage:
         with self._connect() as c:
             busy, _, _ = c.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
         if busy and erasing:
-            # A discovery deletion record was applied and committed, but its erased rows
-            # may remain in the database file or the write-ahead log: as `delete_discovery`,
-            # this fails as a storage failure, and the same import finishes the erasure. A
-            # bundle with no discovery deletion record ignores it, as before (#21's remainder).
+            # A deletion record was applied and committed, but its erased rows may remain in
+            # the database file or the write-ahead log: as `delete_task` and
+            # `delete_discovery`, this fails as a storage failure, and the same import finishes
+            # the erasure. A bundle with no deletion record ignores it, as before (#21).
             raise sqlite3.OperationalError("deleted content not yet erased; retry the request")
         return restored
 
