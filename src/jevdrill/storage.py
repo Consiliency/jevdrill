@@ -907,7 +907,8 @@ class SQLiteStorage:
     def _tighten_store(self) -> None:
         """Make an older store private: the file, its log files and its folders of kept material.
 
-        Nothing if the store's file is a link or another account's: that account may need the rest.
+        Not called for a store given by a link. Nothing if the file is another account's: that
+        account may need the rest.
         """
         if not _tighten(self.path, stat.S_IFREG, 0o600):
             return
