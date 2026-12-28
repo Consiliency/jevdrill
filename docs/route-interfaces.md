@@ -32,6 +32,13 @@ model identities. Every candidate binds a resolved revision, access route,
 freshness, native effort, token-counter revision, quality evidence and nullable
 rates. Unknown rates and quality remain unknown.
 
+In the resolved `Settings`, `setting_sources` names for a setting the layer
+whose value is in effect. `routing_deadline_ms` and `max_description_utf8_bytes`
+keep the smallest value given, and never go above the built-in 5,000 ms and
+2,048 bytes. When every layer asks for more, the built-in value is in effect and
+`setting_sources` has no entry for that setting, as when no layer gives it.
+When two layers give the same smallest value, the later one is named.
+
 `InspectRequest`, `DeleteRequest` and `CommandScope` validate management inputs.
 `ReplayBundle` retains the validated response, request/cache digests and optional
 `JudgmentRecord`; replay does not call a provider. Request idempotency is scoped
