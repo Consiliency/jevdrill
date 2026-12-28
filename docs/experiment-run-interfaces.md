@@ -337,13 +337,13 @@ No call waits for the comparison to finish. A host must send `check` until the r
 
 **`running` is written before the runner is asked.** So `running` shows neither that the runner heard nor that it did not.
 
-**One call at a time for a comparison.** A host must not send a call of `experiment-run` for a comparison while another call of `experiment-run` for it has not ended, whichever actions the two are, nor meanwhile another command that changes the comparison's run: among them `experiment` `cancel`, `experiment-execution` `advance` and `cancel`, `delete` of a task that proposed it, and `recovery` when it imports a bundle in which such a task is deleted. All hosts that use one store must keep to that together. Nothing checks it. What can follow otherwise, for example (read in the code, `run_comparison`, `Experiments._advance` and `_receipt`; no test shows the first two):
+**One call at a time for a comparison.** A host must not send a call of `experiment-run` for a comparison while another call of `experiment-run` for it has not ended, whichever actions the two are, nor meanwhile another command that changes the comparison's run: among them `experiment` `cancel`, `experiment-execution` `advance` and `cancel`, `delete` of a task that proposed it, and `recovery` when it imports a bundle in which such a task is deleted. All hosts that use one store must keep to that together. Nothing checks it. What can follow otherwise, for example (read in the code, `run_comparison`, `Experiments._advance` and `_receipt`; no test shows the second):
 
-- A `check` that comes while the runner is being asked to start finds the run `running` and asks `poll`. So does a `start` that found no run at its first read and takes its step in that moment; a `start` that finds the run stored asks nothing. A runner that has not yet taken the `start` in answers `absent`, as it must. The run is then `cancel_pending`. A receipt that the first call gets for its `start` is then not stored: that call answers `experiment_concurrent_update` if the receipt passes its checks. The next `check` cancels the run.
+- A `check` that comes while the runner is being asked to start finds the run `running` and asks `poll`. So does a `start` that found no run at its first read and takes its step in that moment; a `start` that finds the run stored asks nothing. A runner that has not yet taken the `start` in answers `absent`, as it must. The run stays `running` (`test_a_second_advance_during_the_start_does_not_cancel_the_run`). A receipt that the first call gets for its `start` is then not stored: that call answers `experiment_concurrent_update` if the receipt passes its checks. The next `check` asks `poll` again.
 - A second call that changes the stored run while a first one waits for the runner's answer to a `start`, a `poll` or a `cancel`: a receipt that the first then gets is not stored, and the first answers `experiment_concurrent_update` if the receipt passes its checks.
 - A `stop` that finds no run while a `start` is admitting it answers `experiment_not_found` (`test_a_stop_that_finds_no_run_starts_nothing_when_a_start_overlaps`), and the run starts (read in the code).
 
-A call has ended when its process has, also after exit 4 and when the command was ended from outside. The runner's program can go on after a command that was ended from outside on Linux and macOS, and after a call that did not end the runner's whole group, on macOS also because the helper was late ("Time"). A `check` sent before that program has taken the `start` in is answered `absent`, and the run is then `cancel_pending` though its start was good: the next `check` or `stop` asks the runner to cancel it (read in the code; no test shows it). A host that ends the command from outside while it asks the runner to start can so lose a run whose start was good.
+A call has ended when its process has, also after exit 4 and when the command was ended from outside. The runner's program can go on after a command that was ended from outside on Linux and macOS, and after a call that did not end the runner's whole group, on macOS also because the helper was late ("Time"). A `check` sent before that program has taken the `start` in is answered `absent`, and the run stays `running` (read in the code).
 
 ### What is missing, and what each action then does
 
@@ -359,7 +359,7 @@ Every answer here is `denied` with the code shown. In the last three rows the `c
 |Switch off|`experiment_settings_disabled`; nothing stored|Same code; writes `cancel_pending`, asks `cancel`|Not needed|
 |`runner` null|`experiment_runner_unavailable`; nothing stored|Same code; `accepted` becomes `cancel_pending`, `running` stays|Same code; `cancel_pending` is written|
 
-In the first four rows no run is changed and `record` is null, also for a `start` of a stored run. In the last three that `start` answers the record. A `check` of a `cancel_pending` run asks `cancel`, as `stop` does: a valid receipt is answered `recorded`, and with `runner` null the answer is `experiment_runner_unavailable`. With `runner` null a `check` of a stored, unfinished run answers `experiment_runner_unavailable` also when another check failed in the same call. `show` needs none of these.
+In the first four rows no run is changed and `record` is null, also for a `start` of a stored run. In the last three that `start` answers the record. A `check` of a `cancel_pending` run asks `cancel`, as `stop` does: a valid receipt is answered `recorded`, and with `runner` null the answer is `experiment_runner_unavailable`. With `runner` and `permission` both null a `check` writes nothing (`test_a_check_without_a_permission_and_a_runner_changes_nothing`). With `runner` null a `check` of a stored, unfinished run answers `experiment_runner_unavailable` also when another check failed in the same call. `show` needs none of these.
 
 **Deleting the file does not stop a run.** With no file, or a refused one, `check` and `stop` are refused before any store is opened. To have runs canceled, keep the file with its runner and set `experiment_enabled` false. The next `check` of each unfinished run then writes `cancel_pending` and asks `cancel`.
 
@@ -380,11 +380,13 @@ What a valid receipt gives. The answer is `recorded`, unless a check failed or a
 |`host_status`|`cleanup_verified`|After `start` or `poll`|After `cancel`|
 |---|---|---|---|
 |`running`|false|`running`|`cancel_pending`|
-|`absent`|false|`cancel_pending`|`cancel_pending`|
+|`absent`|false|After `start` `cancel_pending`; after `poll` `running` until the runner has answered something else for the run, then `cancel_pending`|`cancel_pending`|
 |`completed`|true|`completed`|`canceled`|
 |`failed`, `canceled`|true|`incomplete`|`canceled`|
 |`completed`, `failed`, `canceled`|false|`cancel_pending`|`cancel_pending`|
 |`absent`, `running`|true|Receipt refused|Receipt refused|
+
+**A run that the runner never got** so stays `running` and keeps its place among the runs at once until a cancel is verified. The first `check` after its deadline asks `cancel`; a `stop` does so at any time (`test_absent_host_after_dispatch_checkpoint_is_canceled_without_retry`). The start is not asked again.
 
 So a runner whose work has finished and whose cleanup is not done must answer `running` until it is, or the run ends `canceled`.
 
@@ -610,7 +612,7 @@ Exit 4 does not say whether the runner got the call or something was written. `s
 - A run's `reserved_microusd` is counted from admission. A canceled run, and one whose task was deleted, still count.
 - The total may not pass `total_spend_microusd`, nor the day's sum the smaller `daily_spend` of the comparison and the permission. The day's sum starts again at the UTC day. Both are per project and workspace.
 - Runs at once are one count of the unfinished runs that are of the project and workspace or have the same `harness_id`: those that are `accepted`, `running` or `cancel_pending`. The limit is the smaller `max_concurrency` of the comparison and the readiness. The deletion of its task frees the place of a run that was `accepted`, and a run that was `completed` or `incomplete` takes none. A run that was `running` or `cancel_pending` keeps its place until it is `canceled`.
-- Just before a start the runs at once are counted again, in the same step that writes `running`: the other runs with the same `harness_id` that are `running`, or `cancel_pending` and still keep a place. The limit is then the `max_concurrency` of the readiness alone. A run that is only `accepted` is not counted, nor is one with another `harness_id`, even if the same runner serves it (`tests/experiments/test_dispatch_guards.py`).
+- Just before a start the comparison's context is checked again (`experiment_context_changed`) and the runs at once are counted again, both in the same step that writes `running`. Counted are the other runs with the same `harness_id` that are `running`, or `cancel_pending` and still keep a place. The limit is then the `max_concurrency` of the readiness alone. A run that is only `accepted` is not counted, nor is one with another `harness_id`, even if the same runner serves it (`tests/experiments/test_dispatch_guards.py`).
 - The counts are kept in the one store the file names. They count top costs the runner states, not money spent.
 
 Read in the code: `admit_experiment` and `_cancel_experiment` in `src/jevdrill/storage.py`. `test_spend_reservations_survive_deletion_and_daily_rollover`, in its own process.
