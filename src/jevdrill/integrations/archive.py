@@ -77,7 +77,9 @@ def maintenance_lock(
             try:
                 stream.write(b"0")
                 stream.flush()
-            except OSError:
+            except PermissionError:
+                # On Windows another worker's lock on this byte refuses the write. Any other
+                # error, such as a full disk, is not another worker and is raised.
                 yield False
                 return
         stream.seek(0)
