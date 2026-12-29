@@ -71,7 +71,7 @@ The layout accepts an empty `producer`. A host must not send one: the store's co
 
 **`run_deadline_ms`**, at the first `prepare`, when no record exists, is the start of the admission plus the comparison's `max_duration_ms`. After that it is the record's `deadline_ms`. When that sum is past 2^53 - 1, no runner is asked: no `expires_at` can be so late, so a first `start` answers `denied` with `experiment_authority_expired`, `record` null and exit 0, unless an earlier check gives its own reason (`test_a_run_deadline_past_the_portable_range_asks_no_runner`; the exit: read in the code, `main`).
 
-**The `record`** has `execution_status` `accepted` at `start` and `running` at `poll`. At a `cancel` it has `cancel_pending` when a `stop` asks, and when a `check` or a `start` of a `cancel_pending` run does; a `start` does so when another call stored the run meanwhile and it was then set to `cancel_pending`. It has `accepted` after a failed check of an `accepted` run and after every refused start, and `running` after a failed check of a `running` run. A runner must not act on `execution_status`: `step` says what is asked.
+**The `record`** has `execution_status` `accepted` at `start` and `running` at `poll`. At a `cancel` it has `cancel_pending` when a `stop` asks, and when a `check` or a `start` of a `cancel_pending` run does; a `start` does so when another call stored the run meanwhile and it was then set to `cancel_pending`. It has `accepted` after a failed check of an `accepted` run and after every refused start, and `running` after a failed check of a `running` run, also at the `poll` that can come before that `cancel` ("Collecting a finished run before the cancel"). A runner must not act on `execution_status`: `step` says what is asked.
 
 Read in the code: `Experiments.execute` and `_advance`, and `run_comparison`.
 
@@ -355,7 +355,7 @@ The command checks the request, the version, then, except for `show`, the local 
 
 Read in the code: `SQLiteStorage.__init__`, `_initialize`, `_initialize_discovery`, `_initialize_learning` and `recover_artifacts` in `src/jevdrill/storage.py`; `_file_identity`, `_experiment_run_store` and `run_comparison` in `src/jevdrill/application.py`.
 
-No call waits for the comparison to finish. A host must send `check` until the run is finished, and in time for one of them to find it finished before `deadline_ms`. A run that no call begun before then finds finished can only end `canceled`, also when its work was done: the next `check` fails the first run check and asks `cancel`, and a receipt with `cleanup_verified` true at a `cancel` gives `canceled` (`test_the_next_check_asks_cancel`, `test_what_a_receipt_gives`).
+No call waits for the comparison to finish. A host must send `check` until the run is finished. It should do so before `deadline_ms`: the first `check` after it asks once whether the run has finished, keeps its results if it has, and otherwise cancels it (["Collecting a finished run before the cancel"](#collecting-a-finished-run-before-the-cancel)).
 
 **The start is asked at most once for a run,** by a `start` or by a later `check`, never by a `stop` and never by `show`. It can be never. When two `start` calls come at once, the one that does not store the run finds it stored and takes the step itself, so it can be the one that asks. Two calls at once cannot both ask (`test_the_start_is_asked_once_by_two_calls_at_once`).
 
@@ -380,12 +380,12 @@ Every answer here is `denied` with the code shown. In the last three rows the `c
 |Another store|`experiment_store_not_named`|same|same|
 |Store or its folder refused|`experiment_store_refused`|same|same|
 |No permission, or one that fails a check|Its code; nothing stored|Its code; writes `cancel_pending`, asks `cancel`|Not needed|
-|Switch off|`experiment_settings_disabled`; nothing stored|Same code; writes `cancel_pending`, asks `cancel`|Not needed|
+|Switch off|`experiment_settings_disabled`; nothing stored|Same code; writes `cancel_pending`, asks a `running` run's results once, else asks `cancel`|Not needed|
 |`runner` null|`experiment_runner_unavailable`; nothing stored|Same code; `accepted` becomes `cancel_pending`, `running` stays|Same code; `cancel_pending` is written|
 
 In the first four rows no run is changed and `record` is null, also for a `start` of a stored run. In the last three that `start` answers the record. A `check` of a `cancel_pending` run asks `cancel`, as `stop` does: a valid receipt is answered `recorded`, and with `runner` null the answer is `experiment_runner_unavailable`. With `runner` and `permission` both null a `check` writes nothing (`test_a_check_without_a_permission_and_a_runner_changes_nothing`). With `runner` null a `check` of a stored, unfinished run answers `experiment_runner_unavailable` also when another check failed in the same call. `show` needs none of these.
 
-**Deleting the file does not stop a run.** With no file, or a refused one, `check` and `stop` are refused before any store is opened. To have runs canceled, keep the file with its runner and set `experiment_enabled` false. The next `check` of each unfinished run then writes `cancel_pending` and asks `cancel`.
+**Deleting the file does not stop a run.** With no file, or a refused one, `check` and `stop` are refused before any store is opened. To have runs canceled, keep the file with its runner and set `experiment_enabled` false. The next `check` of each unfinished run then writes `cancel_pending`, keeps the results of a run that has already finished, and asks `cancel` for every other.
 
 ### The state of a run
 
@@ -397,11 +397,11 @@ In the first four rows no run is changed and `record` is null, also for a `start
 |`cancel_pending`|No check. Asks `cancel`, never progress|Asks `cancel`|
 |`completed`, `incomplete`, `canceled`|Answers the record; writes and asks nothing|same|
 
-When a check fails, the command writes `cancel_pending`, asks `cancel` in the same call, and answers `denied` with the reason, even if the run ends `canceled`. When the write fails, another call wrote first, `runner` is null or no time is left, no `cancel` is asked in that call. A later `check` or `stop` asks, if the run then still needs it: after another call's write there may be nothing left to cancel.
+When a check fails, the command writes `cancel_pending`, asks `cancel` in the same call, unless it first collects the run (next section), and answers `denied` with the reason, even if the run ends `canceled`. When the write fails, another call wrote first, `runner` is null or no time is left, no `cancel` is asked in that call. A later `check` or `stop` asks, if the run then still needs it: after another call's write there may be nothing left to cancel.
 
 What a valid receipt gives. The answer is `recorded`, unless a check failed or a `start` was refused in this call: then it is `denied` with that reason, also when the `cancel` succeeds.
 
-|`host_status`|`cleanup_verified`|After `start` or `poll`|After `cancel`|
+|`host_status`|`cleanup_verified`|After `start` or an ordinary `poll`|After `cancel`|
 |---|---|---|---|
 |`running`|false|`running`|`cancel_pending`|
 |`absent`|false|After `start` `cancel_pending`; after `poll` `running` until the runner has answered something else for the run, then `cancel_pending`|`cancel_pending`|
@@ -410,13 +410,26 @@ What a valid receipt gives. The answer is `recorded`, unless a check failed or a
 |`completed`, `failed`, `canceled`|false|`cancel_pending`|`cancel_pending`|
 |`absent`, `running`|true|Receipt refused|Receipt refused|
 
-**A run that the runner never got** so stays `running` and keeps its place among the runs at once until a cancel is verified. The first `check` after its deadline asks `cancel`; a `stop` does so at any time (`test_absent_host_after_dispatch_checkpoint_is_canceled_without_retry`). The start is not asked again.
+**A run that the runner never got** so stays `running` and keeps its place among the runs at once until a cancel is verified. The first `check` after its deadline asks `poll` once more and then `cancel`; a `stop` asks `cancel` at any time (`test_absent_host_after_dispatch_checkpoint_is_canceled_without_retry`). The start is not asked again.
 
-So a runner whose work has finished and whose cleanup is not done must answer `running` until it is, or the run ends `canceled`.
+A runner whose work has finished and whose cleanup is not done must answer `running` until it is, or the run ends `canceled`.
 
 After `completed`, `failed` or `canceled` with `cleanup_verified` false, the run is `cancel_pending`. It keeps its place among the runs at once, also when its task is deleted, until a `cancel` is answered with `cleanup_verified` true.
 
-What another answer gives:
+### Collecting a finished run before the cancel
+
+A `check` of a `running` run asks `poll` once before the `cancel` when the run is paused or late, so that results already made, and perhaps paid for, are not lost.
+
+- **When.** The run check failed because the switch `experiment_enabled` is off (`experiment_settings_disabled`: a pause), or because `deadline_ms` has come (`experiment_deadline_or_clock_invalid`). The run's own permission must still be there and unchanged, its comparison must still be there and current, and its task neither deleted nor opted out. These are looked at again, since the pause or the deadline is found first and would hide them.
+- **When not.** After every other failed check: a permission that is missing, disabled or changed, or a changed context. `expires_at` is compared with the run's `deadline_ms`, as at every check, and not with the time of the call: a finished run is still collected when the permission has ended since. After a clock that went back, which has the deadline's reason but does not show that the deadline came. For an `accepted` run, which has not been started. After a `stop`, any other cancel and a task's deletion: a run that is `cancel_pending` when a call begins is never collected.
+- **What is kept.** What had finished when the `poll` was asked: a receipt names no time of finishing. A receipt with `cleanup_verified` true is stored as after an ordinary `poll`: the run ends `completed`, or `incomplete` when the receipt is `failed` or `canceled`, with whatever candidates the receipt has. No `cancel` is asked, since nothing is left to stop. The answer is `denied` with the reason of the pause or the deadline, and its `record` has the results; the next `check` answers the same record as `recorded`.
+- **What is canceled as before.** A run whose answer is `running` or `absent`, one whose cleanup is not verified, and one whose `poll` is refused, fails its checks or gets no answer. The failure of that `poll` is not reported: the answer has the reason of the pause or the deadline, unless the `cancel` fails too. A `running` receipt must have no candidates, so what a run still at work has finished so far cannot be collected.
+- **Once.** `cancel_pending` is stored before the `poll` is asked. A call that ends during the `poll`, also because the `poll` used the whole budget, leaves the run so, and the next `check` or `stop` asks `cancel` and never `poll`.
+- **A deletion, an opt-out or a cancel meanwhile wins.** When the task is deleted or opts out, or the run or its comparison is canceled, before the receipt is stored, the receipt is dropped and `cancel` is asked in the same call. After an opt-out or an `experiment` `cancel` the answer has the reason of the pause or the deadline; when the stored run itself was changed, it is `experiment_concurrent_update`. One case is not covered: a cancel by another call that overlaps this one can leave the stored run as it is, when that call reads the same millisecond or an earlier one, or has not yet written its own step. The results may then be kept: in the first case that call may have been told `cancel_pending`, in the second it is answered with the finished record. Nothing is left running, and overlapping calls are not allowed ("One name, and one call at a time" on [the host page](experiment-host-interfaces.md)).
+
+Tests: `test_the_next_check_collects_a_finished_run`, `test_the_next_check_asks_cancel` and `test_a_collection_that_uses_the_whole_budget_leaves_the_cancel_to_the_next_check` in `tests/cli/test_experiment_run.py`; `tests/experiments/test_collect_before_cancel.py`, in its own process. Read in the code: `Experiments._collect` in `src/jevdrill/experiments.py`, `collect_experiment_execution` in `src/jevdrill/storage.py`.
+
+### What another answer gives
 
 |Answer|`prepare`, no run stored|`prepare`, run `accepted`|`start`|`poll`, `cancel`|
 |---|---|---|---|---|
@@ -425,7 +438,7 @@ What another answer gives:
 |Fails its layout or checks|Its reason; nothing stored|Its reason; `cancel_pending`, asks `cancel`|`experiment_receipt_invalid`; stays `running`|`experiment_receipt_invalid`; status stays|
 |None, unreadable, too large, or the program is refused|`experiment_host_unavailable`; nothing stored|Same code; `cancel_pending`, asks `cancel`|Same code; stays `running`|Same code; status stays|
 
-If the `cancel` that follows a failed check also fails, the answer has the cancel's reason alone. If the `cancel` that follows a refused `start` fails, the answer has the start's reason alone. If another call writes the run while the receipt of either `cancel` is being stored, the answer has `experiment_concurrent_update` alone.
+The `poll` column is for an ordinary `poll`, not for the one that collects. If the `cancel` that follows a failed check also fails, the answer has the cancel's reason alone. If the `cancel` that follows a refused `start` fails, the answer has the start's reason alone. If another call writes the run while the receipt of either `cancel` is being stored, the answer has `experiment_concurrent_update` alone.
 
 **After the task is deleted.** For a run, "the task is deleted" means on this page that any task that proposed the comparison was deleted, the first proposer or a later one (read in the code, `_purge_task` in `src/jevdrill/storage.py`). Once the proposal was withdrawn, because its first proposer opted out of learning, only the deletion of the task in the run's `task_id` is sure to find the run. After that, a run that was `accepted`, `running`, `completed` or `incomplete` is `cancel_pending` with no receipt, and the next `check` or `stop` asks `cancel`. So a runner must answer a `cancel` for a run that had finished. Neither `delete` nor a recovery import tells a runner of the deletion (`test_delete_reaches_no_runner`, `test_recovery_import_reaches_no_runner`). So a host must itself send `check` or `stop` for each run of a comparison that the task proposed, a finished run too, with the id it kept and with the local file and the run's own runner in place. A `canceled` run stays so, and nothing is asked. From then on a receipt is checked, but neither stored nor answered. Once `canceled`, the run has `task_id` `00000000-0000-0000-0000-000000000000` and `experiment_digest` `0000000000000000000000000000000000000000000000000000000000000000`.
 
@@ -433,7 +446,7 @@ Read in the code: `Experiments.execute`, `_advance`, `_receipt`; `_cancel_experi
 
 ## Every reason
 
-In order: the first check that fails is the reason, unless `runner` is null ("What is missing, and what each action then does"), the `cancel` that follows fails, or another call writes the run (both under "The state of a run").
+In order: the first check that fails is the reason, unless `runner` is null ("What is missing, and what each action then does"), the `cancel` that follows fails, or another call writes the run (both under "What another answer gives").
 
 **Before the run is read** (for `show`, the first and the last alone):
 
@@ -505,7 +518,7 @@ The code has five more reasons at this place that a store written by this versio
 
 |Reason|When|
 |---|---|
-|`experiment_deadline_or_clock_invalid`|The deadline has come, or the clock went back|
+|`experiment_deadline_or_clock_invalid`|The deadline has come, or the clock went back. Only the first of the two collects a finished run|
 |`experiment_context_changed`|The comparison is gone; or, since the proposal, the task opted out or got a new route or reported event, or a discovery it is linked to was deleted|
 |The permission checks|As above|
 |`experiment_authority_changed`|Any field of the permission changed|
@@ -566,7 +579,7 @@ Read in the code: `src/jevdrill/experiments.py`, `src/jevdrill/storage.py`, `src
 
 **At `poll` and `cancel`** a runner must:
 
-- never start work;
+- never start work. A `poll` can come after `deadline_ms`, and is then the last one: a runner that has finished should answer its receipt there as at any other time;
 - answer `absent` to a `poll` for a run it never saw. That is a run whose `start` it has not taken in, also when it has kept a `cancel` for it. The command sends no `poll` for a run after it has asked a `cancel` for it, unless two calls for the run overlap;
 - keep a `cancel` for a run it never saw, so that a late `start` does nothing, whatever it answers. It answers `canceled` with `cleanup_verified` true only if it can tell such a run from one it has forgotten. If it cannot, it must answer `absent`;
 - not wait for a cancel past its time: it answers `running`, and is asked again only when the host next sends `check` or `stop`;

@@ -304,7 +304,9 @@ def test_a_check_with_something_missing_asks_cancel_and_a_stop_does_not_need_it(
     world.answers["cancel"] = [world.receipt("running", False), world.receipt("canceled", True)]
     assert outcome(world.send("check")) == ("denied", [reason], "cancel_pending")
     assert outcome(world.send("stop")) == ("recorded", [], "canceled")
-    assert world.steps() == ["cancel", "cancel"]
+    # The switch off is a pause: a started run is asked for its results before the cancel.
+    first = ["poll"] if (missing, status) == ("switch", "running") else []
+    assert world.steps() == [*first, "cancel", "cancel"]
 
 
 @pytest.mark.parametrize(
@@ -736,7 +738,47 @@ def test_the_next_check_asks_cancel(world, status, change, reason):
         world.local["settings"]["experiment_enabled"] = False
     result = world.send("check")
     assert outcome(result) == ("denied", [reason], "canceled")
-    assert world.steps() == ["cancel"]
+    # A paused or late run that was started is asked for its results first; it has none here.
+    polled = status == "running" and change != "permission"
+    assert world.steps() == (["poll", "cancel"] if polled else ["cancel"])
+
+
+@pytest.mark.parametrize("change", ["deadline", "switch"])
+@pytest.mark.parametrize(
+    ("host_status", "stored"), [("completed", "completed"), ("failed", "incomplete")]
+)
+def test_the_next_check_collects_a_finished_run(world, change, host_status, stored):
+    if change == "deadline":
+        world.put("running", admitted_at_ms=1, observed_at_ms=1, deadline_ms=2)
+        reason = "experiment_deadline_or_clock_invalid"
+    else:
+        world.put("running")
+        world.local["settings"]["experiment_enabled"] = False
+        reason = "experiment_settings_disabled"
+    finished = world.receipt("completed", True)["body"]["candidates"]
+    count = len(finished) if host_status == "completed" else 1
+    world.answers["poll"] = [world.receipt(host_status, True, candidates=finished[:count])]
+    result = world.send("check")
+    assert outcome(result) == ("denied", [reason], stored)
+    assert result["record"]["receipt"]["candidates"] == finished[:count]
+    assert [call["record"]["execution_status"] for call in world.calls()] == ["running"]
+    following = world.send("check")
+    assert outcome(following) == ("recorded", [], stored)
+    assert following["record"] == result["record"]
+    assert world.steps() == ["poll"]
+
+
+def test_a_collection_that_uses_the_whole_budget_leaves_the_cancel_to_the_next_check(
+    world, command
+):
+    world.put("running")
+    world.local["settings"]["experiment_enabled"] = False
+    world.answers["poll"] = [{"raw": "", "sleep": 10}]
+    code, body, _ = command(world.request("check"), "--remaining-budget-ms", "3000")
+    assert (code, body) == (4, STORAGE_FAILURE)
+    assert world.status() == "cancel_pending"
+    assert outcome(world.send("check")) == ("recorded", [], "canceled")
+    assert world.steps() == ["poll", "cancel"]
 
 
 @pytest.mark.parametrize("status", ["accepted", "running", "completed", "incomplete"])
