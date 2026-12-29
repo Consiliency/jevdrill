@@ -135,17 +135,16 @@ class _NamesVersion:
     subclass sets another. What is sent and recorded always follows the policy."""
 
     policy: Mapping[str, Any] | None
-    _model_revision: str | None = None
 
     @property
     def model_revision(self) -> str:
-        if self._model_revision is not None:
-            return self._model_revision
+        if "model_revision" in vars(self):
+            return str(vars(self)["model_revision"])
         return JEV_LATEST if self.policy is None else str(self.policy["model_revision"])
 
     @model_revision.setter
     def model_revision(self, value: str) -> None:
-        self._model_revision = value
+        vars(self)["model_revision"] = value
 
 
 class JevAdapter(_NamesVersion):

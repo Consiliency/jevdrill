@@ -337,7 +337,24 @@ class SetBefore(JevAdapter):
         super().__init__(named)
 
 
-@pytest.mark.parametrize("adapter", [SetAfter, SetBefore])
+class SetOnClass(JevAdapter):
+    model_revision = "host-model"
+
+    def __init__(self, named, name):
+        super().__init__(named)
+
+
+class ReadOnly(JevAdapter):
+    def __init__(self, named, name):
+        super().__init__(named)
+        self.name = name
+
+    @property
+    def model_revision(self):
+        return self.name
+
+
+@pytest.mark.parametrize("adapter", [SetAfter, SetBefore, SetOnClass, ReadOnly])
 def test_a_host_subclass_may_set_its_own_version(tmp_path, provider, monkeypatch, adapter):
     judged = adapter(policy(), "host-model")
     assert judged.model_revision == "host-model"
