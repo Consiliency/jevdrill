@@ -67,14 +67,14 @@ def judgment_template_binding() -> dict[str, Any]:
     }
 
 
-def development_judgment_template_binding() -> dict[str, Any]:
+def development_judgment_template_binding(model: str = "jev-1.13.0") -> dict[str, Any]:
     return {
         "judgment_template": judgment_template_binding(),
         "task_request_template_digest": canonical_digest(
-            json.loads(development_task_request_shape("<task>", "<candidate>", "jev-1.13.0"))
+            json.loads(development_task_request_shape("<task>", "<candidate>", model))
         ),
         "discovery_request_template_digest": canonical_digest(
-            json.loads(development_discovery_request_shape("<task>", "<option>", "jev-1.13.0"))
+            json.loads(development_discovery_request_shape("<task>", "<option>", model))
         ),
     }
 
