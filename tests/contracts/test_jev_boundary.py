@@ -19,6 +19,7 @@ from tests.loopback import ThreadingLoopbackHTTPServer
 def provider():
     observations = {
         "delay": 0,
+        "status": 200,
         "body": {"model": "jev-latest", "answers": {"result": {"type": "noul", "noul": 0.9}}},
         "requests": [],
         "started": threading.Event(),
@@ -33,7 +34,7 @@ def provider():
             observations["requests"].append((self.path, body))
             observations["started"].set()
             time.sleep(observations["delay"])
-            self.send_response(200)
+            self.send_response(observations["status"])
             self.send_header("Content-Type", "application/json")
             self.send_header("X-Synthetic-Secret", "header-sentinel")
             self.end_headers()
@@ -176,6 +177,43 @@ def test_route_adapter_uses_baml_timeout_and_sanitized_events(provider, monkeypa
     assert response["judgments"] == {"a": True}
     assert retained and "header-sentinel" not in json.dumps(retained)
     assert observations["requests"]
+
+
+def reachable(error):
+    """Text of an error, its causes and the local values its tracebacks keep alive."""
+    text, seen, waiting = [], set(), [error]
+    while waiting:
+        item = waiting.pop()
+        if item is None or id(item) in seen:
+            continue
+        seen.add(id(item))
+        waiting += [item.__cause__, item.__context__]
+        text += [str(item), repr(vars(item))]
+        trace = item.__traceback__
+        while trace is not None:
+            if trace.tb_frame.f_globals.get("__name__") != __name__:
+                text.append(repr(trace.tb_frame.f_locals))
+            trace = trace.tb_next
+    return "\n".join(text)
+
+
+@pytest.mark.parametrize(
+    "status, kind", [(401, "InvalidRequest"), (429, "RateLimited"), (500, "NetworkFailure")]
+)
+def test_a_failed_judgment_names_its_kind_alone(provider, monkeypatch, status, kind):
+    from jevdrill.contracts import ContractError
+    from jevdrill.integrations.jev import JevAdapter
+    from tests.application.test_route_integration import policy
+
+    url, observed = provider
+    monkeypatch.setenv("JEVDRILL_TEST_URL", url)
+    monkeypatch.setattr("jevdrill.integrations.jev.JudgeCandidate", sdk.MockObserveCandidate_sync)
+    observed["status"], observed["body"] = status, {"detail": "reply-sentinel"}
+    with pytest.raises(ContractError, match="^provider judgment failed$") as failed:
+        JevAdapter(policy()).judge("synthetic", ({"candidate_id": "a"},), time.monotonic() + 30)
+    assert len(observed["requests"]) == 1
+    assert "reply-sentinel" not in reachable(failed.value)
+    assert str(failed.value.__cause__) == kind
 
 
 @pytest.mark.parametrize(

@@ -79,6 +79,16 @@ def development_judgment_template_binding(model: str = "jev-1.13.0") -> dict[str
     }
 
 
+class _CallFailed(Exception):
+    """A judgment call failed; the text is ours and holds nothing of the provider's."""
+
+
+def _failure_kind(error: BamlError) -> str:
+    """Name the generated class of what BAML threw, and never a class made at run time."""
+    kind = type(error.value)
+    return kind.__name__ if kind.__module__.partition(".")[0] == "baml_sdk" else "BamlError"
+
+
 class JevAdapter:
     def __init__(
         self,
@@ -195,12 +205,16 @@ class JevAdapter:
             remaining = int((deadline - monotonic()) * 1000)
             if remaining <= 0:
                 raise ContractError("judgment deadline expired")
+            failure = None
             try:
                 result = JudgeCandidate(
                     task, json.dumps(dict(row), sort_keys=True), remaining, on_event=observe
                 )
             except BamlError as error:
-                raise ContractError("provider judgment failed") from error
+                failure = _CallFailed(_failure_kind(error))
+            # Raised outside the handler, so that BAML's own error is not kept with it.
+            if failure is not None:
+                raise ContractError("provider judgment failed") from failure
             if type(result) is not bool:
                 raise ContractError("invalid judgment scalar")
             results[row["candidate_id"]] = result
