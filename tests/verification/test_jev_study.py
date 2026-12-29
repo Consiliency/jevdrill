@@ -1,0 +1,749 @@
+"""A study of Jev's choices alone, run and checked against a loopback stand-in for Jev.
+
+No test calls a provider. The approvals, keys and answers here are synthetic: each signing key is
+made in the test that uses it and is never written anywhere.
+"""
+
+import base64
+import copy
+import hashlib
+import importlib.util
+import json
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from jevdrill.integrations import development, experiments
+from tests.loopback import ThreadingLoopbackHTTPServer
+from tests.verification.test_study_approval import synthetic_approval
+
+ROOT = Path(__file__).parents[2]
+
+
+def load_study():
+    # The script imports its two siblings by name, as it does when it is run.
+    with pytest.MonkeyPatch.context() as patch:
+        for name in ("verify_discovery_calibration", "verify_study_approval", "verify_jev_study"):
+            spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / (name + ".py"))
+            module = importlib.util.module_from_spec(spec)
+            patch.setitem(sys.modules, name, module)
+            spec.loader.exec_module(module)
+        return module
+
+
+study = load_study()
+PROTOCOL = study.shared.read_protocol()
+CASES = {case["id"]: case for case in PROTOCOL["cases"]}
+# Two tasks with different answers: one needs guidance, the other needs none.
+PAIR = ("array-bounds-implementation", "public-api-documentation")
+UNSIGNED = [study.UNSIGNED]
+# Nothing listens there, and nothing is sent: see `Bench.replaced_child`.
+IN_PROCESS = "http://127.0.0.1:9/v1"
+
+
+def string(value):
+    return struct.pack(">I", len(value)) + value
+
+
+class Owner:
+    """A throwaway key, signing as `ssh-keygen -Y sign -n jevdrill-study-v1` does."""
+
+    def __init__(self):
+        self.key = Ed25519PrivateKey.generate()
+        raw = self.key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        self.wire = string(b"ssh-ed25519") + string(raw)
+        self.line = "ssh-ed25519 " + base64.b64encode(self.wire).decode() + " throwaway"
+
+    def sign(self, directory):
+        content = (directory / "study.json").read_bytes()
+        head = string(b"jevdrill-study-v1") + string(b"") + string(b"sha512")
+        signed = b"SSHSIG" + head + string(hashlib.sha512(content).digest())
+        blob = b"SSHSIG" + struct.pack(">I", 1) + string(self.wire) + head
+        blob += string(string(b"ssh-ed25519") + string(self.key.sign(signed)))
+        (directory / "study.json.sig").write_text(
+            "-----BEGIN SSH SIGNATURE-----\n"
+            + base64.b64encode(blob).decode()
+            + "\n-----END SSH SIGNATURE-----\n"
+        )
+
+
+def moment(seconds):
+    at = study.shared.datetime.fromtimestamp(time.time() + seconds, study.shared.UTC)
+    return at.isoformat().replace("+00:00", "Z")
+
+
+def suitable(case, purpose, offered):
+    """A Jev that chooses each task's accepted guidance and finds every configuration suitable."""
+    wanted = CASES[case]["acceptable_guidance"][0]
+    return purpose == "route" or offered["level"] != "resource" or offered["label"] in wanted
+
+
+class Bench:
+    """One tree with a synthetic approval, and the stand-in that answers its study."""
+
+    def __init__(self, root, patch, answer=suitable, cases=None):
+        self.root, self.patch, self.answer, self.requests = root, patch, answer, []
+        self.owner = Owner()
+        fixtures = root / "tests/contracts/fixtures"
+        fixtures.mkdir(parents=True)
+        for name in ("discovery.json", "route-application.json"):
+            shutil.copyfile(ROOT / "tests/contracts/fixtures" / name, fixtures / name)
+        self.protocol = copy.deepcopy(PROTOCOL)
+        self.approval = synthetic_approval()
+        if cases is not None:
+            self.protocol["cases"] = [copy.deepcopy(CASES[name]) for name in cases]
+            self.approval["pass_marks"] = {
+                "minimum_accepted_tasks": len(cases),
+                "maximum_unneeded_tasks": 0,
+            }
+        self.approval.update(
+            source_digest=study.shared.source_digest(root, study.SOURCE_PATTERNS),
+            protocol_digest=study.canonical_digest(self.protocol),
+            starts_at=moment(-60),
+            expires_at=moment(3600),
+            owner_public_key=self.owner.line,
+        )
+        patch.setattr(study.shared, "read_protocol", lambda root=ROOT: copy.deepcopy(self.protocol))
+        patch.setattr(study, "trusted_approval", lambda root=ROOT: copy.deepcopy(self.approval))
+
+    @property
+    def directory(self):
+        return self.root / "evidence/EXPERIMENT/studies" / self.approval["study_id"]
+
+    def respond(self, path, request):
+        """The stand-in's status and body for one request."""
+        assert path == "/v1/systemone"
+        purpose = "discover" if " Offered option: " in request["state"] else "route"
+        task, offered = request["state"].split(
+            " Offered option: " if purpose == "discover" else " Candidate: "
+        )
+        text = json.loads(task)["authorized_context" if purpose == "discover" else "task"]
+        case = next(k for k, v in CASES.items() if text.startswith(v["task_prompt"]))
+        self.requests.append((case, purpose))
+        answer = self.answer(case, purpose, json.loads(offered))
+        body = {
+            "model": request["model"],
+            "answers": {"result": {"type": "noul", "noul": 0.9 if answer else 0.1}},
+            "usage": {"input_tokens": 100, "output_tokens": 1},
+        }
+        if answer == "without usage":
+            body.pop("usage")
+        return 500 if answer == "error" else 200, json.dumps(body).encode()
+
+    def replaced_child(self):
+        """In place of the judge's child process: a slow host must not use up a task's 5 seconds."""
+        bench = self
+
+        class Child:
+            def __init__(self, *args, **kwargs):
+                self.returncode = None
+
+            def communicate(self, data, timeout):
+                sent = json.loads(data)
+                assert (sent["host"], sent["port"], sent["secure"]) == ("127.0.0.1", 9, False)
+                status, body = bench.respond(sent["path"], json.loads(sent["body"]))
+                self.returncode = int(status != 200)
+                return (body if status == 200 else b""), None
+
+            def poll(self):
+                return self.returncode
+
+            def wait(self, timeout):
+                return self.returncode
+
+        return SimpleNamespace(
+            Popen=Child,
+            PIPE=subprocess.PIPE,
+            DEVNULL=subprocess.DEVNULL,
+            TimeoutExpired=subprocess.TimeoutExpired,
+        )
+
+    def run(self, credential=lambda: "synthetic"):
+        self.patch.setattr(study, "ENDPOINT", IN_PROCESS)
+        self.patch.setattr(development, "subprocess", self.replaced_child())
+        return self.spend(credential)
+
+    def run_over_http(self):
+        """The same with the judge's own child process and a loopback server."""
+        bench = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                status, body = bench.respond(self.path, request)
+                self.send_response(status)
+                self.end_headers()
+                self.wfile.write(body)
+
+        server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.patch.setattr(study, "ENDPOINT", f"http://127.0.0.1:{server.server_port}/v1")
+        try:
+            return self.spend(lambda: "synthetic")
+        finally:
+            server.shutdown()
+            thread.join(timeout=2)
+            server.server_close()
+
+    def spend(self, credential):
+        assert study.run_study(self.root, credential=credential) == self.directory
+        self.owner.sign(self.directory)
+        return self.study()
+
+    def study(self):
+        return json.loads((self.directory / "study.json").read_text())
+
+    def errors(self):
+        return study.validate_study(self.directory, self.root)
+
+    def rewrite(self, change):
+        """Change the raw record, derive its result again and sign it, as its writer could."""
+        files = {
+            name: json.loads((self.directory / (name + ".json")).read_text())
+            for name in ("exposure", "judgments", "decisions")
+        }
+        times = {"finished_at_ms": self.study()["finished_at_ms"], "stopped": None}
+        times["stopped"] = self.study()["stopped"]
+        change(files, times)
+        artifacts = {}
+        for name, value in files.items():
+            (self.directory / (name + ".json")).unlink()
+            artifacts[name] = study.shared.write_artifact(self.directory, name + ".json", value)
+        record = study.study_record(
+            self.approval,
+            self.protocol,
+            artifacts,
+            files["judgments"]["calls"],
+            files["decisions"],
+            times["stopped"],
+            times["finished_at_ms"],
+        )
+        (self.directory / "study.json").write_text(json.dumps(record))
+        self.owner.sign(self.directory)
+
+
+def finished(tmp_path_factory, cases=None):
+    """A finished signed study. Every replacement is undone before it is returned."""
+
+    def unused(*args, **kwargs):
+        raise AssertionError("the study needs no model answer and no container")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.delenv("OPENAI_API_KEY", raising=False)
+        patch.setattr(development.DevelopmentRunner, "__init__", unused)
+        patch.setattr(experiments.RestrictedContainerRunner, "__init__", unused)
+        patch.setattr(study.shared, "require_container", unused)
+        made = Bench(tmp_path_factory.mktemp("jev-study") / "tree", patch, cases=cases)
+        made.run()
+        return made
+
+
+def accepted(made, monkeypatch, root):
+    """The finished study in `root`, on a tree that accepts its approval."""
+    copied = copy.copy(made)
+    copied.root, copied.patch = root, monkeypatch
+    monkeypatch.setattr(study, "ENDPOINT", IN_PROCESS)
+    monkeypatch.setattr(study, "trusted_approval", lambda root=ROOT: copied.approval)
+    monkeypatch.setattr(study.shared, "read_protocol", lambda root=ROOT: copied.protocol)
+    assert copied.errors() == []
+    return copied
+
+
+@pytest.fixture(scope="module")
+def full_record(tmp_path_factory):
+    return finished(tmp_path_factory)
+
+
+@pytest.fixture
+def full(full_record, monkeypatch):
+    """The whole study of 12 tasks, run once. Tests only read it."""
+    return accepted(full_record, monkeypatch, full_record.root)
+
+
+@pytest.fixture
+def bench(tmp_path, monkeypatch):
+    return Bench(tmp_path, monkeypatch, cases=PAIR)
+
+
+@pytest.fixture(scope="module")
+def pair_record(tmp_path_factory):
+    return finished(tmp_path_factory, PAIR)
+
+
+@pytest.fixture
+def pair(pair_record, tmp_path, monkeypatch):
+    """A copy of one complete signed record of two tasks, to damage."""
+    shutil.copytree(pair_record.root, tmp_path / "tree")
+    return accepted(pair_record, monkeypatch, tmp_path / "tree")
+
+
+def never():
+    raise AssertionError("the credential was read")
+
+
+def test_this_tree_accepts_no_approval_and_refuses_first(tmp_path, monkeypatch, capsys):
+    assert study.trusted_approval() is None
+    assert study.ENDPOINT == "https://api.typesafe.ai/v1"
+    monkeypatch.setattr(study, "StudyJudge", never)
+    monkeypatch.setattr(study.shared, "read_protocol", lambda root: PROTOCOL)
+    with pytest.raises(ValueError, match="^" + study.NO_APPROVAL + "$"):
+        study.run_study(tmp_path, credential=never)
+    assert list(tmp_path.iterdir()) == []
+    assert study.validate_study(tmp_path, tmp_path) == [study.NO_APPROVAL]
+    assert study.main(["--run"]) == 1 and study.main(["--check", str(tmp_path)]) == 1
+    assert capsys.readouterr().out == (
+        f"refused: {study.NO_APPROVAL}\nrefused: {study.NO_APPROVAL}\nblocked\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "error"),
+    [
+        ({"source_digest": "0" * 64}, "the approval is of another source"),
+        ({"protocol_digest": "0" * 64}, "the approval is of another protocol"),
+        ({"study_id": "../elsewhere"}, "invalid study id"),
+        (
+            {"expires_at": "2999-01-01T00:00:00+00:00"},
+            "the product refuses a request with the approval's values: RouteInputs",
+        ),
+        (
+            {"pass_marks": {"minimum_accepted_tasks": 1, "maximum_unneeded_tasks": 0}},
+            "the pass marks do not fail a bad method: all_default",
+        ),
+        (
+            {"pass_marks": {"minimum_accepted_tasks": 0, "maximum_unneeded_tasks": 2}},
+            "the pass marks do not fail a bad method: always_admit",
+        ),
+    ],
+)
+def test_nothing_is_spent_while_no_record_could_validate(bench, change, error):
+    bench.approval.update(change)
+    with pytest.raises(ValueError, match=error):
+        study.run_study(bench.root, credential=never)
+    assert not (bench.root / "evidence").exists()
+    assert any(row.startswith(error) for row in study.validate_study(bench.root, bench.root))
+
+
+@pytest.mark.parametrize(
+    ("starts", "ends", "credential", "error"),
+    [
+        (60, 3600, never, "the approval has not started or has ended"),
+        (-3600, -60, never, "the approval has not started or has ended"),
+        (-60, 3600, lambda: " ", "study judgment credential missing or empty"),
+    ],
+)
+def test_the_time_and_the_credential_are_checked_before_the_approval_is_used(
+    bench, starts, ends, credential, error
+):
+    bench.approval.update(starts_at=moment(starts), expires_at=moment(ends))
+    with pytest.raises(ValueError, match="^" + error + "$"):
+        study.run_study(bench.root, credential=credential)
+    assert not (bench.root / "evidence").exists()
+
+
+def test_a_complete_signed_record_validates_and_passes(full):
+    assert full.errors() == []
+    record = full.study()
+    assert record["verdict"] == "pass" and record["stopped"] is None
+    assert record["bad_methods"] == {"always_admit": "fail", "all_default": "fail"}
+    assert record["judgment_receipts"] == "owner_signature_only"
+    assert [task["case_id"] for task in record["tasks"]] == list(CASES)
+    for task in record["tasks"]:
+        assert task["selected_guidance"] == sorted(CASES[task["case_id"]]["acceptable_guidance"][0])
+        assert task["accepted"] and task["route_ready"] and task["unneeded_guidance"] == []
+    assert record["jev"]["calls"] == len(full.requests) <= 768
+    assert record["jev"]["input_tokens"] == 100 * len(full.requests)
+
+
+def test_the_result_says_whether_each_configuration_equals_each_baselines(full):
+    record = full.study()
+    totals = record["configuration_against_baselines"]
+    assert totals["previous_policy"]["not_applicable"] == len(CASES)
+    for name in study.COMPARED:
+        rows = [task["baselines"][name] for task in record["tasks"]]
+        for task, row in zip(record["tasks"], rows, strict=True):
+            same = row["configuration"] == task["configuration"]
+            assert row["comparison"] == ("same" if same else "different")
+        assert totals[name]["same"] == sum(row["comparison"] == "same" for row in rows)
+        assert totals[name]["same"] + totals[name]["different"] == len(CASES)
+    # The router takes the cheapest suitable model, and the default is the other one.
+    assert totals["fixed_default"]["different"] and totals["cheapest_feasible"]["same"]
+
+
+def test_the_result_can_be_read_as_text(full, capsys, monkeypatch):
+    errors = full.errors()
+    monkeypatch.setattr(study, "validate_study", lambda directory: errors)
+    assert study.main(["--check", str(full.directory)]) == 0
+    text = capsys.readouterr().out
+    digest = hashlib.sha256((full.directory / "study.json").read_bytes()).hexdigest()
+    for line in (
+        "array-bounds-implementation (",
+        "  selected: bounds (accepted; not needed: nothing)",
+        "    differs from fixed_default: synthetic-default,",
+        "    same as cheapest_feasible",
+        "accepted_guidance: 12 of 12 tasks, 0 without a selection, needed at least 10: pass",
+        "unneeded_guidance: 0 of 12 tasks, 0 without a selection, needed at most 1: pass",
+        "Study: pass; stopped: no",
+        "Proof of the Jev calls: the owner's signature alone",
+        "Does not show the quality of any answer",
+        "SHA-256 " + digest,
+        study.approvals.fingerprint(full.owner.line),
+    ):
+        assert line in text
+    assert text.endswith("\nvalid\n")
+
+
+def test_only_the_owners_signature_of_these_bytes_counts(pair):
+    path, signature = pair.directory / "study.json", pair.directory / "study.json.sig"
+    signed = signature.read_text()
+    signature.unlink()
+    assert pair.errors() == UNSIGNED
+    Owner().sign(pair.directory)
+    assert pair.errors() == ["the signature is of another key, purpose or form than the approval's"]
+    signature.write_text(signed)
+    path.write_bytes(path.read_bytes() + b"\n")
+    assert pair.errors() == ["the owner's signature is not for these bytes"]
+
+
+def test_a_task_without_a_ready_route_is_recorded_and_the_study_goes_on(bench):
+    bench.answer = lambda case, purpose, offered: (
+        not (case == PAIR[0] and purpose == "route") and suitable(case, purpose, offered)
+    )
+    first, second = bench.run()["tasks"]
+    assert first["selected_guidance"] == ["bounds"] and first["accepted"]
+    assert not first["route_ready"] and first["configuration"] is None
+    assert first["why_not_ready"] == "no_compatible_plan: quality_unknown_or_insufficient"
+    assert first["baselines"]["fixed_default"]["comparison"] == "not_compared"
+    assert second["route_ready"] and bench.study()["stopped"] is None
+    assert bench.study()["verdict"] == "pass"  # the marks count what discovery selected
+    assert bench.errors() == []
+
+
+def test_a_baseline_without_a_ready_route_is_recorded_and_the_study_goes_on(bench):
+    bench.answer = lambda case, purpose, offered: (
+        purpose == "discover"
+        and suitable(case, purpose, offered)
+        or purpose == "route"
+        and offered["model_id"] == "synthetic-cheapest"
+    )
+    for task in bench.run()["tasks"]:
+        assert task["route_ready"]
+        row = task["baselines"]["fixed_default"]
+        assert row["comparison"] == "not_compared" and row["configuration"] is None
+        assert row["reason"] == "no_compatible_plan: quality_unknown_or_insufficient"
+    assert bench.errors() == []
+
+
+def test_a_discovery_that_runs_out_of_time_is_recorded_and_the_study_goes_on(bench, monkeypatch):
+    # The first answer leaves less time than a call needs; no call is cut off for it.
+    monkeypatch.setattr(study, "LEAST_CALL_MS", 3000)
+
+    def slow(case, purpose, offered):
+        if case == PAIR[0]:
+            time.sleep(2.1)
+        return suitable(case, purpose, offered)
+
+    bench.answer = slow
+    first, second = bench.run()["tasks"]
+    assert first["selected_guidance"] is None and first["accepted"] is None
+    assert "observation_failed" in first["why_no_selection"]
+    assert first["why_not_ready"] == "discovery did not complete" and first["jev_calls"] == 1
+    assert second["accepted"] and second["route_ready"]
+    record = bench.study()
+    assert record["stopped"] is None and record["verdict"] == "unknown"
+    assert record["marks"]["accepted_guidance"]["without_a_selection"] == 1
+    assert bench.errors() == []
+
+
+@pytest.mark.parametrize("fault", ["error", "without usage"])
+def test_a_call_of_unknown_cost_stops_the_study(bench, fault):
+    bench.answer = lambda case, purpose, offered: (
+        fault if len(bench.requests) == 2 else suitable(case, purpose, offered)
+    )
+    record = bench.run()
+    assert record["stopped"] == "unknown_cost" and len(bench.requests) == 2
+    assert record["jev"]["calls"] == 2 and record["jev"]["cost_usd"] is None
+    assert record["tasks"][1]["why_no_selection"] == study.NOT_REACHED
+    assert record["verdict"] == "unknown" and bench.errors() == []
+
+
+def test_a_call_of_unknown_cost_in_a_study_that_went_on_is_refused(pair):
+    def hide(files, times):
+        call = ordered(files)[-1]
+        call["response"]["usage"]["input_tokens"] = None
+
+    pair.rewrite(hide)
+    assert pair.errors() == ["a Jev call of unknown cost did not stop the study"]
+
+
+@pytest.mark.parametrize("ending", ["withdrawn", "expired", "clock set back"])
+def test_an_approval_that_ends_stops_the_study(bench, monkeypatch, ending):
+    clock = time.time
+
+    def answer(case, purpose, offered):
+        if len(bench.requests) == 2:
+            if ending == "withdrawn":
+                monkeypatch.setattr(study, "trusted_approval", lambda root=ROOT: None)
+            else:
+                shift = 7200 if ending == "expired" else -30
+                monkeypatch.setattr(study.time, "time", lambda: clock() + shift)
+        return suitable(case, purpose, offered)
+
+    bench.answer = answer
+    record = bench.run()
+    # The second answer came after the approval ended: it is not counted as answered.
+    assert record["stopped"] == "unknown_cost" and len(bench.requests) == 2
+    assert record["verdict"] == "unknown"
+
+
+def test_an_approval_withdrawn_between_two_tasks_stops_the_study(bench, monkeypatch):
+    accepted, run_task = study.trusted_approval, study.run_task
+
+    def withdrawn_after(*args):
+        run_task(*args)
+        monkeypatch.setattr(study, "trusted_approval", lambda root=ROOT: None)
+
+    monkeypatch.setattr(study, "run_task", withdrawn_after)
+    record = bench.run()
+    assert record["stopped"] == "approval_ended"
+    assert [task["accepted"] for task in record["tasks"]] == [True, None]
+    monkeypatch.setattr(study, "trusted_approval", accepted)
+    assert bench.errors() == []
+
+
+def test_no_call_starts_when_the_approval_is_about_to_end(bench, monkeypatch):
+    monkeypatch.setattr(study, "LEAST_CALL_MS", 3601 * 1000)
+    record = bench.run()
+    assert record["stopped"] == "approval_ended" and bench.requests == []
+    assert record["jev"]["calls"] == 0 and bench.errors() == []
+
+
+def test_the_approved_number_of_calls_is_never_passed(bench):
+    bench.approval["judgment"]["max_calls"] = 3
+    record = bench.run_over_http()
+    assert record["stopped"] == "limit_reached" and len(bench.requests) == 3
+    assert record["jev"]["reserved_microusd"] == 3 * 500
+    assert record["verdict"] == "unknown" and bench.errors() == []
+
+
+def test_a_credential_that_goes_missing_stops_the_study(bench):
+    keys = iter(["synthetic", "synthetic"])
+    record = bench.run(lambda: next(keys, ""))
+    assert record["stopped"] == "credential_unavailable" and len(bench.requests) == 1
+    assert bench.errors() == []
+
+
+def test_a_failure_is_recorded_by_its_type_and_the_approval_is_used_once(bench, monkeypatch):
+    def broken(*args):
+        raise RuntimeError("a private text")
+
+    monkeypatch.setattr(study, "run_task", broken)
+    record = bench.run()
+    assert record["stopped"] == "failed: RuntimeError" and record["verdict"] == "unknown"
+    assert all(b"private text" not in p.read_bytes() for p in bench.directory.iterdir())
+    assert bench.errors() == []
+    with pytest.raises(FileExistsError):
+        study.run_study(bench.root, credential=lambda: "synthetic")
+
+
+def ordered(files):
+    calls = files["judgments"]["calls"].values()
+    return sorted(calls, key=lambda call: call["admitted_at_ms"])
+
+
+def late(files, times):
+    times["finished_at_ms"] = int(time.time() * 1000) + 3600 * 1000
+
+
+def early(files, times):
+    begins = study.milliseconds(files["exposure"]["approval"]["starts_at"])
+    files["exposure"]["exposed_at_ms"] = begins - 1
+
+
+def without(key):
+    return lambda files, times: ordered(files)[1].pop(key)
+
+
+def moved(index, key, value):
+    def change(files, times):
+        calls = ordered(files)
+        calls[index][key] = value(calls, files["exposure"]["exposed_at_ms"], times)
+
+    return change
+
+
+@pytest.mark.parametrize(
+    ("change", "error"),
+    [
+        (without("admitted_at_ms"), "a Jev call does not hold its times"),
+        (without("completed_at_ms"), "a Jev call does not hold its times"),
+        (early, "the study began outside the approval's time"),
+        (late, "the study ended before it began or later than the clock"),
+        (
+            moved(0, "admitted_at_ms", lambda calls, exposed, times: exposed - 1),
+            "a Jev call was made outside the study's time",
+        ),
+        (
+            moved(-1, "completed_at_ms", lambda calls, exposed, times: times["finished_at_ms"] + 1),
+            "a Jev call was answered outside the study's time",
+        ),
+        (
+            moved(0, "completed_at_ms", lambda calls, exposed, t: calls[1]["admitted_at_ms"] + 1),
+            "two Jev calls overlap: the study makes one at a time",
+        ),
+    ],
+)
+def test_each_time_of_a_record_is_checked(pair, change, error):
+    pair.rewrite(change)
+    assert pair.errors() == [error]
+
+
+def call_change(**values):
+    return lambda files, times: ordered(files)[0].update(values)
+
+
+def cheaper(files, times):
+    ordered(files)[0]["response"]["usage"]["input_tokens"] = 99
+
+
+def unnamed(files, times):
+    files["decisions"][0]["call_ids"].pop()
+
+
+def shorter(files, times):
+    dropped = files["decisions"].pop()
+    for identity in dropped["call_ids"]:
+        files["judgments"]["calls"].pop(identity)
+
+
+def exchanged(files, times):
+    first, second = files["decisions"]
+    first["discovery"], second["discovery"] = second["discovery"], first["discovery"]
+
+
+def rerouted(files, times):
+    files["decisions"][0]["decision"]["execution_plan"]["model_id"] = "another-model"
+
+
+def uncompared(files, times):
+    files["decisions"][0]["baselines"].pop("no_guidance")
+
+
+def other_limits(files, times):
+    files["exposure"]["approval"]["judgment"]["max_calls"] = 1
+
+
+@pytest.mark.parametrize(
+    ("change", "error"),
+    [
+        (call_change(model="another-model"), "a Jev call is not one of this study's"),
+        (call_change(reserved_microusd=1), "a Jev call is not one of this study's"),
+        (call_change(configuration_digest="0" * 64), "a Jev call is not one of this study's"),
+        (cheaper, "a Jev call's cost does not follow from its tokens and the approved rate"),
+        (
+            lambda files, times: files["judgments"].update(revision="0" * 64),
+            "the Jev calls were made under other values than the approval's",
+        ),
+        (unnamed, "the tasks do not name each Jev call once"),
+        (shorter, "the record does not hold this study's tasks"),
+        (exchanged, "a discovery is of another task"),
+        (rerouted, "a route is of another task, model or discovery"),
+        (uncompared, "a task does not hold its baselines"),
+        (other_limits, "the record is of another approval or protocol"),
+    ],
+)
+def test_a_record_that_does_not_fit_its_approval_is_refused(pair, change, error):
+    pair.rewrite(change)
+    assert error in pair.errors()
+
+
+def test_a_record_with_more_calls_than_approved_is_refused(pair):
+    calls = json.loads((pair.directory / "judgments.json").read_text())["calls"]
+    values = study.judge_values(pair.approval) | {"max_calls": len(calls) - 1}
+    pair.patch.setattr(study, "judge_values", lambda approval: values)
+    assert "more Jev calls than the approval allows" in pair.errors()
+
+
+def test_a_result_that_does_not_follow_from_the_raw_record_is_refused(pair):
+    record = pair.study()
+    record["tasks"][0]["selected_guidance"] = []
+    (pair.directory / "study.json").write_text(json.dumps(record))
+    pair.owner.sign(pair.directory)
+    assert pair.errors() == ["the result does not follow from the record's files"]
+
+
+def test_a_damaged_record_is_reported_and_does_not_raise(pair):
+    (pair.directory / "decisions.json").write_text("[]")
+    assert pair.errors() == ["changed immutable artifact"]
+    for text in ("[", "[]", "{}", "[" * 100_000):
+        (pair.directory / "study.json").write_text(text)
+        assert len(pair.errors()) == 1
+        assert pair.errors()[0].startswith("the study record is missing or malformed: ")
+
+
+def selections(accepted, unneeded=0, unknown=0):
+    """Selections of the 12 tasks: so many accepted, unneeded and missing, and the rest empty."""
+    chosen = {}
+    # The task that needs no guidance comes first: it is always one of the accepted.
+    cases = sorted(PROTOCOL["cases"], key=lambda case: case["acceptable_guidance"] != [[]])
+    for index, case in enumerate(cases):
+        if index < accepted:
+            chosen[case["id"]] = case["acceptable_guidance"][0]
+        elif index < accepted + unneeded:
+            chosen[case["id"]] = [row["id"] for row in PROTOCOL["resources"]]
+        else:
+            chosen[case["id"]] = None if index < accepted + unneeded + unknown else []
+    return chosen
+
+
+@pytest.mark.parametrize(
+    ("accepted", "unneeded", "unknown", "marks", "outcome"),
+    [
+        (10, 1, 0, ("pass", "pass"), "pass"),
+        (10, 2, 0, ("pass", "fail"), "fail"),
+        (9, 1, 0, ("fail", "pass"), "fail"),
+        (9, 0, 1, ("unknown", "pass"), "unknown"),
+        (10, 1, 1, ("pass", "unknown"), "unknown"),
+        (10, 0, 1, ("pass", "pass"), "pass"),
+        (8, 0, 1, ("fail", "pass"), "fail"),
+    ],
+)
+def test_the_marks_at_their_limits(accepted, unneeded, unknown, marks, outcome):
+    limits = {"minimum_accepted_tasks": 10, "maximum_unneeded_tasks": 1}
+    result = study.study_marks(selections(accepted, unneeded, unknown), PROTOCOL["cases"], limits)
+    assert tuple(row["mark"] for row in result.values()) == marks
+    assert study.verdict(result) == outcome
+
+
+def test_a_stopped_study_never_passes():
+    limits = {"minimum_accepted_tasks": 10, "maximum_unneeded_tasks": 1}
+    marks = study.study_marks(selections(12), PROTOCOL["cases"], limits)
+    assert study.verdict(marks) == "pass"
+    assert study.verdict(marks, "limit_reached") == "unknown"
+
+
+def test_both_bad_methods_fail_the_approved_marks_on_the_real_protocol():
+    limits = {"minimum_accepted_tasks": 10, "maximum_unneeded_tasks": 1}
+    methods = study.bad_methods(PROTOCOL, limits)
+    counted = {
+        name: (marks["accepted_guidance"]["tasks"], marks["unneeded_guidance"]["tasks"])
+        for name, marks in methods.items()
+    }
+    assert counted == {"always_admit": (0, 12), "all_default": (1, 0)}
+    assert {study.verdict(marks) for marks in methods.values()} == {"fail"}

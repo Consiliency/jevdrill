@@ -1,0 +1,740 @@
+"""Run and check a study of Jev's choices alone: discovery and routing, and no model answer.
+
+As committed it runs nothing. It accepts no approval, and without one it refuses before it reads a
+credential, makes a directory or sends a request. It needs no OpenAI credential and no container.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import time
+from datetime import datetime
+from decimal import Decimal
+from itertools import pairwise
+from pathlib import Path
+from uuid import NAMESPACE_URL, uuid5
+
+import verify_discovery_calibration as shared
+import verify_study_approval as approvals
+
+from jevdrill.application import Application
+from jevdrill.contracts import ContractError, canonical_digest, parse_contract
+from jevdrill.integrations.development import (
+    DevelopmentJudge,
+    judgment_reservation,
+    judgment_revision,
+)
+from jevdrill.storage import SQLiteStorage
+
+ROOT = shared.ROOT
+ENDPOINT = "https://api.typesafe.ai/v1"
+SOURCE_PATTERNS = (
+    *shared.SOURCE_PATTERNS,
+    "scripts/verify_jev_study.py",
+    "scripts/verify_study_approval.py",
+)
+NO_APPROVAL = "no approval of a Jev-only study is accepted by this tree"
+UNSIGNED = "the owner has not signed this record: study.json.sig is missing"
+NOT_REACHED = "not reached: the study stopped"
+COMPARED = ("fixed_default", "cheapest_feasible", "no_guidance", "simple_retrieval")
+ARTIFACTS = {"exposure", "judgments", "decisions"}
+# A call that is cut off has an unknown cost and ends the study: none starts with less time left.
+LEAST_CALL_MS = 1000
+DOES_NOT_SHOW = [
+    "the quality of any answer: no model answer was bought",
+    "a clause of EC-EXPERIMENT-4, or a benefit",
+    "that Jev was called or what it answered: the signature shows only who vouched for the record",
+]
+
+
+def trusted_approval(root=ROOT):
+    """The one approval this tree accepts. It accepts none, and this returns None.
+
+    An approval needs the owner's separate yes to its exact values and a change to this function.
+    """
+
+
+def milliseconds(moment):
+    return int(datetime.fromisoformat(moment).timestamp() * 1000)
+
+
+def mark(reached, missed):
+    return "pass" if reached else "fail" if missed else "unknown"
+
+
+def study_marks(selections, cases, limits):
+    """Both marks, from what discovery selected for each task; None is a task without a selection.
+
+    A mark is decided only if no selection of the tasks without one could change it.
+    """
+    unknown = sum(selections[case["id"]] is None for case in cases)
+    accepted = sum(accepts(case, selections[case["id"]]) is True for case in cases)
+    unneeded = sum(bool(unneeded_guidance(case, selections[case["id"]])) for case in cases)
+    least, most = limits["minimum_accepted_tasks"], limits["maximum_unneeded_tasks"]
+    return {
+        "accepted_guidance": {
+            "tasks": accepted,
+            "without_a_selection": unknown,
+            "of": len(cases),
+            "at_least": least,
+            "mark": mark(accepted >= least, accepted + unknown < least),
+        },
+        "unneeded_guidance": {
+            "tasks": unneeded,
+            "without_a_selection": unknown,
+            "of": len(cases),
+            "at_most": most,
+            "mark": mark(unneeded + unknown <= most, unneeded > most),
+        },
+    }
+
+
+def accepts(case, selected):
+    if selected is None:
+        return None
+    return sorted(selected) in [sorted(choice) for choice in case["acceptable_guidance"]]
+
+
+def unneeded_guidance(case, selected):
+    if selected is None:
+        return None
+    return sorted(
+        set(selected) - {name for choice in case["acceptable_guidance"] for name in choice}
+    )
+
+
+def verdict(marks, stopped=None):
+    """A study passes if it was not stopped and passes both marks."""
+    values = {row["mark"] for row in marks.values()}
+    if "fail" in values:
+        return "fail"
+    return "pass" if values == {"pass"} and stopped is None else "unknown"
+
+
+def bad_methods(protocol, limits):
+    """The marks of two methods that choose badly, from the protocol alone. Both must fail."""
+    everything = [resource["id"] for resource in protocol["resources"]]
+    return {
+        name: study_marks(
+            {case["id"]: selected for case in protocol["cases"]}, protocol["cases"], limits
+        )
+        for name, selected in (("always_admit", everything), ("all_default", []))
+    }
+
+
+def validation_blockers(approval, protocol, root=ROOT):
+    """Each reason that would refuse every record. While there is one, nothing may be spent."""
+    if approval is None:
+        return [NO_APPROVAL]
+    errors = approvals.approval_errors(approval)
+    if errors:
+        return errors
+    if approval["protocol_digest"] != canonical_digest(protocol):
+        errors.append("the approval is of another protocol")
+    if approval["source_digest"] != shared.source_digest(root, SOURCE_PATTERNS):
+        errors.append("the approval is of another source")
+        errors.extend(shared.untracked_source_errors(root, SOURCE_PATTERNS))
+    for name, marks in bad_methods(protocol, approval["pass_marks"]).items():
+        if verdict(marks) != "fail":
+            errors.append("the pass marks do not fail a bad method: " + name)
+    try:
+        for case in protocol["cases"]:
+            discovery, route = task_inputs(root, protocol, case, approval)
+            parse_contract("DiscoveryInputs", discovery)
+            parse_contract("RouteInputs", route)
+    except ContractError as error:
+        # The product would refuse the request, after other calls were paid for.
+        errors.append(f"the product refuses a request with the approval's values: {error}")
+    return errors
+
+
+def study_scope(approval):
+    identity = str(uuid5(NAMESPACE_URL, "jevdrill-jev-only-study:" + approval["study_id"]))
+    return {
+        "project_id": identity,
+        "workspace_id": identity,
+        "producer": "jevdrill",
+        "operation": "route",
+    }
+
+
+def task_inputs(root, protocol, case, approval):
+    """One task's two requests, with the approval's values."""
+    return shared.study_inputs(
+        root,
+        protocol,
+        case,
+        study_scope(approval),
+        approval["candidates"],
+        approval["expires_at"],
+        judgment_model=approval["judgment"]["model"],
+        judgment_context=approval["judgment"]["context_tokens"],
+        source_version=approval["study_id"],
+        candidate_source=approval["authorization_revision"],
+    )
+
+
+def judge_values(approval):
+    """What the judge is bound to. The driver and the check of a record both take it from here."""
+    judgment = approval["judgment"]
+    return {
+        "scope": study_scope(approval),
+        "authorization_revision": approval["authorization_revision"],
+        "max_calls": judgment["max_calls"],
+        "total_spend_microusd": judgment["spend_microusd"],
+        "deadline_ms": milliseconds(approval["expires_at"]),
+        "base_url": ENDPOINT,
+        "model": judgment["model"],
+        "context_tokens": judgment["context_tokens"],
+        "input_rate": judgment["input_rate"],
+    }
+
+
+class StudyJudge(DevelopmentJudge):
+    """Makes no further call after one of unknown cost, a reached limit or an ended approval."""
+
+    stopped: str | None = None
+
+    def _allowed(self, operation):
+        if self.stopped is not None:
+            raise ContractError("development_judgment_not_authorized")
+        try:
+            super()._allowed(operation)
+        except ContractError:
+            self.stopped = "approval_ended"
+            raise
+
+    def _call(self, purpose, task, offered, deadline):
+        self._allowed(purpose)
+        if self.deadline_ms - self.clock() < LEAST_CALL_MS:
+            self.stopped = "approval_ended"
+            raise ContractError("development_judgment_not_authorized")
+        if (deadline - time.monotonic()) * 1000 < LEAST_CALL_MS:
+            raise ContractError("development_judgment_deadline")
+        try:
+            answer, measurements = super()._call(purpose, task, offered, deadline)
+        except ContractError as error:
+            if any(call["state"] != "completed" for call in self.calls().values()):
+                self.stopped = "unknown_cost"
+            elif str(error) == "development_judgment_reservation_denied":
+                self.stopped = "limit_reached"
+            elif str(error) == "development_judgment_credential_unavailable":
+                self.stopped = "credential_unavailable"
+            raise
+        if shared.metric(measurements, "raw_token_cost") is None:
+            self.stopped = "unknown_cost"
+        return answer, measurements
+
+    def calls(self):
+        return shared.database_payloads(self.path, "judgment_calls", "identity", "payload")
+
+
+def attempt(operation, payload):
+    """The product's answer and no reason, or None and why there is none."""
+    try:
+        return operation(payload), None
+    except TimeoutError:
+        return None, "the product's own time limit was reached"
+    except ContractError as error:
+        return None, "refused by the product: " + str(error)
+
+
+def discovered(record):
+    """The ids that discovery selected, or None if it did not complete."""
+    answer = record["discovery"]
+    if (
+        answer is None
+        or answer["status"] not in {"selected_guidance", "no_optional_guidance"}
+        or answer["details"]["termination_reason"] != "complete"
+    ):
+        return None
+    return sorted(row["resource_id"] for row in answer["details"]["guidance_refs"])
+
+
+def run_task(app, root, protocol, case, approval, record):
+    """Discover and route one task, then route its baselines. `record` keeps what was reached."""
+    discovery, route = task_inputs(root, protocol, case, approval)
+    record["discovery"], record["discovery_reason"] = attempt(app.discover, discovery)
+    if discovered(record) is None:
+        return
+    selected = record["discovery"]
+    shared.offer_selected_guidance(discovery, route, selected)
+    record["decision"], record["decision_reason"] = attempt(
+        app.route,
+        {
+            "schema_version": "2",
+            "route_inputs": route,
+            "discovery_ref": {
+                key: selected["details"][key]
+                for key in ("discovery_id", "work_objective_id", "trace_digest")
+            },
+        },
+    )
+    decision = record["decision"]
+    if decision is None or decision["status"] != "ready":
+        return
+    for name in COMPARED:
+        if case["baseline_applicability"][name]:
+            baseline = shared.baseline_inputs(protocol, case, name, discovery, route, decision)
+            answer, reason = attempt(app.route, baseline)
+            record["baselines"][name] = {"decision": answer, "reason": reason}
+
+
+def not_ready(decision, reason):
+    """Why there is no ready route, or None if there is one."""
+    if decision is None:
+        return reason or NOT_REACHED
+    if decision["status"] == "ready":
+        return None
+    excluded = {reason for row in decision["details"]["exclusions"] for reason in row["reasons"]}
+    detail = decision.get("error_code") or ", ".join(sorted(excluded))
+    return decision["status"] + (": " + detail if detail else "")
+
+
+def configuration(decision):
+    plan = decision["execution_plan"]
+    return {
+        "model": plan["model_id"],
+        "effort": plan["native_effort"],
+        "guidance": sorted(
+            row["resource_id"] for row in plan["required_guidance"] + plan["optional_guidance"]
+        ),
+    }
+
+
+def task_summary(case, record):
+    """One task of the result, from its raw record; None is a task the study did not reach."""
+    record = record or {
+        "discovery": None,
+        "discovery_reason": None,
+        "decision": None,
+        "decision_reason": None,
+        "baselines": {},
+        "call_ids": [],
+    }
+    selected = discovered(record)
+    reason = None
+    if selected is None:
+        answer = record["discovery"]
+        reason = record["discovery_reason"] or NOT_REACHED
+        if answer is not None:
+            reason = answer["status"] + ": " + answer["details"]["termination_reason"]
+    why_not = (
+        "discovery did not complete"
+        if selected is None
+        else not_ready(record["decision"], record["decision_reason"])
+    )
+    chosen = configuration(record["decision"]) if why_not is None else None
+    baselines = {}
+    for name in case["baseline_applicability"]:
+        row = {"comparison": "not_compared", "reason": why_not, "configuration": None}
+        if not case["baseline_applicability"][name]:
+            row.update(
+                comparison="not_applicable", reason=case["previous_policy_inapplicable_reason"]
+            )
+        elif chosen is not None:
+            baseline = record["baselines"].get(name, {"decision": None, "reason": None})
+            row["reason"] = not_ready(baseline["decision"], baseline["reason"])
+            if row["reason"] is None:
+                row["configuration"] = configuration(baseline["decision"])
+                row["comparison"] = "same" if row["configuration"] == chosen else "different"
+        baselines[name] = row
+    return {
+        "case_id": case["id"],
+        "selected_guidance": selected,
+        "why_no_selection": reason,
+        "accepted": accepts(case, selected),
+        "unneeded_guidance": unneeded_guidance(case, selected),
+        "route_ready": why_not is None,
+        "why_not_ready": why_not,
+        "configuration": chosen,
+        "baselines": baselines,
+        "jev_calls": len(record["call_ids"]),
+    }
+
+
+def study_record(approval, protocol, artifacts, calls, decisions, stopped, finished_at_ms):
+    """study.json, all of it derived. The check of a record derives it again and compares."""
+    records = {record["case_id"]: record for record in decisions}
+    tasks = [task_summary(case, records.get(case["id"])) for case in protocol["cases"]]
+    marks = study_marks(
+        {task["case_id"]: task["selected_guidance"] for task in tasks},
+        protocol["cases"],
+        approval["pass_marks"],
+    )
+    tokens = [
+        (call["response"] or {"usage": {"input_tokens": None}})["usage"]["input_tokens"]
+        for call in calls.values()
+    ]
+    known = None if None in tokens else sum(tokens)
+    return {
+        "schema_version": 1,
+        "kind": "jev_only_study",
+        "study_id": approval["study_id"],
+        "approval_digest": canonical_digest(approval),
+        "protocol_digest": approval["protocol_digest"],
+        "source_digest": approval["source_digest"],
+        "artifacts": artifacts,
+        "stopped": stopped,
+        "finished_at_ms": finished_at_ms,
+        "jev": {
+            "calls": len(calls),
+            "reserved_microusd": sum(call["reserved_microusd"] for call in calls.values()),
+            "input_tokens": known,
+            "cost_usd": None
+            if known is None
+            else format(known * Decimal(approval["judgment"]["input_rate"]) / 1_000_000, "f"),
+        },
+        "tasks": tasks,
+        "configuration_against_baselines": {
+            name: {
+                value: sum(task["baselines"][name]["comparison"] == value for task in tasks)
+                for value in ("same", "different", "not_compared", "not_applicable")
+            }
+            for name in protocol["baselines"]
+        },
+        "marks": marks,
+        "bad_methods": {
+            name: verdict(rows)
+            for name, rows in bad_methods(protocol, approval["pass_marks"]).items()
+        },
+        "verdict": verdict(marks, stopped),
+        "judgment_receipts": "owner_signature_only",
+        "does_not_show": DOES_NOT_SHOW,
+    }
+
+
+def run_study(root=ROOT, *, credential):
+    """Spend an approval once. Returns the study's directory."""
+    approval, protocol = trusted_approval(root), shared.read_protocol(root)
+    errors = validation_blockers(approval, protocol, root)
+    if errors:
+        # Before a credential is read, a directory is made or a request is sent.
+        raise ValueError("; ".join(errors))
+    begins, observed_clock = milliseconds(approval["starts_at"]), [0]
+
+    def allowed(_):
+        now = int(time.time() * 1000)
+        if now < observed_clock[0]:
+            return False
+        observed_clock[0] = now
+        return (
+            begins <= now < milliseconds(approval["expires_at"])
+            and trusted_approval(root) == approval
+        )
+
+    if not allowed(None):
+        raise ValueError("the approval has not started or has ended")
+    shared.require_credential("judgment", credential)
+    directory = root / "evidence/EXPERIMENT/studies" / approval["study_id"]
+    directory.mkdir(parents=True, exist_ok=False)  # A used approval is never resumed.
+    exposure = {
+        "approval": approval,
+        "protocol": protocol,
+        "exposed_at_ms": int(time.time() * 1000),
+    }
+    artifacts = {"exposure": shared.write_artifact(directory, "exposure.json", exposure)}
+    judge = StudyJudge(
+        directory / "judgments.db",
+        **judge_values(approval),
+        rate_revision=approval["judgment"]["rate_revision"],
+        credential=credential,
+        authorize=allowed,
+    )
+    app = Application(
+        SQLiteStorage(directory / "controller.db"), judgments=judge, discovery_judgments=judge
+    )
+    decisions: list[dict] = []
+    stopped: str | None = "interrupted"
+    try:
+        for case in protocol["cases"]:
+            try:
+                judge._allowed("discover")
+            except ContractError:
+                break
+            record = {
+                "case_id": case["id"],
+                "discovery": None,
+                "discovery_reason": None,
+                "decision": None,
+                "decision_reason": None,
+                "baselines": {},
+                "call_ids": [],
+            }
+            decisions.append(record)
+            before = set(judge.calls())
+            try:
+                run_task(app, root, protocol, case, approval, record)
+            finally:
+                record["call_ids"] = sorted(set(judge.calls()) - before)
+        stopped = judge.stopped
+    except Exception as error:  # noqa: BLE001 - what was bought is recorded whatever failed
+        # An error's text can hold a credential: only its type is kept.
+        stopped = "failed: " + type(error).__name__
+    finally:
+        calls = judge.calls()
+        artifacts["judgments"] = shared.write_artifact(
+            directory, "judgments.json", {"revision": judge.revision, "calls": calls}
+        )
+        artifacts["decisions"] = shared.write_artifact(directory, "decisions.json", decisions)
+        study = study_record(
+            approval, protocol, artifacts, calls, decisions, stopped, int(time.time() * 1000)
+        )
+        shared.write_artifact(directory, "study.json", study)
+    return directory
+
+
+def call_errors(approval, judgments):
+    """Check each Jev call against the approval, and the calls together against its limits."""
+    values, calls = judge_values(approval), judgments["calls"]
+    context, rate = values["context_tokens"], values["input_rate"]
+    reservation, errors = judgment_reservation(context, rate), []
+    if judgments["revision"] != judgment_revision(**values):
+        errors.append("the Jev calls were made under other values than the approval's")
+    for identity, call in calls.items():
+        completed = call["state"] == "completed"
+        if (
+            call["identity"] != identity
+            or call["configuration_digest"] != judgments["revision"]
+            or call["model"] != values["model"]
+            or call["reserved_microusd"] != reservation
+            or not (completed or call["state"] == "uncertain" and call["response"] is None)
+        ):
+            errors.append("a Jev call is not one of this study's")
+        if not completed:
+            continue
+        response, tokens = call["response"], call["response"]["usage"]["input_tokens"]
+        if response["model"] != values["model"] or type(response["answer"]) is not bool:
+            errors.append("a Jev call is not one of this study's")
+        if tokens is not None and (
+            type(tokens) is not int
+            or not 0 <= tokens <= context
+            or shared.metric(call["measurements"], "raw_token_cost")
+            != float(tokens * Decimal(rate) / 1_000_000)
+        ):
+            errors.append("a Jev call's cost does not follow from its tokens and the approved rate")
+    if (
+        len(calls) > values["max_calls"]
+        or len(calls) * reservation > values["total_spend_microusd"]
+    ):
+        errors.append("more Jev calls than the approval allows")
+    return sorted(set(errors))
+
+
+def time_errors(approval, exposed, finished, calls, now):
+    """Check the record's times against the approval, the clock and each other."""
+    begins, ends = milliseconds(approval["starts_at"]), milliseconds(approval["expires_at"])
+    if any(
+        type(call.get(key)) is not int
+        for call in calls.values()
+        for key in ("admitted_at_ms", "completed_at_ms")
+        if key == "admitted_at_ms" or call["state"] == "completed"
+    ):
+        return ["a Jev call does not hold its times"]
+    errors = []
+    if not begins <= exposed < ends:
+        errors.append("the study began outside the approval's time")
+    if not exposed <= finished <= now:
+        errors.append("the study ended before it began or later than the clock")
+    # A call without an answer has no end: any call after it overlaps it.
+    spans = sorted(
+        (call["admitted_at_ms"], call.get("completed_at_ms", ends)) for call in calls.values()
+    )
+    if any(not exposed <= admitted < ends or admitted > finished for admitted, _ in spans):
+        errors.append("a Jev call was made outside the study's time")
+    if any(
+        not call["admitted_at_ms"] <= call["completed_at_ms"] < ends
+        or call["completed_at_ms"] > finished
+        for call in calls.values()
+        if call["state"] == "completed"
+    ):
+        errors.append("a Jev call was answered outside the study's time")
+    if any(later < end for (_, end), (later, _) in pairwise(spans)):
+        errors.append("two Jev calls overlap: the study makes one at a time")
+    return errors
+
+
+def decision_errors(root, protocol, approval, decisions, stopped, calls):
+    """Check that the raw decisions are of this study's tasks, in its order and with its calls."""
+    errors = []
+    cases = protocol["cases"][: len(decisions)]
+    if [record["case_id"] for record in decisions] != [case["id"] for case in cases] or (
+        stopped is None and len(cases) != len(protocol["cases"])
+    ):
+        return ["the record does not hold this study's tasks"]
+    named = [identity for record in decisions for identity in record["call_ids"]]
+    if sorted(named) != sorted(calls):
+        errors.append("the tasks do not name each Jev call once")
+    models = {approval["candidates"][key]["model"] for key in ("fixed_default", "cheapest")}
+    for case, record in zip(cases, decisions, strict=True):
+        discovery, route = shared.inputs(root, protocol, case)
+        answers = [record["decision"], *(row["decision"] for row in record["baselines"].values())]
+        for answer in filter(None, answers):
+            parse_contract("RoutingDecision", answer)
+        if record["discovery"] is not None:
+            parse_contract("DiscoveryResult", record["discovery"])
+            if (
+                record["discovery"]["details"]["work_objective_id"]
+                != discovery["work_objective_id"]
+            ):
+                errors.append("a discovery is of another task")
+        ready = [answer for answer in answers if answer and answer["status"] == "ready"]
+        if any(
+            answer["details"]["task_id"] != route["request"]["task_id"]
+            or answer["execution_plan"]["model_id"] not in models
+            for answer in ready
+        ) or (
+            record["decision"] is not None
+            and (
+                discovered(record) is None
+                or record["decision"]["details"]["discovery_ref"]
+                != {
+                    key: record["discovery"]["details"][key]
+                    for key in ("discovery_id", "work_objective_id", "trace_digest")
+                }
+            )
+        ):
+            errors.append("a route is of another task, model or discovery")
+        applicable = {name for name in COMPARED if case["baseline_applicability"][name]}
+        due = applicable if not_ready(record["decision"], None) is None else set()
+        if (
+            not set(record["baselines"]) <= due
+            or stopped is None
+            and set(record["baselines"]) != due
+        ):
+            errors.append("a task does not hold its baselines")
+    return sorted(set(errors))
+
+
+def record_errors(directory, approval, protocol, root):
+    content = (directory / "study.json").read_bytes()
+    study = json.loads(content)
+    signature = directory / "study.json.sig"
+    errors = (
+        approvals.signature_errors(
+            approval["owner_public_key"], content, signature.read_text(encoding="utf-8")
+        )
+        if signature.is_file()
+        else [UNSIGNED]
+    )
+    if set(study["artifacts"]) != ARTIFACTS:
+        raise shared.StudyRefusal("the record does not name its three files")
+    files = {name: shared.read_artifact(directory, study["artifacts"][name]) for name in ARTIFACTS}
+    exposure, judgments, decisions = (files[k] for k in ("exposure", "judgments", "decisions"))
+    calls, stopped = judgments["calls"], study["stopped"]
+    exposed, finished = exposure["exposed_at_ms"], study["finished_at_ms"]
+    if exposure != {"approval": approval, "protocol": protocol, "exposed_at_ms": exposed}:
+        errors.append("the record is of another approval or protocol")
+    errors += call_errors(approval, judgments)
+    if any(type(value) is not int for value in (exposed, finished)):
+        raise shared.StudyRefusal("the study does not hold its times")
+    errors += time_errors(approval, exposed, finished, calls, int(time.time() * 1000))
+    errors += decision_errors(root, protocol, approval, decisions, stopped, calls)
+    if stopped is None and any(
+        call["state"] != "completed" or call["response"]["usage"]["input_tokens"] is None
+        for call in calls.values()
+    ):
+        errors.append("a Jev call of unknown cost did not stop the study")
+    derived = study_record(
+        approval, protocol, study["artifacts"], calls, decisions, stopped, finished
+    )
+    if canonical_digest(study) != canonical_digest(derived):
+        errors.append("the result does not follow from the record's files")
+    return errors
+
+
+def validate_study(directory, root=ROOT):
+    """Why a record is refused; empty if it is valid. A valid record can hold a failed study."""
+    approval, protocol = trusted_approval(root), shared.read_protocol(root)
+    errors = validation_blockers(approval, protocol, root)
+    if errors:
+        return errors
+    try:
+        return record_errors(directory, approval, protocol, root)
+    except shared.StudyRefusal as error:
+        return [str(error)]
+    except (
+        ArithmeticError, AttributeError, LookupError, OSError, RecursionError, TypeError, ValueError,
+    ) as error:  # fmt: skip
+        return ["the study record is missing or malformed: " + type(error).__name__]
+
+
+def readable(study):
+    """The result as text: a block for each task, then the baselines and the marks."""
+    lines = []
+    for task in study["tasks"]:
+        names, chosen = task["selected_guidance"], task["configuration"]
+        lines.append(f"{task['case_id']} ({task['jev_calls']} Jev calls)")
+        lines.append(
+            f"  no selection: {task['why_no_selection']}"
+            if names is None
+            else f"  selected: {', '.join(names) or 'nothing'}"
+            f" ({'accepted' if task['accepted'] else 'not accepted'};"
+            f" not needed: {', '.join(task['unneeded_guidance']) or 'nothing'})"
+        )
+        lines.append(
+            f"  no ready route: {task['why_not_ready']}"
+            if chosen is None
+            else f"  routed: {described(chosen)}"
+        )
+        for name, row in task["baselines"].items():
+            if row["comparison"] == "same":
+                lines.append(f"    same as {name}")
+            elif row["comparison"] == "different":
+                lines.append(f"    differs from {name}: {described(row['configuration'])}")
+            elif row["comparison"] == "not_compared" and chosen is not None:
+                lines.append(f"    not compared with {name}: {row['reason']}")
+    lines.append("Tasks whose configuration equals the baseline's, or differs from it:")
+    for name, counts in study["configuration_against_baselines"].items():
+        lines.append("  " + name + ": " + ", ".join(f"{v} {k}" for k, v in counts.items() if v))
+    for name, row in study["marks"].items():
+        limit = f"at least {row['at_least']}" if "at_least" in row else f"at most {row['at_most']}"
+        lines.append(
+            f"{name}: {row['tasks']} of {row['of']} tasks, {row['without_a_selection']} without a"
+            f" selection, needed {limit}: {row['mark']}"
+        )
+    lines.append(f"Study: {study['verdict']}; stopped: {study['stopped'] or 'no'}")
+    cost = study["jev"]["cost_usd"]
+    lines.append(
+        f"Jev: {study['jev']['calls']} calls, {'unknown cost' if cost is None else cost + ' USD'}"
+    )
+    lines.append("Proof of the Jev calls: the owner's signature alone")
+    lines.extend("Does not show " + text for text in study["does_not_show"])
+    return lines
+
+
+def described(value):
+    guidance = ", ".join(value["guidance"]) or "no guidance"
+    return f"{value['model']}, effort {value['effort'] or 'default'}, {guidance}"
+
+
+def main(arguments=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--run", action="store_true", help="spend the accepted approval, once")
+    action.add_argument("--check", type=Path, metavar="DIRECTORY", help="check a study's record")
+    args = parser.parse_args(arguments)
+    directory = args.check
+    if args.run:
+        try:
+            directory = run_study(credential=lambda: os.environ["TYPESAFE_API_KEY"])
+        except (ValueError, FileExistsError) as error:
+            print(f"refused: {error}")
+            return 1
+    errors = validate_study(directory)
+    valid = not errors
+    if valid or errors == [UNSIGNED]:
+        content = (directory / "study.json").read_bytes()
+        print("\n".join(readable(json.loads(content))))
+        print(f"{directory / 'study.json'}: SHA-256 {hashlib.sha256(content).hexdigest()}")
+        key = trusted_approval()["owner_public_key"]
+        print("The approval's key: " + approvals.fingerprint(key))
+    for error in errors:
+        print("refused: " + error)
+    print("valid" if valid else "blocked")
+    return int(not valid)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
