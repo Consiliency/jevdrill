@@ -46,6 +46,12 @@ JUDGMENT = {
 CANDIDATES = {"rate_revision", "context_tokens", "output_tokens", "fixed_default", "cheapest"}
 CANDIDATE = {"model", "input_rate", "output_rate", "completion_time_ms"}
 PASS_MARKS = {"minimum_accepted_tasks", "maximum_unneeded_tasks"}
+# What the owner decided on 2026-12-29. An approval may be stricter and not looser.
+MOST_CALLS = 768  # also the judge's own ceiling
+MOST_MICROUSD = 3_000_000
+LEAST_ACCEPTED = 10
+MOST_UNNEEDED = 1
+LOOSER = "a limit or mark is looser than the owner's of 2026-12-29"
 
 
 def _string(value):
@@ -127,7 +133,10 @@ def _time(value):
 
 
 def approval_errors(approval):
-    """Name each part of an approval that is missing, unknown or unusable. It judges no value."""
+    """Name each part of an approval that is missing, unknown or unusable.
+
+    Of the values it judges only those that the owner's decision of 2026-12-29 limits.
+    """
     if not isinstance(approval, dict) or set(approval) != FIELDS:
         return ["the approval does not have exactly its fields"]
     errors = []
@@ -152,11 +161,12 @@ def approval_errors(approval):
         or not _text(judgment["model"])
         or not _text(judgment["rate_revision"])
         or not all(_count(judgment[key]) for key in ("context_tokens", "max_calls"))
-        or judgment["max_calls"] > 768  # the judge's own ceiling, whatever is approved
         or not _count(judgment["spend_microusd"])
         or not _rate(judgment["input_rate"])
     ):
         errors.append("invalid Jev model, rate or limit")
+    elif judgment["max_calls"] > MOST_CALLS or judgment["spend_microusd"] > MOST_MICROUSD:
+        errors.append(LOOSER)
     elif _rate(judgment["output_rate"]) != 0:
         # Nothing limits the length of a Jev answer: only a free one has a highest price.
         errors.append("Jev's output must be free: its price has no upper bound")
@@ -194,6 +204,11 @@ def approval_errors(approval):
         or not all(_count(value, 0) for value in marks.values())
     ):
         errors.append("invalid pass marks")
+    elif (
+        marks["minimum_accepted_tasks"] < LEAST_ACCEPTED
+        or marks["maximum_unneeded_tasks"] > MOST_UNNEEDED
+    ):
+        errors.append(LOOSER)
     try:
         _public_key(approval["owner_public_key"])
     except ValueError:
