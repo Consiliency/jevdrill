@@ -589,6 +589,43 @@ class SQLiteStorage:
             )
         return changed.rowcount == 1
 
+    def collect_experiment_execution(
+        self,
+        scope: Mapping[str, str],
+        identity: str,
+        previous: Mapping[str, Any],
+        following: Mapping[str, Any],
+    ) -> bool:
+        """Write the results of a finished run that is stored as `cancel_pending`.
+
+        An opt-out and an `experiment` `cancel` leave such a run's row as it is, so the comparison
+        with `previous` misses both: they are looked for here, in the transaction of the write.
+        """
+        pair = self._task_scope(scope)
+        with self._connect(True) as connection:
+            if (
+                not self._context_current(connection, pair, identity)
+                or connection.execute(
+                    "SELECT 1 FROM experiment_proposals WHERE scope=? AND identity=?"
+                    " AND json_extract(payload,'$.experiment.experiment_state')='proposed'",
+                    (pair, identity),
+                ).fetchone()
+                is None
+            ):
+                return False
+            changed = connection.execute(
+                "UPDATE experiment_executions SET status=?,payload=?"
+                " WHERE scope=? AND identity=? AND payload=?",
+                (
+                    following["record"]["execution_status"],
+                    self._encode(following),
+                    pair,
+                    identity,
+                    self._encode(previous),
+                ),
+            )
+        return changed.rowcount == 1
+
     @staticmethod
     def _cancel_experiment(
         connection: sqlite3.Connection,

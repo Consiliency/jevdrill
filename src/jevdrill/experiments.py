@@ -19,7 +19,8 @@ class ExperimentRunner(Protocol):
     """Trusted host adapter. Methods are bounded; start is never automatically retried.
 
     The host enforces the persisted deadline and limits, and cancellation creates
-    a durable tombstone even if it arrives before start. Poll cannot start work.
+    a durable tombstone even if it arrives before start. Poll cannot start work, and is
+    asked once more before the cancel when the run is paused or its deadline has passed.
     Readiness checks the actual context, plans, isolation and whole-run cost bound.
     """
 
@@ -91,12 +92,13 @@ class Experiments:
         experiment: Mapping[str, Any],
         background: bool,
         deadline: int,
+        check_switch: bool = True,
     ) -> dict[str, Any]:
         source = self.authority(scope) if self.authority else None
         if source is None:
             raise ContractError("experiment_authority_unavailable")
         authority = parse_contract("ExperimentAuthorization", source).payload()
-        if (
+        if check_switch and (
             self.settings is None
             or not parse_contract("Settings", self.settings(scope)).payload()["experiment_enabled"]
         ):
@@ -350,7 +352,7 @@ class Experiments:
         record, experiment = job["record"], job["experiment"]
         reasons: list[str] = []
         following = copy.deepcopy(job)
-        starting, polling, concurrency = False, False, 0
+        starting, polling, collecting, concurrency = False, False, False, 0
         now = self.clock()
         if record["execution_status"] != "cancel_pending":
             try:
@@ -383,6 +385,12 @@ class Experiments:
                     else "experiment_host_unavailable"
                 )
                 following["record"]["execution_status"] = "cancel_pending"
+                # Only a pause, which is the setting turned off, and a passed deadline. A clock
+                # that went back has the deadline's reason and does not show that it passed.
+                collecting = record["execution_status"] == "running" and (
+                    reasons == ["experiment_settings_disabled"]
+                    or now >= max(record["deadline_ms"], record["observed_at_ms"])
+                )
         following["record"]["observed_at_ms"] = max(now, record["observed_at_ms"])
         written = False
         if starting:
@@ -402,6 +410,10 @@ class Experiments:
             )
         if self.runner is None:
             return self._result(following, "experiment_runner_unavailable")
+        if collecting:
+            collected = self._collect(scope, identity, following, record, reasons)
+            if collected is not None:
+                return collected
         try:
             if following["record"]["execution_status"] == "cancel_pending":
                 receipt = self._ask(self.runner.cancel, copy.deepcopy(record))
@@ -448,6 +460,46 @@ class Experiments:
                 self.storage.experiment_execution(scope, identity), "experiment_host_unavailable"
             )
 
+    def _collect(
+        self,
+        scope: Mapping[str, str],
+        identity: str,
+        job: dict[str, Any],
+        asked: Mapping[str, Any],
+        reasons: list[str],
+    ) -> dict[str, Any] | None:
+        """Ask once for the receipt of a run that finished before its pause or its deadline.
+
+        `job` is stored as `cancel_pending` before this, so no later call collects, and a call
+        that ends in here leaves the run to be canceled. None: the caller cancels it now.
+        """
+        experiment, record = job["experiment"], job["record"]
+        try:
+            # The pause or the deadline was found first and may hide any of these.
+            if (
+                self.runner is None
+                or experiment is None
+                or self.storage.is_deleted(scope, record["task_id"])
+                or not self.storage.experiment_context_current(scope, identity)
+            ):
+                return None
+            authority = self._authorization(
+                scope, experiment, job["background"], record["deadline_ms"], check_switch=False
+            )
+            if canonical_digest(authority) != record["authorization_digest"]:
+                return None
+            answer = self._ask(self.runner.poll, copy.deepcopy(asked))
+            receipt = parse_contract("ExperimentHostReceipt", answer).payload()
+        except Exception:  # noqa: BLE001
+            # Whatever fails in the lookups or the poll, the run must still be canceled.
+            return None
+        if not receipt["cleanup_verified"]:
+            return None
+        try:
+            return self._receipt(scope, identity, job, receipt, reasons, collecting=True)
+        except ContractError, OSError:
+            return None
+
     def _receipt(
         self,
         scope: Mapping[str, str],
@@ -456,6 +508,7 @@ class Experiments:
         payload: Mapping[str, Any],
         reasons: list[str],
         polling: bool = False,
+        collecting: bool = False,
     ) -> dict[str, Any]:
         receipt = parse_contract("ExperimentHostReceipt", payload).payload()
         record, experiment = job["record"], job["experiment"]
@@ -501,7 +554,7 @@ class Experiments:
         if receipt["cleanup_verified"]:
             following["record"]["execution_status"] = (
                 "canceled"
-                if record["execution_status"] == "cancel_pending"
+                if record["execution_status"] == "cancel_pending" and not collecting
                 else "completed"
                 if receipt["host_status"] == "completed"
                 else "incomplete"
@@ -512,7 +565,10 @@ class Experiments:
             # A deletion removed the comparison and the cancel is done: nothing is bound to these
             # any more (#212).
             following["record"].update(task_id=NIL_TASK_ID, experiment_digest=NIL_EXPERIMENT_DIGEST)
-        if not self.storage.update_experiment_execution(scope, identity, job, following):
+        if collecting:
+            if not self.storage.collect_experiment_execution(scope, identity, job, following):
+                raise ContractError("experiment_concurrent_update")
+        elif not self.storage.update_experiment_execution(scope, identity, job, following):
             return self._result(
                 self.storage.experiment_execution(scope, identity), "experiment_concurrent_update"
             )
