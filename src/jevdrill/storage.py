@@ -32,10 +32,56 @@ FIRST_LAYOUT = {
     "tombstones": ("scope", "task_id"),
     "deleted_tasks": ("scope", "task_id"),
 }
+# Every table that opening a store makes. One was added without a new version, so the version alone
+# does not show that a store is current.
+CURRENT_TABLES = frozenset(
+    {
+        "experiment_proposals",
+        "experiment_occurrences",
+        "experiment_requests",
+        "experiment_executions",
+        "experiment_clock",
+        "experiment_recovery_blocks",
+        "policy_records",
+        "policy_exposures",
+        "policy_uses",
+        "policy_studies",
+        "experiment_lineage",
+        "policy_dependencies",
+        "policy_support",
+        "tasks",
+        "decisions_v1",
+        "retries",
+        "events_v1",
+        "artifacts",
+        "notices",
+        "policy_validation",
+        "discovery_objectives",
+        "discoveries",
+        "discovery_rounds",
+        "discovery_calls",
+        "learning_context",
+        "learning_evidence",
+        "analysis_clock",
+        "task_learning_policy",
+        "objective_history",
+        "learning_dependencies",
+        "recovered_discovery_metadata",
+        "maintenance_control",
+        "artifact_lifecycle",
+        "discovery_content_artifacts",
+        "lifecycle_notices",
+        "shared_record_key",
+    }
+)
 
 
 class NotAStore(sqlite3.DatabaseError):
     """The file is an SQLite database, but not a jevdrill store, so it is left as it is."""
+
+
+class StoreOfEarlierVersion(sqlite3.DatabaseError):
+    """The store must be upgraded before it is read, and this opening may not, so it is left."""
 
 
 def _open_private(path: str, flags: int) -> int:
@@ -79,7 +125,11 @@ def _same_file(one: str, other: str) -> bool:
 
 
 class SQLiteStorage:
-    def __init__(self, path: Path, deadline: float | None = None) -> None:
+    def __init__(self, path: Path, deadline: float | None = None, *, upgrade: bool = True) -> None:
+        """Open the store at `path`, or make one of a missing or empty file.
+
+        Without `upgrade`, a store of an earlier version is refused and left as it is.
+        """
         self.deadline = deadline
         self._remaining()
         # Resolved once, so that everything beside the store stands beside the file itself,
@@ -98,6 +148,7 @@ class SQLiteStorage:
             os.close(os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600))
         except OSError:
             pass  # SQLite reports an unusable path, as before.
+        self._look(upgrade)
         self._initialize()
         self._initialize_discovery()
         self._initialize_learning()
@@ -852,8 +903,10 @@ class SQLiteStorage:
             connection.close()
 
     @staticmethod
-    def _require_store(connection: sqlite3.Connection) -> int:
+    def _require_store(connection: sqlite3.Connection, upgrade: bool = True) -> int:
         """Give the version of the store, or 0 for an empty file; raise for any other file.
+
+        Without `upgrade`, raise for a store of an earlier version too.
 
         Called in a transaction, so that the version and the tables are of one moment.
         """
@@ -889,10 +942,14 @@ class SQLiteStorage:
             )
         if not known:
             raise NotAStore("the file is not a jevdrill store")
+        if not upgrade and tables and (version < 4 or not tables.keys() >= CURRENT_TABLES):
+            raise StoreOfEarlierVersion("the store is of an earlier version")
         return version
 
-    def _look(self) -> None:
+    def _look(self, upgrade: bool) -> None:
         """Require a store or an empty file before the log mode is set (#299).
+
+        Without `upgrade`, require a store of the current version or an empty file.
 
         SQLite itself first rolls back a transaction that the file's program left unfinished:
         until then nobody can tell what the file holds.
@@ -902,7 +959,7 @@ class SQLiteStorage:
                 # The last connection to close would write this log back into the file.
                 connection.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
             connection.execute("BEGIN")
-            self._require_store(connection)
+            self._require_store(connection, upgrade)
 
     def _tighten_store(self) -> None:
         """Make an older store private: the file, its log files and its folders of kept material.
@@ -926,7 +983,6 @@ class SQLiteStorage:
                 _tighten(folder, stat.S_IFDIR, 0o700)
 
     def _initialize(self) -> None:
-        self._look()
         with self._connect() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
         with self._connect(True) as connection:

@@ -1629,7 +1629,7 @@ def run_comparison(
         if request["action"] == "show":
             if not same_file(path, path, deadline=deadline):
                 return _experiment_run_result(None, "experiment_not_found")
-            experiments = Experiments(SQLiteStorage(path, deadline))
+            experiments = Experiments(SQLiteStorage(path, deadline, upgrade=False))
         else:
             try:
                 local = _experiment_run_file(folder, deadline)

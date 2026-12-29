@@ -37,6 +37,7 @@ from tests.experiments.test_execution import Host, seed_task
 from tests.experiments.test_runner_process import (
     python_program as python_program,  # noqa: PLC0414
 )
+from tests.storage.test_store_recognition import FIRST_LAYOUT, as_version, ended, write
 
 ROOT = Path(__file__).resolve().parents[2]
 STAND_IN = Path(__file__).with_name("experiment_runner_stand_in.py")
@@ -839,6 +840,90 @@ def test_exit_2_for_a_store_of_a_later_version(world, command):
     for action in (*ACTIONS, "show"):
         assert command(world.request(action)) == (2, INVALID, "")
     assert not world.marker.exists()
+
+
+def files(folder):
+    """Every entry with its mode and bytes. Call it only while no connection is open."""
+    return {
+        str(item.relative_to(folder)): (item.stat().st_mode, item.is_file() and item.read_bytes())
+        for item in folder.rglob("*")
+    }
+
+
+OLDER = ["first", 1, 2, 3, "4 without a table"]
+
+
+def make_older(path, kind, unfinished):
+    """Turn a store of the current version into an older one."""
+    if kind == "first":
+        path.unlink()
+        (ended if unfinished else write)(
+            path, *(["PRAGMA journal_mode = WAL"] if unfinished else []), *FIRST_LAYOUT.values()
+        )
+    elif kind == "4 without a table":  # The one table that was added within version 4.
+        (ended if unfinished else write)(path, "DROP TABLE shared_record_key")
+    else:
+        as_version(path, kind, unfinished)
+    path.chmod(0o644)  # An opening that goes on takes the wider mode away.
+
+
+@pytest.mark.parametrize("kind", OLDER)
+def test_exit_4_for_show_of_an_older_store_which_is_left_as_it_was(world, command, kind):
+    world.put("running")
+    make_older(world.path, kind, False)
+    before = files(world.path.parent)
+    code, body, errors = command(world.request("show"))
+    assert files(world.path.parent) == before
+    assert (code, body) == (4, STORAGE_FAILURE)
+    assert failure_class(errors) == "StoreOfEarlierVersion"
+
+
+@pytest.mark.parametrize("kind", OLDER)
+def test_show_of_an_older_store_leaves_an_unfinished_log(world, command, kind):
+    """The log's rows stay in the log. SQLite may make or renew its index of it, the `-shm` file."""
+    make_older(world.path, kind, True)
+    before = files(world.path.parent)
+    code, body, _ = command(world.request("show"))
+    after = files(world.path.parent)
+    index = f"{world.path.name}-shm"
+    assert before.keys() <= after.keys() <= {*before, index}
+    assert before[f"{world.path.name}-wal"][1]
+    assert all(after[name] == before[name] for name in before if name != index)
+    assert (code, body) == (4, STORAGE_FAILURE)
+
+
+@pytest.mark.parametrize("kind", OLDER)
+def test_show_works_once_another_command_has_opened_the_older_store(
+    world, command, monkeypatch, capfd, kind
+):
+    record = world.put("running")
+    make_older(world.path, kind, False)
+    assert command(world.request("show"))[0] == 4
+    monkeypatch.setattr(cli, "_STARTED", time.monotonic())
+    options = ["--decision-id", str(uuid4()), "--scope", json.dumps(world.scope)]
+    assert cli.main(["--storage", str(world.path), "inspect", *options]) == 0
+    assert json.loads(capfd.readouterr().out)["status"] == "not_found"
+    code, body, errors = command(world.request("show"))
+    assert (code, errors) == (0, "")
+    kept = kind in (3, "4 without a table")  # The others had no table for runs.
+    assert body["record"] == (record if kept else None)
+    assert body["reasons"] == ([] if kept else ["experiment_not_found"])
+
+
+def test_show_of_a_current_store_with_an_unfinished_log_answers_it(world, command):
+    record = world.put("running")
+    ended(world.path, "CREATE TABLE more (x)")
+    code, body, errors = command(world.request("show"))
+    assert (code, body["record"], errors) == (0, record, "")
+
+
+def test_show_makes_a_store_of_an_empty_file(world, command):
+    path = world.directory / "empty.sqlite3"
+    path.touch()
+    code, body, errors = command(world.request("show"), storage=path)
+    assert (code, body["reasons"], errors) == (0, ["experiment_not_found"], "")
+    with closing(sqlite3.connect(path)) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
 
 
 @pytest.mark.parametrize("step", ["prepare", "poll"])
