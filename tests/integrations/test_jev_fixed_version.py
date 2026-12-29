@@ -10,14 +10,17 @@ import uuid
 from http.server import BaseHTTPRequestHandler
 
 import pytest
+from baml_bridge.errors import BamlError
+from baml_bridge.typemap import BamlClassInstance
 
 import baml_sdk as sdk
 from jevdrill.application import Application
-from jevdrill.contracts import ContractError
+from jevdrill.contracts import ContractError, canonical_digest
 from jevdrill.discovery import initial_state, next_question, replay_trace
 from jevdrill.integrations import jev
 from jevdrill.integrations.jev import DiscoveryJevAdapter, JevAdapter
 from jevdrill.storage import SQLiteStorage
+from tests.application.test_discovery_application import linked
 from tests.application.test_route_integration import inputs, policy
 from tests.loopback import ThreadingLoopbackHTTPServer
 
@@ -36,8 +39,9 @@ def provider(monkeypatch):
         "answers": {"result": {"type": "noul", "noul": 0.9}},
         "usage": {"input_tokens": 123},
         "status": 200,
-        "delay": 0,
+        "hold": False,
         "started": threading.Event(),
+        "release": threading.Event(),
     }
 
     class Handler(BaseHTTPRequestHandler):
@@ -50,7 +54,8 @@ def provider(monkeypatch):
             observed["requests"].append(body)
             observed["keys"].append(KEY in sent)
             observed["started"].set()
-            time.sleep(observed["delay"])
+            if observed["hold"]:
+                observed["release"].wait(120)
             # Another version than the one asked for: nothing here may trust or copy it. The
             # refusal repeats the credential, as a careless provider could.
             answer = {"model": "jev-9.9.9", "answers": observed["answers"]}
@@ -76,6 +81,7 @@ def provider(monkeypatch):
     monkeypatch.setattr(jev, "ObserveDiscoveryOption", sdk.MockObserveDiscoveryOption_sync)
     monkeypatch.setattr(jev, "JEV_BASE_URL", observed["url"], raising=False)
     yield observed
+    observed["release"].set()
     server.shutdown()
     server.server_close()
     thread.join()
@@ -267,6 +273,25 @@ def test_a_stored_discovery_is_not_reused_for_the_other_version(
     assert {body["model"] for body in provider["requests"][sent:]} == {second}
 
 
+@pytest.mark.usefixtures("still_clock")
+@pytest.mark.parametrize("first, second", [NAMES, NAMES[::-1]])
+def test_a_route_accepts_a_linked_discovery_of_the_other_version(
+    tmp_path, provider, discovery_inputs, first, second
+):
+    # The caller names this discovery, so it is used and not looked up.
+    app = Application(SQLiteStorage(tmp_path / "route.db"))
+    discovery_inputs["judgment_policy"]["model_revision"] = first
+    wrapper = linked(discovery_inputs, app.discover(discovery_inputs))
+    wrapper["route_inputs"]["judgment_policy"] = policy() | {"model_revision": second}
+    wrapper["route_inputs"]["inventory"]["candidates"][0]["quality_sufficient"] = None
+    sent = len(provider["requests"])
+    result = app.route(wrapper)
+    assert result["status"] == "ready"
+    assert result["details"]["discovery_ref"] == wrapper["discovery_ref"]
+    assert {body["model"] for body in provider["requests"][:sent]} == {first}
+    assert {body["model"] for body in provider["requests"][sent:]} == {second}
+
+
 # Refusals
 
 
@@ -298,6 +323,63 @@ def test_an_injected_judge_still_means_latest_unless_it_names_a_version(
     discovery_inputs["judgment_policy"]["model_revision"] = FIXED
     assert app.discover(discovery_inputs)["status"] == "discovery_failed"
     assert not discovery_observer.calls and not provider["requests"]
+
+
+class SetAfter(JevAdapter):
+    def __init__(self, named, name):
+        super().__init__(named)
+        self.model_revision = name
+
+
+class SetBefore(JevAdapter):
+    def __init__(self, named, name):
+        self.model_revision = name
+        super().__init__(named)
+
+
+@pytest.mark.parametrize("adapter", [SetAfter, SetBefore])
+def test_a_host_subclass_may_set_its_own_version(tmp_path, provider, monkeypatch, adapter):
+    judged = adapter(policy(), "host-model")
+    assert judged.model_revision == "host-model"
+    # The name is what `Application` compares; what is sent stays what the policy names.
+    judged.judge("synthetic", (CANDIDATE,), time.monotonic() + 30)
+    assert [body["model"] for body in provider["requests"]] == ["jev-latest"]
+
+    def judge_as_host(self, task, candidates, deadline):
+        return {
+            "schema_version": "1",
+            "function_revision": "JudgeCandidate-v2",
+            "model_revision": self.model_revision,
+            "candidate_digest": canonical_digest(list(candidates)),
+            "judgments": {row["candidate_id"]: True for row in candidates},
+            "measurements": [],
+        }
+
+    monkeypatch.setattr(adapter, "judge", judge_as_host, raising=False)
+    app = Application(SQLiteStorage(tmp_path / "route.db"), judgments=judged)
+    assert app.route(route_inputs("host-model"))["status"] == "ready"
+    assert app.route(route_inputs("jev-latest", "other"))["status"] != "ready"
+
+
+def test_a_host_subclass_for_discovery_may_set_its_own_version(provider, discovery_inputs):
+    class Named(DiscoveryJevAdapter):
+        def __init__(self, named):
+            super().__init__(named)
+            self.model_revision = "host-model"
+
+    adapter = Named(discovery_inputs["judgment_policy"])
+    question = next_question(initial_state(discovery_inputs, discovery_inputs["limits"]))
+    option = question["options"][0]
+    task, offered, _ = adapter.prepare_option("objective", "context", question, option)
+    adapter.observe_option(
+        task,
+        offered,
+        question["question_digest"],
+        option["option_id"],
+        time.monotonic() + 30,
+    )
+    assert adapter.model_revision == "host-model"
+    assert [body["model"] for body in provider["requests"]] == ["jev-latest"]
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -395,13 +477,18 @@ def test_partial_usage_is_recorded_alike(provider, name, usage):
 
 @pytest.mark.parametrize("name", NAMES)
 def test_a_time_limit_ends_the_call(provider, discovery_inputs, name):
-    provider["delay"] = 6
-    start = time.monotonic()
+    # The first call in a process also pays for the bridge's start, so it is made without a
+    # tight limit. The stand-in then holds every answer until this test is over: a call that
+    # returns was cut off by its own limit, however slow the machine is.
+    judge(name)
+    observe(discovery_inputs, name)
+    provider["requests"].clear()
+    provider["hold"] = True
     with pytest.raises(ContractError):
-        judge(name, seconds=0.3)
-    record, _ = observe(discovery_inputs, name, seconds=0.3)
+        judge(name, seconds=2)
+    record, _ = observe(discovery_inputs, name, seconds=2)
     assert record["judgments"] == {}
-    assert time.monotonic() - start < 5
+    assert not provider["release"].is_set()
     # Both calls were made and cut off, not refused beforehand.
     assert [body["model"] for body in provider["requests"]] == [name, name]
     with pytest.raises(ContractError, match="deadline expired"):
@@ -415,17 +502,18 @@ def test_a_time_limit_ends_the_call(provider, discovery_inputs, name):
     "function", ["development_task_judgment", "development_discovery_judgment"]
 )
 def test_cancelling_the_fixed_call_ends_it(provider, function):
-    provider["delay"] = 6
+    provider["hold"] = True
 
     async def run():
-        call = getattr(sdk, function)("t", "o", FIXED, KEY, provider["url"], 30_000, None)
+        # The call's own limit is far off, so that it cannot end a cancel that waits.
+        call = getattr(sdk, function)("t", "o", FIXED, KEY, provider["url"], 90_000, None)
         task = asyncio.create_task(call)
-        assert await asyncio.to_thread(provider["started"].wait, 2)
+        assert await asyncio.to_thread(provider["started"].wait, 30)
         start = time.monotonic()
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-        assert time.monotonic() - start < 5
+        assert time.monotonic() - start < 30
 
     asyncio.run(run())
 
@@ -465,6 +553,43 @@ def test_a_provider_that_repeats_the_credential_puts_it_in_no_error(
     assert record["judgments"] == {}
     assert KEY not in json.dumps(record)
     assert KEY not in "".join(repr(event) for event in events)
+
+
+def test_a_failure_names_its_kind_and_nothing_of_the_provider(provider):
+    kinds = {}
+    for status in (400, 401, 429, 500):
+        provider["status"] = status
+        with pytest.raises(ContractError) as failed:
+            judge(FIXED)
+        kinds[status] = str(failed.value.__cause__)
+    provider["status"], provider["answers"] = 200, {}
+    with pytest.raises(ContractError) as failed:
+        judge(FIXED)
+    kinds["answer"] = str(failed.value.__cause__)
+    provider["hold"] = True
+    with pytest.raises(ContractError) as failed:
+        judge(FIXED, seconds=2)
+    kinds["time"] = str(failed.value.__cause__)
+    assert kinds == {
+        400: "InvalidRequest",
+        401: "InvalidRequest",
+        429: "RateLimited",
+        500: "NetworkFailure",
+        "answer": "ParseFailed",
+        "time": "Timeout",
+    }
+
+
+def test_a_failure_of_a_class_outside_the_sdk_is_not_named(monkeypatch):
+    # BAML can make a class at run time. Its name is not from our source, so it is not shown.
+    def refuse(*args):
+        raise BamlError(BamlClassInstance("made." + KEY, {}), class_name="made." + KEY)
+
+    monkeypatch.setenv("TYPESAFE_API_KEY", KEY)
+    monkeypatch.setattr(jev, "development_task_judgment", refuse)
+    with pytest.raises(ContractError) as failed:
+        judge(FIXED)
+    assert str(failed.value.__cause__) == "BamlError"
 
 
 @pytest.mark.usefixtures("still_clock")

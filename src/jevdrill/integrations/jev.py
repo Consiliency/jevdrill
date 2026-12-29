@@ -63,6 +63,10 @@ JUDGMENT_CANDIDATE_FIELDS = frozenset(
 )
 
 
+# This binds the templates of `jev-latest` alone, and the route cache binds this. The calls of a
+# fixed version use `development_task_judgment` and `development_discovery_judgment`, whose
+# templates are the same today. So a change to `baml_src/development.baml` now also changes the
+# product: keep its templates equal to those of `jev-latest`, or bind them here too.
 def judgment_template_binding() -> dict[str, Any]:
     return {
         "function_revision": JUDGMENT_FUNCTION_REVISION,
@@ -87,8 +91,14 @@ def development_judgment_template_binding(model: str = "jev-1.13.0") -> dict[str
     }
 
 
-class _FixedCallFailed(Exception):
-    """A call of a fixed version failed; the text is ours and holds nothing of the provider's."""
+class _CallFailed(Exception):
+    """A judgment call failed; the text is ours and holds nothing of the provider's."""
+
+
+def _failure_kind(error: BamlError) -> str:
+    """Name the generated class of what BAML threw, and never a class made at run time."""
+    kind = type(error.value)
+    return kind.__name__ if kind.__module__.partition(".")[0] == "baml_sdk" else "BamlError"
 
 
 def _call_fixed(
@@ -102,7 +112,7 @@ def _call_fixed(
     # BAML reads the credential itself for `jev-latest`, and takes it as an argument here. It is
     # passed on without a local name, so that no traceback of ours keeps it.
     if not os.environ.get("TYPESAFE_API_KEY", "").strip():
-        raise _FixedCallFailed("TYPESAFE_API_KEY is not set")
+        raise _CallFailed("TYPESAFE_API_KEY is not set")
     try:
         return call(
             task,
@@ -114,13 +124,31 @@ def _call_fixed(
             observe,
         )
     except BamlError as error:
-        kind = type(error).__name__
+        kind = _failure_kind(error)
     # Raised outside the handler: BAML's error can hold the provider's answer, which can repeat
     # the credential, and its traceback holds the arguments.
-    raise _FixedCallFailed(kind)
+    raise _CallFailed(kind)
 
 
-class JevAdapter:
+class _NamesVersion:
+    """The version that `Application` compares with a request's: the policy's, unless a host's
+    subclass sets another. What is sent and recorded always follows the policy."""
+
+    policy: Mapping[str, Any] | None
+    _model_revision: str | None = None
+
+    @property
+    def model_revision(self) -> str:
+        if self._model_revision is not None:
+            return self._model_revision
+        return JEV_LATEST if self.policy is None else str(self.policy["model_revision"])
+
+    @model_revision.setter
+    def model_revision(self, value: str) -> None:
+        self._model_revision = value
+
+
+class JevAdapter(_NamesVersion):
     def __init__(
         self,
         policy: Mapping[str, Any] | None = None,
@@ -131,15 +159,12 @@ class JevAdapter:
         )
         self.on_event = on_event
 
-    @property
-    def model_revision(self) -> str:
-        return JEV_LATEST if self.policy is None else str(self.policy["model_revision"])
-
-    def _request_shape(self, task: str, row: Mapping[str, Any]) -> str:
+    @staticmethod
+    def _request_shape(task: str, row: Mapping[str, Any], model: str) -> str:
         offered = json.dumps(dict(row), sort_keys=True)
-        if self.model_revision == JEV_LATEST:
+        if model == JEV_LATEST:
             return candidate_request_shape(task, offered)
-        return development_task_request_shape(task, offered, self.model_revision)
+        return development_task_request_shape(task, offered, model)
 
     def bounded_candidates(
         self, task: str, candidates: tuple[Mapping[str, Any], ...]
@@ -149,7 +174,7 @@ class JevAdapter:
         remaining = self.policy["max_input_tokens"]
         selected = []
         for row in candidates[: min(self.policy["max_calls"], self.policy["max_candidates"])]:
-            tokens = len(self._request_shape(task, row).encode())
+            tokens = len(self._request_shape(task, row, self.policy["model_revision"]).encode())
             if tokens <= remaining:
                 selected.append(row)
                 remaining -= tokens
@@ -173,7 +198,7 @@ class JevAdapter:
             raise ContractError("judgment call budget exceeded")
         if len({row["candidate_id"] for row in candidates}) != len(candidates):
             raise ContractError("duplicate judgment candidate")
-        wires = [self._request_shape(task, row) for row in candidates]
+        wires = [self._request_shape(task, row, policy["model_revision"]) for row in candidates]
         token_bound = sum(len(wire.encode()) for wire in wires)
         if token_bound > policy["max_input_tokens"]:
             raise ContractError("judgment context budget exceeded")
@@ -255,7 +280,7 @@ class JevAdapter:
                         remaining,
                         observe,
                     )
-            except (BamlError, _FixedCallFailed) as error:
+            except (BamlError, _CallFailed) as error:
                 raise ContractError("provider judgment failed") from error
             if type(result) is not bool:
                 raise ContractError("invalid judgment scalar")
@@ -278,16 +303,14 @@ class JevAdapter:
         return dict(document.payload())
 
 
-class DiscoveryJevAdapter:
+class DiscoveryJevAdapter(_NamesVersion):
+    policy: Mapping[str, Any]
+
     def __init__(
         self, policy: Mapping[str, Any], on_event: Callable[[object], None] | None = None
     ) -> None:
         self.policy = parse_contract("DiscoveryJudgmentPolicy", policy).payload()
         self.on_event = on_event
-
-    @property
-    def model_revision(self) -> str:
-        return str(self.policy["model_revision"])
 
     def _authorize(self) -> None:
         policy = self.policy
@@ -341,8 +364,8 @@ class DiscoveryJevAdapter:
         )
         wire = (
             discovery_request_shape(task, offered)
-            if self.model_revision == JEV_LATEST
-            else development_discovery_request_shape(task, offered, self.model_revision)
+            if policy["model_revision"] == JEV_LATEST
+            else development_discovery_request_shape(task, offered, policy["model_revision"])
         )
         tokens = len(wire.encode())
         rates = policy["rates"]
@@ -391,18 +414,18 @@ class DiscoveryJevAdapter:
                     self.on_event(event)
 
         try:
-            if self.model_revision == JEV_LATEST:
+            if self.policy["model_revision"] == JEV_LATEST:
                 answer = ObserveDiscoveryOption(task, offered, remaining, observe)
             else:
                 answer = _call_fixed(
                     development_discovery_judgment,
                     task,
                     offered,
-                    self.model_revision,
+                    self.policy["model_revision"],
                     remaining,
                     observe,
                 )
-        except BamlError, _FixedCallFailed:
+        except BamlError, _CallFailed:
             answer = None
         if answer is not None and type(answer) is not bool:
             raise ContractError("invalid discovery judgment scalar")
