@@ -541,6 +541,14 @@ def test_a_task_that_needs_more_than_the_most_attempts_is_unknown(bench):
     assert record["marks"]["accepted_guidance"]["without_a_selection"] == 1
     assert bench.errors() == []
 
+    def misnamed(files, times):
+        task = files["decisions"][1]
+        task["routing_call_ids"].append(task["attempts"][-1]["call_ids"].pop())
+
+    # A task that selected nothing was not routed, so no call can be one of its routing.
+    bench.rewrite(misnamed)
+    assert bench.errors() == ["the stored Jev calls do not give the recorded choices of " + PAIR[1]]
+
 
 def test_the_most_attempts_are_enough_up_to_the_second_kept_back(bench):
     # 15 questions are the most that one of the 12 tasks needs. One attempt fewer is not enough.
