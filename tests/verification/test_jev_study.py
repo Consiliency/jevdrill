@@ -101,6 +101,9 @@ class Bench:
         # The product's 5 seconds, measured by a clock that only the stand-in moves: how fast the
         # machine is decides nothing. `answer_ms` is for a new answer, `store_ms` for any question.
         self.passed, self.answer_ms, self.store_ms = 0.0, 0, 0
+        # After every so many new answers to the second task's discovery, too little of the
+        # product's time is left for another call. None: never.
+        self.answers_in_time = None
         fixtures = root / "tests/contracts/fixtures"
         fixtures.mkdir(parents=True)
         for name in ("discovery.json", "route-application.json"):
@@ -140,6 +143,8 @@ class Bench:
         case = next(k for k, v in CASES.items() if text.startswith(v["task_prompt"]))
         self.requests.append((case, purpose))
         self.passed += self.answer_ms / 1000
+        if (case, purpose) == (PAIR[1], "discover") and self.answers_in_time:
+            self.passed += 0 if questions(self) % self.answers_in_time else 4
         answer = self.answer(case, purpose, json.loads(offered))
         body = {
             "model": request["model"],
@@ -492,13 +497,19 @@ def test_a_baseline_without_a_ready_route_is_recorded_and_the_study_goes_on(benc
     assert bench.errors() == []
 
 
-def at_octobers_speed(bench):
-    # An answer took about 285 ms in October, and the store about 90 ms for each question.
-    bench.answer_ms, bench.store_ms = 285, 90
+def questions(made, case=PAIR[1], purpose="discover"):
+    """How many questions the product asks for this in a run without a delay.
+
+    That is the product's to change: the tests of the second try take it from here.
+    """
+    return made.requests.count((case, purpose))
 
 
-def test_a_discovery_that_runs_out_of_time_is_tried_again_with_the_answers_it_has(bench):
-    at_octobers_speed(bench)
+def test_a_discovery_that_runs_out_of_time_is_tried_again_with_the_answers_it_has(
+    bench, pair_record
+):
+    needed = questions(pair_record)
+    bench.answers_in_time = needed - 1
     record = bench.run()
     first, second = record["tasks"]
     assert first["completed_in_the_first_5_seconds"] is True and first["discovery_attempts"] == 1
@@ -511,30 +522,28 @@ def test_a_discovery_that_runs_out_of_time_is_tried_again_with_the_answers_it_ha
         "of": 2,
     }
     assert record["stopped"] is None and record["verdict"] == "pass"
-    # The 15 questions of the second task were each asked of Jev once.
-    assert bench.requests.count((PAIR[1], "discover")) == 15
+    # Each question was asked of Jev once.
+    assert bench.requests == pair_record.requests
     assert record["jev"]["calls"] == len(bench.requests)
     raw = json.loads((bench.directory / "decisions.json").read_text())[1]["attempts"]
     assert [row["ran_out_of_time"] for row in raw] == [True, False]
-    assert [len(row["call_ids"]) for row in raw] == [11, 4]
+    assert [len(row["call_ids"]) for row in raw] == [needed - 1, 1]
     assert "in the first 5 seconds, which is all the product has: 1 of 2 tasks; ran out: 1;" in (
         "\n".join(study.readable(record))
     )
     assert bench.errors() == []
 
 
-def test_a_task_that_needs_more_than_the_most_attempts_is_unknown(bench):
-    def slow(case, purpose, offered):
-        # Two such answers fit in one attempt: ten in five, of the 15 that the task needs.
-        bench.passed += 2.4 if (case, purpose) == (PAIR[1], "discover") else 0
-        return suitable(case, purpose, offered)
-
-    bench.answer = slow
+def test_a_task_that_needs_more_than_the_most_attempts_is_unknown(bench, pair_record, monkeypatch):
+    # Every attempt gets one more answer, and the task needs more answers than there are attempts.
+    monkeypatch.setattr(study, "MOST_ATTEMPTS", 2)
+    assert questions(pair_record) > 2
+    bench.answers_in_time = 1
     record = bench.run()
     task = record["tasks"][1]
-    assert task["discovery_attempts"] == study.MOST_ATTEMPTS == 5
+    assert task["discovery_attempts"] == 2 == questions(bench)
     assert task["selected_guidance"] is None and task["accepted"] is None
-    assert task["why_no_selection"] == "ran out of the product's time in 5 attempts"
+    assert task["why_no_selection"] == "ran out of the product's time in 2 attempts"
     assert task["why_not_ready"] == "discovery did not complete"
     assert task["completed_in_the_first_5_seconds"] is False
     assert record["stopped"] is None and record["verdict"] == "unknown"
@@ -550,16 +559,19 @@ def test_a_task_that_needs_more_than_the_most_attempts_is_unknown(bench):
     assert bench.errors() == ["the stored Jev calls do not give the recorded choices of " + PAIR[1]]
 
 
-def test_the_most_attempts_are_enough_up_to_the_second_kept_back(bench):
-    # 15 questions are the most that one of the 12 tasks needs. One attempt fewer is not enough.
+def test_the_most_attempts_are_enough_up_to_the_second_kept_back(bench, pair_record):
+    # The slowest answers that are not cut off, and the store as slow as it was measured. How many
+    # of the attempts this takes depends on how many questions the product asks.
     bench.answer_ms, bench.store_ms = study.LEAST_CALL_MS, 90
     task = bench.run()["tasks"][1]
-    assert bench.requests.count((PAIR[1], "discover")) == 15
-    assert task["accepted"] and task["discovery_attempts"] == study.MOST_ATTEMPTS
+    assert task["accepted"] and task["discovery_attempts"] <= study.MOST_ATTEMPTS
+    assert bench.requests == pair_record.requests
 
 
 @pytest.mark.parametrize("ending", ["TimeoutError", "interrupted store"])
-def test_time_that_runs_out_after_the_last_answer_needs_no_new_call(bench, monkeypatch, ending):
+def test_time_that_runs_out_after_the_last_answer_needs_no_new_call(
+    bench, pair_record, monkeypatch, ending
+):
     commit, commits = storage.SQLiteStorage.commit_discovery, []
 
     def late(*args):
@@ -577,7 +589,7 @@ def test_time_that_runs_out_after_the_last_answer_needs_no_new_call(bench, monke
         record = bench.run()
     task = record["tasks"][0]
     assert task["discovery_attempts"] == 2 and task["accepted"]
-    assert bench.requests.count((PAIR[0], "discover")) == 6
+    assert bench.requests == pair_record.requests
     assert record["stopped"] is None and bench.errors() == []
 
 
@@ -596,15 +608,17 @@ def test_only_time_that_ran_out_is_a_reason_to_try_again(bench, monkeypatch):
 
 
 @pytest.mark.parametrize("ending", ["error", "limit", "withdrawn"])
-def test_a_second_try_keeps_every_limit_and_stop(bench, monkeypatch, ending):
-    at_octobers_speed(bench)
-    before = 10  # the first task's calls: 6 to discover, 4 to route it and its baselines
+def test_a_second_try_keeps_every_limit_and_stop(bench, pair_record, monkeypatch, ending):
+    # Every attempt gets one new answer. The study ends at the second attempt's or before it.
+    assert questions(pair_record) > 2
+    bench.answers_in_time = 1
+    before = pair_record.requests.index((PAIR[1], "discover"))  # the first task's calls
     accepted = study.trusted_approval
 
     def answer(case, purpose, offered):
-        if len(bench.requests) == before + 13 and ending == "error":
+        if len(bench.requests) == before + 2 and ending == "error":
             return "error"
-        if len(bench.requests) == before + 11 and ending == "withdrawn":
+        if len(bench.requests) == before + 1 and ending == "withdrawn":
             bench.passed += 5  # the approval ends with the first attempt's time
             withdrawn.append(None)
         return suitable(case, purpose, offered)
@@ -615,14 +629,16 @@ def test_a_second_try_keeps_every_limit_and_stop(bench, monkeypatch, ending):
     )
     bench.answer = answer
     if ending == "limit":
-        bench.approval["judgment"]["max_calls"] = before + 13
+        bench.approval["judgment"]["max_calls"] = before + 2
     record = bench.run()
     withdrawn.clear()
-    asked = [row for row in bench.requests if row == (PAIR[0], "route")]
-    assert len(asked) == 4 and len(bench.requests) == before + (11 if ending == "withdrawn" else 13)
+    calls = before + (1 if ending == "withdrawn" else 2)
+    assert bench.requests == pair_record.requests[:calls]
     reasons = {"error": "unknown_cost", "limit": "limit_reached", "withdrawn": "unknown_cost"}
     assert record["stopped"] == reasons[ending] and record["verdict"] == "unknown"
-    assert record["tasks"][1]["discovery_attempts"] == (1 if ending == "withdrawn" else 2)
+    # Only the third attempt needs the call that the limit refuses: the answers it has are free.
+    attempts = {"error": 2, "limit": 3, "withdrawn": 1}
+    assert record["tasks"][1]["discovery_attempts"] == attempts[ending]
     assert bench.errors() == []
 
 
@@ -638,8 +654,11 @@ def test_a_call_of_unknown_cost_stops_the_study(bench, fault):
     assert record["verdict"] == "unknown" and bench.errors() == []
 
 
-@pytest.mark.parametrize("first", [1, 8], ids=["discovery", "routing"])
-def test_a_child_process_that_does_not_start_stops_the_study(bench, monkeypatch, first):
+@pytest.mark.parametrize("purpose", ["discover", "route"])
+def test_a_child_process_that_does_not_start_stops_the_study(
+    bench, pair_record, monkeypatch, purpose
+):
+    first = 1 if purpose == "discover" else pair_record.requests.index((PAIR[0], "route")) + 2
     # The call is reserved by then, and the product goes on after an OSError.
     replaced, starts = bench.replaced_child(), []
 
@@ -908,12 +927,12 @@ def test_choices_need_exactly_their_own_calls(pair, change):
 
 @pytest.mark.parametrize("purposes", [{"discover", "route"}, {"discover"}, {"route"}])
 def test_choices_that_the_stored_answers_do_not_give_are_refused(pair, purposes):
-    def deny(files, times):
+    def reverse(files, times):
         for (_, purpose), call in zip(pair.requests, ordered(files), strict=True):
             if purpose in purposes:
-                call["response"]["answer"] = False
+                call["response"]["answer"] = not call["response"]["answer"]
 
-    pair.rewrite(deny)
+    pair.rewrite(reverse)
     assert pair.errors() == refused_choices(*PAIR)
 
 

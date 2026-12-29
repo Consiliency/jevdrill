@@ -1663,8 +1663,10 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   nothing, and refuses a record whose choices they do not give. An approval is
   used once in a checkout; nothing stops a copy of the tree from using it again.
 - **The product's 5 seconds, and the second try.** The product alone has 5
-  seconds for a discovery. In a stand-in run at 285 ms for each answer, about
-  October's speed, 11 of the 12 tasks did not complete in them. By the owner's
+  seconds for a discovery. In a stand-in run on 2026-12-29, with `src/` as at
+  commit `10edb2203` and 285 ms for each answer, about October's speed, 11 of
+  the 12 tasks did not complete in them. A version that asks other questions
+  needs another time. By the owner's
   decision of 2026-12-29 the study starts such a discovery again with the
   answers it already has, at most five times in all, and pays for no answered
   question twice. The marks count the last attempt's selection, and the result

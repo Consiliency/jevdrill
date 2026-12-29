@@ -60,10 +60,11 @@ ARTIFACTS = {"exposure", "judgments", "decisions"}
 # A call that is cut off has an unknown cost and ends the study: none starts with less time left.
 LEAST_CALL_MS = 1000
 # The product gives a discovery 5 seconds. One that runs out of them is started again, and the
-# answers it already has are given again without a call. The most questions one of the 12 tasks
-# needs is 15. Five attempts reach them all while an answer takes no longer than the second kept
-# back above, and the store no more than the 90 ms for each question that it was measured to take;
-# a slower answer can be cut off, and that stops the study in any case.
+# answers it already has are given again without a call. Measured on 2026-12-29, with src/ as at
+# 10edb2203: one of the 12 tasks needs up to 15 questions, and the store takes 90 ms for each. Five
+# attempts then reach them all while an answer takes no longer than the second kept back above; a
+# slower one can be cut off, and that stops the study in any case. A product that asks fewer
+# questions needs fewer attempts: an attempt that is not needed is not made.
 MOST_ATTEMPTS = 5
 DOES_NOT_SHOW = [
     "that the product alone selects this: it has 5 seconds for a discovery and no second try",
