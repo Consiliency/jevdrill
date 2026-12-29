@@ -427,3 +427,129 @@ def test_missing_usage_preserves_task_and_discovery_judgments_and_replays(judge,
         assert database.execute(
             "SELECT COUNT(*),SUM(reservation) FROM judgment_calls"
         ).fetchone() == (2, 5506)
+
+
+def restated(service, path, **changes):
+    """The same judge on a new store, with some of its values replaced."""
+    values = {
+        "scope": service.scope,
+        "authorization_revision": "synthetic-new-grant",
+        "max_calls": service.max_calls,
+        "total_spend_microusd": service.total_spend_microusd,
+        "deadline_ms": service.deadline_ms,
+        "credential": service.credential,
+        "authorize": service.authorize,
+        "base_url": service.url.geturl(),
+    }
+    return DevelopmentJudge(path, **values | changes)
+
+
+def test_the_judges_model_rate_and_context_are_the_ones_it_is_given(judge, tmp_path):
+    service, state, _ = judge
+    state["model"] = "jev-synthetic"
+    other = restated(
+        service,
+        tmp_path / "other.db",
+        model="jev-synthetic",
+        context_tokens=1000,
+        input_rate="2",
+        rate_revision="synthetic-rates",
+        total_spend_microusd=4000,
+    )
+    assert other.revision != service.revision
+    question = {"question_digest": "0" * 64, "level": "domain", "options": [{"option_id": "a"}]}
+    option = {"option_id": "a", "label": "a", "description": None, "feasible": True}
+    assert other.prepare_option("objective", "context", question, option)[2] == {
+        "input_tokens": 1000,
+        "output_tokens": 0,
+        "reserved_spend": "0.002",
+        "currency": "USD",
+    }
+    observed = other.observe_option("task", "option", "0" * 64, "a", time.monotonic() + 30)
+    judged = other.judge("task", ({"candidate_id": "one"},), time.monotonic() + 30)
+    assert observed["model_revision"] == judged["model_revision"] == "jev-synthetic"
+    assert [row["model"] for row in state["requests"]] == ["jev-synthetic"] * 2
+    with sqlite3.connect(other.path) as db:
+        rows = db.execute("SELECT reservation,payload FROM judgment_calls").fetchall()
+    for reservation, text in rows:
+        payload = json.loads(text)
+        assert reservation == payload["reserved_microusd"] == 2000
+        assert payload["model"] == "jev-synthetic"
+        (cost,) = [row for row in payload["measurements"] if row["metric_id"] == "raw_token_cost"]
+        assert cost["measurement_value"]["value"] == 100 * 2 / 1_000_000
+        assert cost["method"] == "synthetic-rates"
+    # 4,000 millionths are reserved: the next call is refused before it is sent.
+    with pytest.raises(ContractError, match="reservation_denied"):
+        restated(
+            service,
+            tmp_path / "other.db",
+            model="jev-synthetic",
+            context_tokens=1000,
+            input_rate="2",
+            total_spend_microusd=4000,
+        ).judge("another", ({"candidate_id": "two"},), time.monotonic() + 30)
+    assert len(state["requests"]) == 2
+
+
+def test_more_input_than_the_judges_context_is_refused_and_stays_reserved(judge, tmp_path):
+    service, _, _ = judge  # The stand-in reports 100 input tokens.
+    other = restated(service, tmp_path / "small.db", context_tokens=99)
+    with pytest.raises(ContractError, match="^development_judgment_incomplete$"):
+        other.judge("task", ({"candidate_id": "one"},), time.monotonic() + 30)
+    with sqlite3.connect(other.path) as db:
+        (payload,) = db.execute("SELECT payload FROM judgment_calls").fetchone()
+    assert json.loads(payload)["state"] == "uncertain"
+
+
+@pytest.mark.parametrize("changes", [{"input_rate": "0"}, {"input_rate": "-1"}])
+def test_a_judge_whose_calls_would_reserve_nothing_is_refused(judge, tmp_path, changes):
+    with pytest.raises(ContractError, match="^development_judgment_limits_invalid$"):
+        restated(judge[0], tmp_path / "free.db", **changes)
+
+
+def test_the_default_judge_is_bound_to_the_values_it_always_had(judge):
+    from jevdrill.contracts import canonical_digest
+    from jevdrill.integrations.jev import development_judgment_template_binding
+
+    service, _, _ = judge
+    # Written out: a changed default would make another profile of every stored call.
+    assert service.revision == canonical_digest(
+        {
+            "scope": service.scope,
+            "authorization_revision": "synthetic-new-grant",
+            "model": "jev-1.13.0",
+            "context": 65536,
+            "rate": "0.042/M",
+            "output_rate": "0",
+            "max_calls": 2,
+            "total_spend_microusd": 5506,
+            "deadline_ms": service.deadline_ms,
+            "endpoint": service.url.geturl(),
+            "receive_bytes": 65536,
+            "request_bytes": 8192,
+            "retries": 0,
+            **development_judgment_template_binding(),
+        }
+    )
+
+
+@pytest.mark.parametrize("fault", [None, "wrong_model"])
+def test_a_call_holds_when_it_was_reserved_and_when_its_answer_was_stored(judge, fault):
+    service, state, _ = judge
+    ticks = iter(range(1000, 2000))
+    service.deadline_ms = 10**12
+    service.clock = lambda: next(ticks)
+    if fault:
+        state["model"] = "another"
+        with pytest.raises(ContractError):
+            service.judge("task", ({"candidate_id": "one"},), time.monotonic() + 30)
+    else:
+        service.judge("task", ({"candidate_id": "one"},), time.monotonic() + 30)
+    with sqlite3.connect(service.path) as db:
+        payload = json.loads(db.execute("SELECT payload FROM judgment_calls").fetchone()[0])
+    assert 1000 < payload["admitted_at_ms"] < 2000
+    if fault:
+        # No answer was accepted: the call holds its reservation's time alone.
+        assert payload["state"] == "uncertain" and "completed_at_ms" not in payload
+    else:
+        assert payload["admitted_at_ms"] < payload["completed_at_ms"] < 2000
