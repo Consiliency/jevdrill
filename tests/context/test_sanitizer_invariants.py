@@ -197,7 +197,7 @@ DISCLOSED = (
     (f"pass{ZERO_WIDTH_SPACE}word: {VALUE}", REFUSED),
     (f"**password**\n: {VALUE}", REFUSED),
     ("Add a password reset flow; see https://example.test/spec", REFUSED),
-    ("Basic plan costs $5", REFUSED),
+    ("Basic plan costs $5", RETURNED),
     ("-----BEGIN RSA PRIVATE KEY-----", REFUSED),
     ("Escape " + "\\" * 32 + " in the path", REFUSED),
     ("Add a password reset flow to the login page.", RETURNED),
@@ -246,7 +246,8 @@ DISCLOSED = (
     (f'["X-API-Key", "{VALUE}"]', RETURNED),
     # The contract, "Also know": ordinary text that is refused.
     ("Add a password reset flow. Note: it must send an email.", REFUSED),
-    ("Pricing\nBasic plan costs $5", REFUSED),
+    ("Pricing\nBasic plan costs $5", RETURNED),
+    ("Basic plan", REFUSED),
 )
 assert len(DISCLOSED) <= 60
 DISCLOSED_IDS = [
@@ -329,6 +330,67 @@ def test_i2_i3_edges_of_the_rule(text, expected):
     assert refused(text) is expected, repr(text)
 
 
+FAKE_PAIR = base64.b64encode(b"user:not-a-real-one").decode("ascii")
+ORDINARY = "abcdefghijklmn"  # 14 letters, the longest word that counts as ordinary
+# What may follow a scheme word: only two ordinary words on one line let the text pass.
+AFTER_SCHEME = (
+    ("plan costs $5", RETURNED),
+    ("Plan costs $5", RETURNED),
+    ("of bad news", RETURNED),
+    ("validation: reject empty names", RETURNED),
+    ("flow works.", RETURNED),
+    ("\nplan costs $5", RETURNED),
+    (f"{ORDINARY} {ORDINARY}", RETURNED),
+    # One word alone may be a token, whatever ends it.
+    ("plan", REFUSED),
+    ("plan.", REFUSED),
+    ("plan\ncosts $5", REFUSED),
+    ('plan" costs', REFUSED),
+    # A first word that is not ordinary: a digit, a sign, a later capital, or 15 letters.
+    ("plan2 costs more", REFUSED),
+    ("read-only access", REFUSED),
+    ("a.b costs more", REFUSED),
+    ("pLan costs more", REFUSED),
+    ("HTTP requests fail", REFUSED),
+    ("caf\N{LATIN SMALL LETTER E WITH ACUTE} costs more", REFUSED),
+    (f"{ORDINARY}o costs more", REFUSED),
+    (f"{FAKE_PAIR} is the value", REFUSED),
+    # The same for the second word, so a token after "token" or "auth" is still seen.
+    (f"auth {FAKE_PAIR}", REFUSED),
+    (f"token: {VALUE}", REFUSED),
+    (f"token {ORDINARY}o", REFUSED),
+    ("token a.b", REFUSED),
+    # Escapes and invisible characters do not make a token ordinary.
+    ("plan c\\x6fsts2 more", REFUSED),
+    (f"plan{ZERO_WIDTH_SPACE}x costs more", REFUSED),
+    # Known miss: a token after two ordinary words.
+    (f"token is {VALUE}", RETURNED),
+    # Known miss: a token that is itself an ordinary word, with another after it.
+    ("abcdefgh is the value", RETURNED),
+)
+
+
+@pytest.mark.parametrize("scheme", ["Basic", "bearer"])
+@pytest.mark.parametrize(("rest", "expected"), AFTER_SCHEME, ids=range(1, len(AFTER_SCHEME) + 1))
+def test_i2_i3_two_ordinary_words_after_a_scheme_word_are_returned(scheme, rest, expected):
+    for lead in ("", "Ordinary context.\n  ", 'value "'):
+        assert refused(f"{lead}{scheme} {rest}") is expected, (lead, scheme, rest)
+
+
+def test_i2_a_header_name_refuses_ordinary_words_after_a_scheme_in_every_view():
+    returned = []
+    for (name, (write_label, write_operator, write_text)), label, scheme, rest in itertools.product(
+        PRESENTATIONS.items(),
+        ("Authorization", "Proxy-Authorization"),
+        ("Basic", "Bearer"),
+        ("x", "plan costs $5", FAKE_PAIR),
+    ):
+        text = write_text(f"{write_label(label)}{write_operator(':')} {scheme} {rest}")
+        if not refused(text):
+            returned.append((name, label, scheme, rest))
+    assert returned == []
+
+
 def repeated(unit):
     return (unit * (MILLION // len(unit) + 1))[:MILLION]
 
@@ -340,6 +402,10 @@ LONG_INPUTS = {
     "api and underscores": (lambda: "api" + "_" * (MILLION - 3), RETURNED),
     "%41 repeated": (lambda: repeated("%41"), RETURNED),
     "non-ASCII prose": (lambda: repeated("caf\u00e9 na\u00efve "), RETURNED),
+    "a scheme and spaces": (lambda: "Basic" + " " * (MILLION - 5), RETURNED),
+    "a scheme, a word and spaces": (lambda: "Basic plan" + " " * (MILLION - 13) + "$ 5", REFUSED),
+    "a scheme and two words on every line": (lambda: repeated("Basic plan costs us\n"), RETURNED),
+    "quoted schemes on one line": (lambda: repeated('"Basic plan costs us'), RETURNED),
     "a label in each of 100,000 paragraphs": (lambda: "password\n\n" * 100_000, RETURNED),
 }
 

@@ -24,8 +24,13 @@ PRIVATE_KEY_BEGIN = re.compile(r"-----BEGIN [^-]*PRIVATE KEY-----", re.IGNORECAS
 _BREAKS = r"\r\n\x85\u2028\u2029"
 _LABEL = re.compile(CREDENTIAL_LABEL, re.IGNORECASE)
 _OPERATOR = re.compile(r":|=|<-|->")
+# An ordinary word: 1 to 14 ASCII letters, only the first of which may be a capital.
+_WORD = r"(?-i:[A-Za-z][a-z]{0,13})"
+# Two ordinary words on one line; at most one punctuation mark may follow each.
+_PROSE = rf"""{_WORD}[.,:;!?)]?[^\S{_BREAKS}]+{_WORD}(?=[.,:;!?)]?(?:[\s"']|\Z))"""
 _SCHEME = re.compile(
-    rf"""(?<![^{_BREAKS}"'])[^\S{_BREAKS}]*(?:bearer|basic)\s+[^\s"',;}}\]]+""", re.IGNORECASE
+    rf"""(?<![^{_BREAKS}"'])[^\S{_BREAKS}]*(?:bearer|basic)\s+(?!{_PROSE})[^\s"',;}}\]]+""",
+    re.IGNORECASE,
 )
 # From the break before an empty or whitespace-only line up to, not including, the break after.
 _BLANK_LINE = re.compile(rf"(?>\r\n|[{_BREAKS}])[^\S{_BREAKS}]*(?=[{_BREAKS}])")

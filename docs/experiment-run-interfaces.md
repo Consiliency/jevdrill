@@ -18,7 +18,7 @@ Read in the code.
 
 - The request is one JSON object on standard input: UTF-8, at most 1,000,000 bytes, no key twice. It ends where standard input ends, so a host must close it: a request within that size whose input stays open gets exit 4 at the end of the budget. The answer is one JSON line. `--request-file` gets exit 2.
 - The budget, runner calls included, is 5000 ms when not given and never more, counted from the command's own start. `N` is a whole number of milliseconds: zero, a number below zero and a fraction get exit 2, and a number above 5000 counts as 5000 (`test_exit_2_for_arguments_in_another_form`, for zero).
-- The whole request passes the credential check of [`docs/sanitization-contract.md`](sanitization-contract.md). It refuses text with `authorization`, `api key`, `access token`, `password` or `secret` followed in the same paragraph by `:`, `=`, `<-` or `->`; `Bearer` or `Basic` and a token at the start of a line or after a quotation mark; or the first line of a PEM private key. It misses some secrets.
+- The whole request passes the credential check of [`docs/sanitization-contract.md`](sanitization-contract.md). It refuses text with `authorization`, `api key`, `access token`, `password` or `secret` followed in the same paragraph by `:`, `=`, `<-` or `->`; `Bearer` or `Basic` at the start of a line or after a quotation mark, unless the next two words are both ordinary words on one line (1 to 14 unaccented letters, at most the first a capital); or the first line of a PEM private key. It misses some secrets.
 
 Read in the code: `main` and `_input` in `src/jevdrill/cli.py`, `_sanitize` in `src/jevdrill/application.py`.
 
