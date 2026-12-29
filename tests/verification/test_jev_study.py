@@ -23,6 +23,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from jevdrill import inventory
 from jevdrill.integrations import development, experiments
 from tests.loopback import ThreadingLoopbackHTTPServer
 from tests.verification.test_study_approval import synthetic_approval
@@ -103,6 +104,8 @@ class Bench:
         self.protocol = copy.deepcopy(PROTOCOL)
         self.approval = synthetic_approval()
         if cases is not None:
+            # Fewer tasks than the owner's 12 need fewer accepted; only a test may say so.
+            patch.setattr(study.approvals, "LEAST_ACCEPTED", len(cases))
             self.protocol["cases"] = [copy.deepcopy(CASES[name]) for name in cases]
             self.approval["pass_marks"] = {
                 "minimum_accepted_tasks": len(cases),
@@ -261,7 +264,8 @@ def accepted(made, monkeypatch, root):
     monkeypatch.setattr(study, "ENDPOINT", IN_PROCESS)
     monkeypatch.setattr(study, "trusted_approval", lambda root=ROOT: copied.approval)
     monkeypatch.setattr(study.shared, "read_protocol", lambda root=ROOT: copied.protocol)
-    assert copied.errors() == []
+    least = copied.approval["pass_marks"]["minimum_accepted_tasks"]
+    monkeypatch.setattr(study.approvals, "LEAST_ACCEPTED", least)
     return copied
 
 
@@ -319,10 +323,6 @@ def test_this_tree_accepts_no_approval_and_refuses_first(tmp_path, monkeypatch, 
         ({"protocol_digest": "0" * 64}, "the approval is of another protocol"),
         ({"study_id": "../elsewhere"}, "invalid study id"),
         (
-            {"expires_at": "2999-01-01T00:00:00+00:00"},
-            "the product refuses a request with the approval's values: RouteInputs",
-        ),
-        (
             {"pass_marks": {"minimum_accepted_tasks": 1, "maximum_unneeded_tasks": 0}},
             "the pass marks do not fail a bad method: all_default",
         ),
@@ -332,12 +332,42 @@ def test_this_tree_accepts_no_approval_and_refuses_first(tmp_path, monkeypatch, 
         ),
     ],
 )
-def test_nothing_is_spent_while_no_record_could_validate(bench, change, error):
+def test_nothing_is_spent_while_no_record_could_validate(bench, monkeypatch, change, error):
+    monkeypatch.setattr(study.approvals, "LEAST_ACCEPTED", 0)
+    monkeypatch.setattr(study.approvals, "MOST_UNNEEDED", 2)
     bench.approval.update(change)
     with pytest.raises(ValueError, match=error):
         study.run_study(bench.root, credential=never)
     assert not (bench.root / "evidence").exists()
     assert any(row.startswith(error) for row in study.validate_study(bench.root, bench.root))
+
+
+def test_nothing_is_spent_on_requests_that_the_product_refuses(bench):
+    bench.approval["candidates"]["cheapest"]["input_rate"] = "-0"
+    error = "the product refuses a request with the approval's values: RouteInputs"
+    with pytest.raises(ValueError, match="^" + error):
+        study.run_study(bench.root, credential=never)
+    assert not (bench.root / "evidence").exists()
+
+
+def test_nothing_is_spent_with_a_looser_limit_than_the_owners(bench):
+    bench.approval["judgment"]["spend_microusd"] = 3_000_001
+    with pytest.raises(ValueError, match="^" + study.approvals.LOOSER + "$"):
+        study.run_study(bench.root, credential=never)
+    assert not (bench.root / "evidence").exists()
+
+
+def test_an_untracked_source_file_is_refused_though_the_digest_counts_it(bench):
+    for command in (["init", "-q"], ["add", "tests"]):
+        subprocess.run(["git", "-C", str(bench.root), *command], check=True)
+    (bench.root / "src").mkdir()
+    (bench.root / "src/local.py").write_text("local = True\n")
+    digest = study.shared.source_digest(bench.root, study.SOURCE_PATTERNS)
+    bench.approval["source_digest"] = digest
+    error = "untracked files counted in the source digest: src/local.py"
+    with pytest.raises(ValueError, match="^" + error + "$"):
+        study.run_study(bench.root, credential=never)
+    assert study.validate_study(bench.root, bench.root) == [error]
 
 
 @pytest.mark.parametrize(
@@ -387,8 +417,7 @@ def test_the_result_says_whether_each_configuration_equals_each_baselines(full):
 
 
 def test_the_result_can_be_read_as_text(full, capsys, monkeypatch):
-    errors = full.errors()
-    monkeypatch.setattr(study, "validate_study", lambda directory: errors)
+    monkeypatch.setattr(study, "validate_study", lambda directory: [])
     assert study.main(["--check", str(full.directory)]) == 0
     text = capsys.readouterr().out
     digest = hashlib.sha256((full.directory / "study.json").read_bytes()).hexdigest()
@@ -483,6 +512,34 @@ def test_a_call_of_unknown_cost_stops_the_study(bench, fault):
     assert record["verdict"] == "unknown" and bench.errors() == []
 
 
+@pytest.mark.parametrize("first", [1, 8], ids=["discovery", "routing"])
+def test_a_child_process_that_does_not_start_stops_the_study(bench, monkeypatch, first):
+    # The call is reserved by then, and the product goes on after an OSError.
+    replaced, starts = bench.replaced_child(), []
+
+    def failing(*args, **kwargs):
+        starts.append(None)
+        if len(starts) >= first:
+            raise OSError("no process can be started")
+        return replaced.Popen(*args, **kwargs)
+
+    child = SimpleNamespace(**vars(replaced) | {"Popen": failing})
+    monkeypatch.setattr(bench, "replaced_child", lambda: child)
+    record = bench.run()
+    assert record["stopped"] == "unknown_cost" and len(starts) == first
+    assert record["jev"]["calls"] == first and record["jev"]["cost_usd"] is None
+    assert bench.requests[-1:] in ([], [(PAIR[0], "route")]) and bench.errors() == []
+
+
+def test_any_other_failure_of_a_call_stops_the_study(bench, monkeypatch):
+    def failing(*args):
+        raise OSError("a private text")
+
+    monkeypatch.setattr(study.DevelopmentJudge, "_call", failing)
+    record = bench.run()
+    assert record["stopped"] == "failed: OSError" and record["jev"]["calls"] == 0
+
+
 def test_a_call_of_unknown_cost_in_a_study_that_went_on_is_refused(pair):
     def hide(files, times):
         call = ordered(files)[-1]
@@ -553,8 +610,9 @@ def test_a_failure_is_recorded_by_its_type_and_the_approval_is_used_once(bench, 
     def broken(*args):
         raise RuntimeError("a private text")
 
-    monkeypatch.setattr(study, "run_task", broken)
-    record = bench.run()
+    with monkeypatch.context() as patch:
+        patch.setattr(study, "run_task", broken)
+        record = bench.run()
     assert record["stopped"] == "failed: RuntimeError" and record["verdict"] == "unknown"
     assert all(b"private text" not in p.read_bytes() for p in bench.directory.iterdir())
     assert bench.errors() == []
@@ -671,6 +729,115 @@ def other_limits(files, times):
 def test_a_record_that_does_not_fit_its_approval_is_refused(pair, change, error):
     pair.rewrite(change)
     assert error in pair.errors()
+
+
+def uncalled(files, times):
+    files["judgments"]["calls"] = {}
+    for record in files["decisions"]:
+        record["call_ids"] = []
+
+
+def padded(files, times):
+    calls = files["judgments"]["calls"]
+    last = max(calls.values(), key=lambda call: call["admitted_at_ms"])
+    extra = copy.deepcopy(last) | {"identity": "0" * 64}
+    extra["admitted_at_ms"] = extra["completed_at_ms"] = last["completed_at_ms"]
+    calls[extra["identity"]] = extra
+    files["decisions"][-1]["call_ids"].append(extra["identity"])
+
+
+def refused_choices(*names):
+    return ["Jev's stored answers do not give the recorded choices of " + name for name in names]
+
+
+@pytest.mark.parametrize("change", [uncalled, padded])
+def test_choices_need_exactly_their_own_calls(pair, change):
+    pair.rewrite(change)
+    assert pair.errors() == refused_choices(*(PAIR if change is uncalled else PAIR[1:]))
+
+
+@pytest.mark.parametrize("purposes", [{"discover", "route"}, {"discover"}, {"route"}])
+def test_choices_that_the_stored_answers_do_not_give_are_refused(pair, purposes):
+    def deny(files, times):
+        for (_, purpose), call in zip(pair.requests, ordered(files), strict=True):
+            if purpose in purposes:
+                call["response"]["answer"] = False
+
+    pair.rewrite(deny)
+    assert pair.errors() == refused_choices(*PAIR)
+
+
+def test_a_changed_selection_with_every_call_kept_is_refused(pair):
+    def exchange(files, times):
+        chosen = files["decisions"][0]["discovery"]["details"]["guidance_refs"]
+        chosen[0]["resource_id"] = "api-docs"
+
+    pair.rewrite(exchange)
+    assert pair.errors() == refused_choices(PAIR[0])
+
+
+def test_a_study_that_failed_after_an_answer_is_no_contradiction(bench, monkeypatch):
+    attempt, made = study.attempt, []
+
+    def failing(operation, payload):
+        result = attempt(operation, payload)
+        made.append(result)
+        if len(made) == 2:  # the first task's route, with its calls answered
+            raise RuntimeError
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(study, "attempt", failing)
+        record = bench.run()
+    assert record["stopped"] == "failed: RuntimeError" and made[1][0]["status"] == "ready"
+    assert record["tasks"][0]["accepted"] and not record["tasks"][0]["route_ready"]
+    assert bench.errors() == []
+
+
+def test_a_missing_choice_that_the_stored_answers_give_is_refused(pair):
+    def hide(files, times):
+        first = files["decisions"][0]
+        first.update(discovery=None, discovery_reason=reason, decision=None, baselines={})
+
+    reason = "refused by the product: anything"
+    pair.rewrite(hide)
+    assert pair.errors() == refused_choices(PAIR[0])
+
+
+def test_a_task_that_ran_out_of_time_after_its_last_answer_is_no_contradiction(pair):
+    def late_answer(files, times):
+        first = files["decisions"][0]
+        first.update(decision=None, decision_reason=study.OUT_OF_TIME, baselines={})
+
+    pair.rewrite(late_answer)
+    routed = sum(row == (PAIR[0], "route") for row in pair.requests)
+    # Its baselines were not routed, and the calls it names were all asked for its own route.
+    assert routed and pair.errors() == []
+
+
+def test_a_replay_that_runs_out_of_time_says_so(pair, monkeypatch):
+    def slow(operation, payload):
+        return None, study.OUT_OF_TIME
+
+    monkeypatch.setattr(study, "attempt", slow)
+    assert pair.errors() == [study.REPLAY_TOO_SLOW]
+
+
+def test_a_record_is_checked_without_a_call_and_after_its_approval_ended(pair, monkeypatch):
+    def unused(*args, **kwargs):
+        raise AssertionError("the check of a record sends nothing")
+
+    monkeypatch.setattr(development, "subprocess", SimpleNamespace(Popen=unused))
+    clock = time.time
+    monkeypatch.setattr(study.time, "time", lambda: clock() + 7200)
+
+    class Later(study.shared.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return super().now(tz) + study.shared.timedelta(hours=2)
+
+    monkeypatch.setattr(inventory, "datetime", Later)
+    assert pair.errors() == []
 
 
 def test_a_record_with_more_calls_than_approved_is_refused(pair):

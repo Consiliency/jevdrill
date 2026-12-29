@@ -454,7 +454,7 @@ its evidence read to its last request and reads the queue once for each task
   the development runner and judge default to public endpoints
   (`integrations/development.py:136`, `:604`); the driver takes two provider
   credentials from its process environment
-  (`scripts/verify_discovery_calibration.py:1824-1825`). Each lane says how it
+  (`scripts/verify_discovery_calibration.py:1825-1826`). Each lane says how it
   keeps this true.
 - **No diagnostic mode.** The held `--software-only` mode goes (declared
   change 1).

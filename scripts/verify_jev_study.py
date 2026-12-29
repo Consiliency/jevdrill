@@ -8,8 +8,9 @@ import argparse
 import hashlib
 import json
 import os
+import tempfile
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from itertools import pairwise
 from pathlib import Path
@@ -37,6 +38,16 @@ SOURCE_PATTERNS = (
 NO_APPROVAL = "no approval of a Jev-only study is accepted by this tree"
 UNSIGNED = "the owner has not signed this record: study.json.sig is missing"
 NOT_REACHED = "not reached: the study stopped"
+OUT_OF_TIME = "the product's own time limit was reached"
+REPLAY_TOO_SLOW = "the replay ran out of the product's time and shows nothing: check again"
+# What a route that ran out of time can also say.
+LATE_ROUTES = {
+    "invalid inventory target or deadline",
+    "candidate preparation deadline expired",
+}
+# Jev is told how long a model's description holds. The approval's end is no property of a model,
+# and a record must stay checkable after it.
+DESCRIPTIONS_HOLD_UNTIL = "2099-01-01T00:00:00Z"
 COMPARED = ("fixed_default", "cheapest_feasible", "no_guidance", "simple_retrieval")
 ARTIFACTS = {"exposure", "judgments", "decisions"}
 # A call that is cut off has an unknown cost and ends the study: none starts with less time left.
@@ -134,13 +145,13 @@ def validation_blockers(approval, protocol, root=ROOT):
         errors.append("the approval is of another protocol")
     if approval["source_digest"] != shared.source_digest(root, SOURCE_PATTERNS):
         errors.append("the approval is of another source")
-        errors.extend(shared.untracked_source_errors(root, SOURCE_PATTERNS))
+    errors.extend(shared.untracked_source_errors(root, SOURCE_PATTERNS))
     for name, marks in bad_methods(protocol, approval["pass_marks"]).items():
         if verdict(marks) != "fail":
             errors.append("the pass marks do not fail a bad method: " + name)
     try:
         for case in protocol["cases"]:
-            discovery, route = task_inputs(root, protocol, case, approval)
+            discovery, route = task_inputs(root, protocol, case, approval, int(time.time() * 1000))
             parse_contract("DiscoveryInputs", discovery)
             parse_contract("RouteInputs", route)
     except ContractError as error:
@@ -159,19 +170,21 @@ def study_scope(approval):
     }
 
 
-def task_inputs(root, protocol, case, approval):
-    """One task's two requests, with the approval's values."""
+def task_inputs(root, protocol, case, approval, exposed_at_ms):
+    """One task's two requests: the approval's values, and the study's start for each time."""
+    exposed = datetime.fromtimestamp(exposed_at_ms // 1000, UTC)
     return shared.study_inputs(
         root,
         protocol,
         case,
         study_scope(approval),
         approval["candidates"],
-        approval["expires_at"],
+        DESCRIPTIONS_HOLD_UNTIL,
         judgment_model=approval["judgment"]["model"],
         judgment_context=approval["judgment"]["context_tokens"],
         source_version=approval["study_id"],
         candidate_source=approval["authorization_revision"],
+        verified_at=exposed.isoformat().replace("+00:00", "Z"),
     )
 
 
@@ -214,13 +227,17 @@ class StudyJudge(DevelopmentJudge):
             raise ContractError("development_judgment_deadline")
         try:
             answer, measurements = super()._call(purpose, task, offered, deadline)
-        except ContractError as error:
-            if any(call["state"] != "completed" for call in self.calls().values()):
-                self.stopped = "unknown_cost"
-            elif str(error) == "development_judgment_reservation_denied":
-                self.stopped = "limit_reached"
-            elif str(error) == "development_judgment_credential_unavailable":
-                self.stopped = "credential_unavailable"
+        except Exception as error:
+            # The product goes on after some of these errors. The study goes on only if every
+            # reserved call has its answer and the error is a refusal of this one task's request.
+            self.stopped = "unknown_cost"
+            if all(call["state"] == "completed" for call in self.calls().values()):
+                self.stopped = {
+                    "development_judgment_reservation_denied": "limit_reached",
+                    "development_judgment_credential_unavailable": "credential_unavailable",
+                }.get(str(error))
+                if not isinstance(error, ContractError):
+                    self.stopped = "failed: " + type(error).__name__
             raise
         if shared.metric(measurements, "raw_token_cost") is None:
             self.stopped = "unknown_cost"
@@ -230,12 +247,33 @@ class StudyJudge(DevelopmentJudge):
         return shared.database_payloads(self.path, "judgment_calls", "identity", "payload")
 
 
+class ReplayJudge(DevelopmentJudge):
+    """Gives a record's stored answers to the same questions. It sends nothing and has no key."""
+
+    def __init__(self, path, approval, calls):
+        super().__init__(
+            path, **judge_values(approval), credential=lambda: "", authorize=lambda _: True
+        )
+        self.stored, self.given = calls, set()
+
+    def _allowed(self, operation):
+        """The approval of a finished study may have ended."""
+
+    def _call(self, purpose, task, offered, deadline):
+        identity = canonical_digest({"purpose": purpose, "task": task, "offered": offered})
+        call = self.stored.get(identity)
+        if call is None or call["state"] != "completed":
+            raise ContractError("development_judgment_incomplete")
+        self.given.add(identity)
+        return call["response"]["answer"], call["measurements"]
+
+
 def attempt(operation, payload):
     """The product's answer and no reason, or None and why there is none."""
     try:
         return operation(payload), None
     except TimeoutError:
-        return None, "the product's own time limit was reached"
+        return None, OUT_OF_TIME
     except ContractError as error:
         return None, "refused by the product: " + str(error)
 
@@ -252,9 +290,21 @@ def discovered(record):
     return sorted(row["resource_id"] for row in answer["details"]["guidance_refs"])
 
 
-def run_task(app, root, protocol, case, approval, record):
+def new_record(case):
+    return {
+        "case_id": case["id"],
+        "discovery": None,
+        "discovery_reason": None,
+        "decision": None,
+        "decision_reason": None,
+        "baselines": {},
+        "call_ids": [],
+    }
+
+
+def run_task(app, root, protocol, case, approval, exposed_at_ms, record):
     """Discover and route one task, then route its baselines. `record` keeps what was reached."""
-    discovery, route = task_inputs(root, protocol, case, approval)
+    discovery, route = task_inputs(root, protocol, case, approval, exposed_at_ms)
     record["discovery"], record["discovery_reason"] = attempt(app.discover, discovery)
     if discovered(record) is None:
         return
@@ -305,14 +355,7 @@ def configuration(decision):
 
 def task_summary(case, record):
     """One task of the result, from its raw record; None is a task the study did not reach."""
-    record = record or {
-        "discovery": None,
-        "discovery_reason": None,
-        "decision": None,
-        "decision_reason": None,
-        "baselines": {},
-        "call_ids": [],
-    }
+    record = record or new_record(case)
     selected = discovered(record)
     reason = None
     if selected is None:
@@ -406,7 +449,7 @@ def study_record(approval, protocol, artifacts, calls, decisions, stopped, finis
 
 
 def run_study(root=ROOT, *, credential):
-    """Spend an approval once. Returns the study's directory."""
+    """Spend an approval, once in this checkout. Returns the study's directory."""
     approval, protocol = trusted_approval(root), shared.read_protocol(root)
     errors = validation_blockers(approval, protocol, root)
     if errors:
@@ -428,7 +471,7 @@ def run_study(root=ROOT, *, credential):
         raise ValueError("the approval has not started or has ended")
     shared.require_credential("judgment", credential)
     directory = root / "evidence/EXPERIMENT/studies" / approval["study_id"]
-    directory.mkdir(parents=True, exist_ok=False)  # A used approval is never resumed.
+    directory.mkdir(parents=True, exist_ok=False)  # Never resumed in this checkout.
     exposure = {
         "approval": approval,
         "protocol": protocol,
@@ -453,19 +496,11 @@ def run_study(root=ROOT, *, credential):
                 judge._allowed("discover")
             except ContractError:
                 break
-            record = {
-                "case_id": case["id"],
-                "discovery": None,
-                "discovery_reason": None,
-                "decision": None,
-                "decision_reason": None,
-                "baselines": {},
-                "call_ids": [],
-            }
+            record = new_record(case)
             decisions.append(record)
             before = set(judge.calls())
             try:
-                run_task(app, root, protocol, case, approval, record)
+                run_task(app, root, protocol, case, approval, exposure["exposed_at_ms"], record)
             finally:
                 record["call_ids"] = sorted(set(judge.calls()) - before)
         stopped = judge.stopped
@@ -607,17 +642,95 @@ def decision_errors(root, protocol, approval, decisions, stopped, calls):
     return sorted(set(errors))
 
 
+def routed(decision, reason):
+    """The configuration of a ready route, or why there is none."""
+    why_not = not_ready(decision, reason)
+    return configuration(decision) if why_not is None else why_not
+
+
+def late(decision, reason):
+    """Whether a route has no answer because time ran out, which a replay need not repeat."""
+    return reason == OUT_OF_TIME or bool(decision) and decision.get("error_code") in LATE_ROUTES
+
+
+def reproduces(recorded, replayed, cut_short):
+    """Whether a task's replay gives each choice of its record.
+
+    A choice must always be reproduced. A missing one must be too, unless time ran out or the study
+    stopped during this task.
+    """
+    chosen, answer = discovered(recorded), recorded["discovery"]
+    if chosen is None:
+        ended = answer is not None and answer["details"]["termination_reason"] == "deadline"
+        excused = cut_short or ended or recorded["discovery_reason"] == OUT_OF_TIME
+        return excused or discovered(replayed) is None
+    if chosen != discovered(replayed):
+        return False
+    missing = {"decision": None, "reason": None}
+    routes = [
+        (recorded["decision"], recorded["decision_reason"]),
+        *((row["decision"], row["reason"]) for row in recorded["baselines"].values()),
+    ]
+    again = [
+        (replayed["decision"], replayed["decision_reason"]),
+        *(
+            (row["decision"], row["reason"])
+            for row in (replayed["baselines"].get(name, missing) for name in recorded["baselines"])
+        ),
+    ]
+    return all(
+        routed(*made) == routed(*repeated)
+        or not_ready(*made) is not None
+        and (cut_short or late(*made))
+        for made, repeated in zip(routes, again, strict=True)
+    )
+
+
+def replay_errors(root, protocol, approval, exposed_at_ms, decisions, stopped, calls):
+    """Repeat discovery and routing from Jev's stored answers. It makes no call."""
+    errors = []
+    with tempfile.TemporaryDirectory(prefix="jevdrill-replay-") as scratch:
+        judge = ReplayJudge(Path(scratch) / "judgments.db", approval, calls)
+        app = Application(
+            SQLiteStorage(Path(scratch) / "controller.db"),
+            judgments=judge,
+            discovery_judgments=judge,
+        )
+        for case, recorded in zip(protocol["cases"], decisions, strict=False):
+            judge.given, replayed = set(), new_record(case)
+            run_task(app, root, protocol, case, approval, exposed_at_ms, replayed)
+            answer, routes = replayed["discovery"], replayed["baselines"].values()
+            if (
+                replayed["discovery_reason"] == OUT_OF_TIME
+                or answer is not None
+                and answer["details"]["termination_reason"] == "deadline"
+                or late(replayed["decision"], replayed["decision_reason"])
+                or any(late(row["decision"], row["reason"]) for row in routes)
+            ):
+                return [REPLAY_TOO_SLOW]
+            answered = {
+                name for name in recorded["call_ids"] if calls[name]["state"] == "completed"
+            }
+            cut_short = stopped is not None and recorded is decisions[-1]
+            if judge.given != answered or not reproduces(recorded, replayed, cut_short):
+                errors.append(
+                    "Jev's stored answers do not give the recorded choices of " + case["id"]
+                )
+    return errors
+
+
 def record_errors(directory, approval, protocol, root):
     content = (directory / "study.json").read_bytes()
     study = json.loads(content)
     signature = directory / "study.json.sig"
-    errors = (
+    unsigned = (
         approvals.signature_errors(
             approval["owner_public_key"], content, signature.read_text(encoding="utf-8")
         )
         if signature.is_file()
         else [UNSIGNED]
     )
+    errors = []
     if set(study["artifacts"]) != ARTIFACTS:
         raise shared.StudyRefusal("the record does not name its three files")
     files = {name: shared.read_artifact(directory, study["artifacts"][name]) for name in ARTIFACTS}
@@ -641,7 +754,9 @@ def record_errors(directory, approval, protocol, root):
     )
     if canonical_digest(study) != canonical_digest(derived):
         errors.append("the result does not follow from the record's files")
-    return errors
+    if not errors:  # Only the choices of a record that fits its approval can be repeated.
+        errors = replay_errors(root, protocol, approval, exposed, decisions, stopped, calls)
+    return unsigned + errors
 
 
 def validate_study(directory, root=ROOT):
@@ -712,7 +827,9 @@ def described(value):
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
-    action.add_argument("--run", action="store_true", help="spend the accepted approval, once")
+    action.add_argument(
+        "--run", action="store_true", help="spend the accepted approval, once in this checkout"
+    )
     action.add_argument("--check", type=Path, metavar="DIRECTORY", help="check a study's record")
     args = parser.parse_args(arguments)
     directory = args.check

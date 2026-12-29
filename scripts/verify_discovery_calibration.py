@@ -1179,6 +1179,7 @@ def study_inputs(
     judgment_context,
     source_version,
     candidate_source,
+    verified_at=None,
 ):
     """One case's discovery and route requests, for the two models a study chooses between."""
     from decimal import Decimal
@@ -1252,7 +1253,7 @@ def study_inputs(
             completion_time_ms=model["completion_time_ms"],
             evidence_strength="unknown",
             evidence_refs=[],
-            verified_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            verified_at=verified_at or datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             expires_at=expires_at,
         )
         candidate["rates"].update(
