@@ -10,6 +10,7 @@ import hashlib
 import importlib.util
 import json
 import shutil
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -23,7 +24,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from jevdrill import inventory
+from jevdrill import application, inventory, storage
 from jevdrill.integrations import development, experiments
 from tests.loopback import ThreadingLoopbackHTTPServer
 from tests.verification.test_study_approval import synthetic_approval
@@ -97,6 +98,9 @@ class Bench:
     def __init__(self, root, patch, answer=suitable, cases=None):
         self.root, self.patch, self.answer, self.requests = root, patch, answer, []
         self.owner = Owner()
+        # The product's 5 seconds, measured by a clock that only the stand-in moves: how fast the
+        # machine is decides nothing. `answer_ms` is for a new answer, `store_ms` for any question.
+        self.passed, self.answer_ms, self.store_ms = 0.0, 0, 0
         fixtures = root / "tests/contracts/fixtures"
         fixtures.mkdir(parents=True)
         for name in ("discovery.json", "route-application.json"):
@@ -135,6 +139,7 @@ class Bench:
         text = json.loads(task)["authorized_context" if purpose == "discover" else "task"]
         case = next(k for k, v in CASES.items() if text.startswith(v["task_prompt"]))
         self.requests.append((case, purpose))
+        self.passed += self.answer_ms / 1000
         answer = self.answer(case, purpose, json.loads(offered))
         body = {
             "model": request["model"],
@@ -176,7 +181,15 @@ class Bench:
     def run(self, credential=lambda: "synthetic"):
         self.patch.setattr(study, "ENDPOINT", IN_PROCESS)
         self.patch.setattr(development, "subprocess", self.replaced_child())
-        return self.spend(credential)
+        reserve = storage.SQLiteStorage.reserve_discovery_call
+
+        def reserving(*args):
+            self.passed += self.store_ms / 1000
+            return reserve(*args)
+
+        with self.patch.context() as patch, study.product_clock(lambda: self.passed):
+            patch.setattr(storage.SQLiteStorage, "reserve_discovery_call", reserving)
+            return self.spend(credential)
 
     def run_over_http(self):
         """The same with the judge's own child process and a loopback server."""
@@ -479,24 +492,129 @@ def test_a_baseline_without_a_ready_route_is_recorded_and_the_study_goes_on(benc
     assert bench.errors() == []
 
 
-def test_a_discovery_that_runs_out_of_time_is_recorded_and_the_study_goes_on(bench, monkeypatch):
-    # The first answer leaves less time than a call needs; no call is cut off for it.
-    monkeypatch.setattr(study, "LEAST_CALL_MS", 3000)
+def at_octobers_speed(bench):
+    # An answer took about 285 ms in October, and the store about 90 ms for each question.
+    bench.answer_ms, bench.store_ms = 285, 90
 
+
+def test_a_discovery_that_runs_out_of_time_is_tried_again_with_the_answers_it_has(bench):
+    at_octobers_speed(bench)
+    record = bench.run()
+    first, second = record["tasks"]
+    assert first["completed_in_the_first_5_seconds"] is True and first["discovery_attempts"] == 1
+    assert second["completed_in_the_first_5_seconds"] is False
+    assert second["discovery_attempts"] == 2 and second["accepted"] and second["route_ready"]
+    assert record["discovery_in_the_first_5_seconds"] == {
+        "completed": 1,
+        "ran_out": 1,
+        "unknown": 0,
+        "of": 2,
+    }
+    assert record["stopped"] is None and record["verdict"] == "pass"
+    # The 15 questions of the second task were each asked of Jev once.
+    assert bench.requests.count((PAIR[1], "discover")) == 15
+    assert record["jev"]["calls"] == len(bench.requests)
+    raw = json.loads((bench.directory / "decisions.json").read_text())[1]["attempts"]
+    assert [row["ran_out_of_time"] for row in raw] == [True, False]
+    assert [len(row["call_ids"]) for row in raw] == [11, 4]
+    assert "in the first 5 seconds, which is all the product has: 1 of 2 tasks; ran out: 1;" in (
+        "\n".join(study.readable(record))
+    )
+    assert bench.errors() == []
+
+
+def test_a_task_that_needs_more_than_the_most_attempts_is_unknown(bench):
     def slow(case, purpose, offered):
-        if case == PAIR[0]:
-            time.sleep(2.1)
+        # Two such answers fit in one attempt: ten in five, of the 15 that the task needs.
+        bench.passed += 2.4 if (case, purpose) == (PAIR[1], "discover") else 0
         return suitable(case, purpose, offered)
 
     bench.answer = slow
-    first, second = bench.run()["tasks"]
-    assert first["selected_guidance"] is None and first["accepted"] is None
-    assert "observation_failed" in first["why_no_selection"]
-    assert first["why_not_ready"] == "discovery did not complete" and first["jev_calls"] == 1
-    assert second["accepted"] and second["route_ready"]
-    record = bench.study()
+    record = bench.run()
+    task = record["tasks"][1]
+    assert task["discovery_attempts"] == study.MOST_ATTEMPTS == 5
+    assert task["selected_guidance"] is None and task["accepted"] is None
+    assert task["why_no_selection"] == "ran out of the product's time in 5 attempts"
+    assert task["why_not_ready"] == "discovery did not complete"
+    assert task["completed_in_the_first_5_seconds"] is False
     assert record["stopped"] is None and record["verdict"] == "unknown"
     assert record["marks"]["accepted_guidance"]["without_a_selection"] == 1
+    assert bench.errors() == []
+
+
+def test_the_most_attempts_are_enough_up_to_the_second_kept_back(bench):
+    # 15 questions are the most that one of the 12 tasks needs. One attempt fewer is not enough.
+    bench.answer_ms, bench.store_ms = study.LEAST_CALL_MS, 90
+    task = bench.run()["tasks"][1]
+    assert bench.requests.count((PAIR[1], "discover")) == 15
+    assert task["accepted"] and task["discovery_attempts"] == study.MOST_ATTEMPTS
+
+
+@pytest.mark.parametrize("ending", ["TimeoutError", "interrupted store"])
+def test_time_that_runs_out_after_the_last_answer_needs_no_new_call(bench, monkeypatch, ending):
+    commit, commits = storage.SQLiteStorage.commit_discovery, []
+
+    def late(*args):
+        commits.append(None)
+        if len(commits) == 1:
+            if ending == "TimeoutError":
+                raise TimeoutError("storage deadline expired")
+            with sqlite3.connect(":memory:") as database:
+                database.set_progress_handler(lambda: 1, 1)
+                database.execute("CREATE TABLE stopped (value)")
+        return commit(*args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage.SQLiteStorage, "commit_discovery", late)
+        record = bench.run()
+    task = record["tasks"][0]
+    assert task["discovery_attempts"] == 2 and task["accepted"]
+    assert bench.requests.count((PAIR[0], "discover")) == 6
+    assert record["stopped"] is None and bench.errors() == []
+
+
+def test_only_time_that_ran_out_is_a_reason_to_try_again(bench, monkeypatch):
+    def refused(*args):
+        raise study.ContractError("anything else")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(application.Application, "discover", refused)
+        record = bench.run()
+    for task in record["tasks"]:
+        assert task["discovery_attempts"] == 1
+        assert task["completed_in_the_first_5_seconds"] is None
+        assert task["why_no_selection"] == "refused by the product: anything else"
+    assert record["discovery_in_the_first_5_seconds"]["unknown"] == 2
+
+
+@pytest.mark.parametrize("ending", ["error", "limit", "withdrawn"])
+def test_a_second_try_keeps_every_limit_and_stop(bench, monkeypatch, ending):
+    at_octobers_speed(bench)
+    before = 10  # the first task's calls: 6 to discover, 4 to route it and its baselines
+    accepted = study.trusted_approval
+
+    def answer(case, purpose, offered):
+        if len(bench.requests) == before + 13 and ending == "error":
+            return "error"
+        if len(bench.requests) == before + 11 and ending == "withdrawn":
+            bench.passed += 5  # the approval ends with the first attempt's time
+            withdrawn.append(None)
+        return suitable(case, purpose, offered)
+
+    withdrawn: list[None] = []
+    monkeypatch.setattr(
+        study, "trusted_approval", lambda root=ROOT: None if withdrawn else accepted(root)
+    )
+    bench.answer = answer
+    if ending == "limit":
+        bench.approval["judgment"]["max_calls"] = before + 13
+    record = bench.run()
+    withdrawn.clear()
+    asked = [row for row in bench.requests if row == (PAIR[0], "route")]
+    assert len(asked) == 4 and len(bench.requests) == before + (11 if ending == "withdrawn" else 13)
+    reasons = {"error": "unknown_cost", "limit": "limit_reached", "withdrawn": "unknown_cost"}
+    assert record["stopped"] == reasons[ending] and record["verdict"] == "unknown"
+    assert record["tasks"][1]["discovery_attempts"] == (1 if ending == "withdrawn" else 2)
     assert bench.errors() == []
 
 
@@ -681,17 +799,17 @@ def cheaper(files, times):
 
 
 def unnamed(files, times):
-    files["decisions"][0]["call_ids"].pop()
+    files["decisions"][0]["routing_call_ids"].pop()
 
 
 def shorter(files, times):
     dropped = files["decisions"].pop()
-    for identity in dropped["call_ids"]:
+    for identity in study.named_calls(dropped):
         files["judgments"]["calls"].pop(identity)
 
 
 def exchanged(files, times):
-    first, second = files["decisions"]
+    first, second = (record["attempts"][0] for record in files["decisions"])
     first["discovery"], second["discovery"] = second["discovery"], first["discovery"]
 
 
@@ -701,6 +819,10 @@ def rerouted(files, times):
 
 def uncompared(files, times):
     files["decisions"][0]["baselines"].pop("no_guidance")
+
+
+def attempts(change):
+    return lambda files, times: change(files["decisions"][0]["attempts"])
 
 
 def other_limits(files, times):
@@ -723,6 +845,15 @@ def other_limits(files, times):
         (exchanged, "a discovery is of another task"),
         (rerouted, "a route is of another task, model or discovery"),
         (uncompared, "a task does not hold its baselines"),
+        (attempts(lambda made: made.clear()), "a task's attempts do not follow one another"),
+        (
+            attempts(lambda made: made.append(made[0] | {"call_ids": []})),
+            "a task's attempts do not follow one another",
+        ),
+        (
+            attempts(lambda made: made[0].update(ran_out_of_time=True)),
+            "a task's attempts do not follow one another",
+        ),
         (other_limits, "the record is of another approval or protocol"),
     ],
 )
@@ -734,7 +865,7 @@ def test_a_record_that_does_not_fit_its_approval_is_refused(pair, change, error)
 def uncalled(files, times):
     files["judgments"]["calls"] = {}
     for record in files["decisions"]:
-        record["call_ids"] = []
+        record["routing_call_ids"] = record["attempts"][0]["call_ids"] = []
 
 
 def padded(files, times):
@@ -743,14 +874,25 @@ def padded(files, times):
     extra = copy.deepcopy(last) | {"identity": "0" * 64}
     extra["admitted_at_ms"] = extra["completed_at_ms"] = last["completed_at_ms"]
     calls[extra["identity"]] = extra
-    files["decisions"][-1]["call_ids"].append(extra["identity"])
+    files["decisions"][-1]["routing_call_ids"].append(extra["identity"])
+
+
+def misplaced(files, times):
+    """A call of routing named as one of discovery's."""
+    record = files["decisions"][-1]
+    record["attempts"][0]["call_ids"].append(record["routing_call_ids"].pop())
+
+
+def another_request(files, times):
+    named = files["decisions"][-1]["attempts"][0]["call_ids"][0]
+    files["judgments"]["calls"][named]["request_digest"] = "0" * 64
 
 
 def refused_choices(*names):
-    return ["Jev's stored answers do not give the recorded choices of " + name for name in names]
+    return ["the stored Jev calls do not give the recorded choices of " + name for name in names]
 
 
-@pytest.mark.parametrize("change", [uncalled, padded])
+@pytest.mark.parametrize("change", [uncalled, padded, misplaced, another_request])
 def test_choices_need_exactly_their_own_calls(pair, change):
     pair.rewrite(change)
     assert pair.errors() == refused_choices(*(PAIR if change is uncalled else PAIR[1:]))
@@ -769,7 +911,7 @@ def test_choices_that_the_stored_answers_do_not_give_are_refused(pair, purposes)
 
 def test_a_changed_selection_with_every_call_kept_is_refused(pair):
     def exchange(files, times):
-        chosen = files["decisions"][0]["discovery"]["details"]["guidance_refs"]
+        chosen = files["decisions"][0]["attempts"][0]["discovery"]["details"]["guidance_refs"]
         chosen[0]["resource_id"] = "api-docs"
 
     pair.rewrite(exchange)
@@ -797,7 +939,8 @@ def test_a_study_that_failed_after_an_answer_is_no_contradiction(bench, monkeypa
 def test_a_missing_choice_that_the_stored_answers_give_is_refused(pair):
     def hide(files, times):
         first = files["decisions"][0]
-        first.update(discovery=None, discovery_reason=reason, decision=None, baselines={})
+        first["attempts"][0].update(discovery=None, reason=reason)
+        first.update(decision=None, baselines={})
 
     reason = "refused by the product: anything"
     pair.rewrite(hide)
@@ -815,12 +958,46 @@ def test_a_task_that_ran_out_of_time_after_its_last_answer_is_no_contradiction(p
     assert routed and pair.errors() == []
 
 
-def test_a_replay_that_runs_out_of_time_says_so(pair, monkeypatch):
-    def slow(operation, payload):
-        return None, study.OUT_OF_TIME
+@pytest.mark.parametrize("slow", ["discover", "route"])
+def test_a_slow_machine_checks_a_record_with_the_same_outcome(pair, monkeypatch, slow):
+    # The hosted Windows runner was slow enough for this. The wait is real and is longer than all
+    # the time that the product gives one discovery or one route.
+    call, waited = study.ReplayJudge._call, []
 
-    monkeypatch.setattr(study, "attempt", slow)
-    assert pair.errors() == [study.REPLAY_TOO_SLOW]
+    def slowly(self, purpose, *args):
+        if purpose == slow and not waited:
+            waited.append(None)
+            time.sleep(5.2)
+        return call(self, purpose, *args)
+
+    monkeypatch.setattr(study.ReplayJudge, "_call", slowly)
+    assert pair.errors() == [] and waited
+
+
+def test_the_products_clock_is_given_back(pair):
+    named = [module for module in (application, storage, inventory, development, study)]
+    with pytest.raises(RuntimeError), study.product_clock(lambda: 7.0):
+        assert all(module.monotonic() == 7.0 for module in named)
+        raise RuntimeError
+    assert all(module.monotonic is time.monotonic for module in named)
+
+
+def test_an_unanswered_call_that_no_question_asked_for_is_refused(bench):
+    bench.answer = lambda case, purpose, offered: (
+        "error" if len(bench.requests) == 2 else suitable(case, purpose, offered)
+    )
+    bench.run()
+    assert bench.errors() == []
+
+    def foreign(files, times):
+        calls = files["judgments"]["calls"]
+        name = next(key for key, call in calls.items() if call["state"] == "uncertain")
+        calls["0" * 64] = calls.pop(name) | {"identity": "0" * 64}
+        named = files["decisions"][0]["attempts"][0]["call_ids"]
+        named[named.index(name)] = "0" * 64
+
+    bench.rewrite(foreign)
+    assert bench.errors() == refused_choices(PAIR[0])
 
 
 def test_a_record_is_checked_without_a_call_and_after_its_approval_ended(pair, monkeypatch):

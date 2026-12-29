@@ -5,15 +5,19 @@ credential, makes a directory or sends a request. It needs no OpenAI credential 
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
+import sqlite3
+import sys
 import tempfile
 import time
 from datetime import UTC, datetime
 from decimal import Decimal
 from itertools import pairwise
 from pathlib import Path
+from time import monotonic
 from uuid import NAMESPACE_URL, uuid5
 
 import verify_discovery_calibration as shared
@@ -25,6 +29,10 @@ from jevdrill.integrations.development import (
     DevelopmentJudge,
     judgment_reservation,
     judgment_revision,
+)
+from jevdrill.integrations.jev import (
+    development_discovery_request_shape,
+    development_task_request_shape,
 )
 from jevdrill.storage import SQLiteStorage
 
@@ -39,7 +47,6 @@ NO_APPROVAL = "no approval of a Jev-only study is accepted by this tree"
 UNSIGNED = "the owner has not signed this record: study.json.sig is missing"
 NOT_REACHED = "not reached: the study stopped"
 OUT_OF_TIME = "the product's own time limit was reached"
-REPLAY_TOO_SLOW = "the replay ran out of the product's time and shows nothing: check again"
 # What a route that ran out of time can also say.
 LATE_ROUTES = {
     "invalid inventory target or deadline",
@@ -52,7 +59,14 @@ COMPARED = ("fixed_default", "cheapest_feasible", "no_guidance", "simple_retriev
 ARTIFACTS = {"exposure", "judgments", "decisions"}
 # A call that is cut off has an unknown cost and ends the study: none starts with less time left.
 LEAST_CALL_MS = 1000
+# The product gives a discovery 5 seconds. One that runs out of them is started again, and the
+# answers it already has are given again without a call. The most questions one of the 12 tasks
+# needs is 15. Five attempts reach them all while an answer takes no longer than the second kept
+# back above, and the store no more than the 90 ms for each question that it was measured to take;
+# a slower answer can be cut off, and that stops the study in any case.
+MOST_ATTEMPTS = 5
 DOES_NOT_SHOW = [
+    "that the product alone selects this: it has 5 seconds for a discovery and no second try",
     "the quality of any answer: no model answer was bought",
     "a clause of EC-EXPERIMENT-4, or a benefit",
     "that Jev was called or what it answered: the signature shows only who vouched for the record",
@@ -208,6 +222,7 @@ class StudyJudge(DevelopmentJudge):
     """Makes no further call after one of unknown cost, a reached limit or an ended approval."""
 
     stopped: str | None = None
+    short_of_time = False
 
     def _allowed(self, operation):
         if self.stopped is not None:
@@ -223,7 +238,8 @@ class StudyJudge(DevelopmentJudge):
         if self.deadline_ms - self.clock() < LEAST_CALL_MS:
             self.stopped = "approval_ended"
             raise ContractError("development_judgment_not_authorized")
-        if (deadline - time.monotonic()) * 1000 < LEAST_CALL_MS:
+        if (deadline - monotonic()) * 1000 < LEAST_CALL_MS:
+            self.short_of_time = True
             raise ContractError("development_judgment_deadline")
         try:
             answer, measurements = super()._call(purpose, task, offered, deadline)
@@ -250,22 +266,52 @@ class StudyJudge(DevelopmentJudge):
 class ReplayJudge(DevelopmentJudge):
     """Gives a record's stored answers to the same questions. It sends nothing and has no key."""
 
-    def __init__(self, path, approval, calls):
+    def __init__(self, path, approval):
         super().__init__(
             path, **judge_values(approval), credential=lambda: "", authorize=lambda _: True
         )
-        self.stored, self.given = calls, set()
+        self.stored: dict[str, dict] = {}
+        self.asked: set[str] = set()
 
     def _allowed(self, operation):
         """The approval of a finished study may have ended."""
 
     def _call(self, purpose, task, offered, deadline):
         identity = canonical_digest({"purpose": purpose, "task": task, "offered": offered})
+        shape = (
+            development_discovery_request_shape
+            if purpose == "discover"
+            else development_task_request_shape
+        )
+        request = canonical_digest(json.loads(shape(task, offered, self.model_revision)))
         call = self.stored.get(identity)
-        if call is None or call["state"] != "completed":
+        if call is None or call["request_digest"] != request:
             raise ContractError("development_judgment_incomplete")
-        self.given.add(identity)
+        self.asked.add(identity)
+        if call["state"] != "completed":
+            raise ContractError("development_judgment_incomplete")
         return call["response"]["answer"], call["measurements"]
+
+
+@contextlib.contextmanager
+def product_clock(clock):
+    """Let the product measure its time limits with `clock` for as long as this lasts.
+
+    The product offers no such choice, so its modules' own name for the clock is replaced.
+    """
+    modules = [
+        vars(module)
+        for name, module in list(sys.modules.items())
+        if module is not None and name.startswith("jevdrill.")
+    ] + [globals()]
+    replaced = [names for names in modules if names.get("monotonic") is time.monotonic]
+    try:
+        for names in replaced:
+            names["monotonic"] = clock
+        yield
+    finally:
+        for names in replaced:
+            names["monotonic"] = time.monotonic
 
 
 def attempt(operation, payload):
@@ -274,13 +320,18 @@ def attempt(operation, payload):
         return operation(payload), None
     except TimeoutError:
         return None, OUT_OF_TIME
+    except sqlite3.OperationalError as error:
+        # The store ends a query at the product's time limit in this way.
+        if getattr(error, "sqlite_errorcode", None) != sqlite3.SQLITE_INTERRUPT:
+            raise
+        return None, OUT_OF_TIME
     except ContractError as error:
         return None, "refused by the product: " + str(error)
 
 
-def discovered(record):
-    """The ids that discovery selected, or None if it did not complete."""
-    answer = record["discovery"]
+def discovered(made):
+    """The ids that one attempt at a discovery selected, or None if it did not complete."""
+    answer = made["discovery"]
     if (
         answer is None
         or answer["status"] not in {"selected_guidance", "no_optional_guidance"}
@@ -290,25 +341,75 @@ def discovered(record):
     return sorted(row["resource_id"] for row in answer["details"]["guidance_refs"])
 
 
+def selection(record):
+    """The ids that a task's last attempt selected, or None if none completed."""
+    return discovered(record["attempts"][-1]) if record["attempts"] else None
+
+
 def new_record(case):
     return {
         "case_id": case["id"],
-        "discovery": None,
-        "discovery_reason": None,
+        "attempts": [],
         "decision": None,
         "decision_reason": None,
         "baselines": {},
-        "call_ids": [],
+        "routing_call_ids": [],
     }
 
 
-def run_task(app, root, protocol, case, approval, exposed_at_ms, record):
-    """Discover and route one task, then route its baselines. `record` keeps what was reached."""
+def named_calls(record):
+    return [name for made in record["attempts"] for name in made["call_ids"]] + record[
+        "routing_call_ids"
+    ]
+
+
+def discovery_request(discovery, case, number):
+    """The same discovery under another request id: the product repeats no request of one id."""
+    name = f"{case['id']}:discovery:{number}"
+    changed = {"request_id": str(uuid5(NAMESPACE_URL, name)), "idempotency_key": name}
+    return discovery | {"envelope": discovery["envelope"] | changed}
+
+
+@contextlib.contextmanager
+def new_calls(judge, kept, key):
+    before = set(judge.calls())
+    try:
+        yield
+    finally:
+        kept[key] = sorted(set(judge.calls()) - before)
+
+
+def run_task(app, judge, root, protocol, case, approval, exposed_at_ms, record):
+    """Discover, again if time ran out, then route. `record` keeps what was reached."""
     discovery, route = task_inputs(root, protocol, case, approval, exposed_at_ms)
-    record["discovery"], record["discovery_reason"] = attempt(app.discover, discovery)
-    if discovered(record) is None:
-        return
-    selected = record["discovery"]
+    for number in range(MOST_ATTEMPTS):
+        made = {"discovery": None, "reason": None, "ran_out_of_time": False, "call_ids": []}
+        record["attempts"].append(made)
+        judge.short_of_time = False
+        with new_calls(judge, made, "call_ids"):
+            request = discovery_request(discovery, case, number)
+            made["discovery"], made["reason"] = attempt(app.discover, request)
+        answer = made["discovery"]
+        made["ran_out_of_time"] = (
+            discovered(made) is None
+            and judge.stopped is None
+            and (
+                judge.short_of_time
+                or made["reason"] == OUT_OF_TIME
+                or answer is not None
+                and answer["details"]["termination_reason"] == "deadline"
+            )
+        )
+        if not made["ran_out_of_time"]:
+            break
+    if selection(record) is not None:
+        with new_calls(judge, record, "routing_call_ids"):
+            route_task(app, protocol, case, discovery, route, record)
+
+
+def route_task(app, protocol, case, discovery, route, record):
+    """Route a task whose last attempt selected its guidance, then its baselines."""
+    selected = record["attempts"][-1]["discovery"]
     shared.offer_selected_guidance(discovery, route, selected)
     record["decision"], record["decision_reason"] = attempt(
         app.route,
@@ -356,13 +457,18 @@ def configuration(decision):
 def task_summary(case, record):
     """One task of the result, from its raw record; None is a task the study did not reach."""
     record = record or new_record(case)
-    selected = discovered(record)
-    reason = None
+    attempts, selected = record["attempts"], selection(record)
+    in_time, reason = None, None
+    if attempts and (discovered(attempts[0]) is not None or attempts[0]["ran_out_of_time"]):
+        in_time = not attempts[0]["ran_out_of_time"]
     if selected is None:
-        answer = record["discovery"]
-        reason = record["discovery_reason"] or NOT_REACHED
+        answer, reason = None, NOT_REACHED
+        if attempts:
+            answer, reason = attempts[-1]["discovery"], attempts[-1]["reason"] or NOT_REACHED
         if answer is not None:
             reason = answer["status"] + ": " + answer["details"]["termination_reason"]
+        if attempts and attempts[-1]["ran_out_of_time"]:
+            reason = f"ran out of the product's time in {len(attempts)} attempts"
     why_not = (
         "discovery did not complete"
         if selected is None
@@ -387,13 +493,15 @@ def task_summary(case, record):
         "case_id": case["id"],
         "selected_guidance": selected,
         "why_no_selection": reason,
+        "discovery_attempts": len(attempts),
+        "completed_in_the_first_5_seconds": in_time,
         "accepted": accepts(case, selected),
         "unneeded_guidance": unneeded_guidance(case, selected),
         "route_ready": why_not is None,
         "why_not_ready": why_not,
         "configuration": chosen,
         "baselines": baselines,
-        "jev_calls": len(record["call_ids"]),
+        "jev_calls": len(named_calls(record)),
     }
 
 
@@ -430,6 +538,11 @@ def study_record(approval, protocol, artifacts, calls, decisions, stopped, finis
             else format(known * Decimal(approval["judgment"]["input_rate"]) / 1_000_000, "f"),
         },
         "tasks": tasks,
+        "discovery_in_the_first_5_seconds": {
+            name: sum(task["completed_in_the_first_5_seconds"] is value for task in tasks)
+            for name, value in (("completed", True), ("ran_out", False), ("unknown", None))
+        }
+        | {"of": len(tasks)},
         "configuration_against_baselines": {
             name: {
                 value: sum(task["baselines"][name]["comparison"] == value for task in tasks)
@@ -498,11 +611,7 @@ def run_study(root=ROOT, *, credential):
                 break
             record = new_record(case)
             decisions.append(record)
-            before = set(judge.calls())
-            try:
-                run_task(app, root, protocol, case, approval, exposure["exposed_at_ms"], record)
-            finally:
-                record["call_ids"] = sorted(set(judge.calls()) - before)
+            run_task(app, judge, root, protocol, case, approval, exposure["exposed_at_ms"], record)
         stopped = judge.stopped
     except Exception as error:  # noqa: BLE001 - what was bought is recorded whatever failed
         # An error's text can hold a credential: only its type is kept.
@@ -598,7 +707,7 @@ def decision_errors(root, protocol, approval, decisions, stopped, calls):
         stopped is None and len(cases) != len(protocol["cases"])
     ):
         return ["the record does not hold this study's tasks"]
-    named = [identity for record in decisions for identity in record["call_ids"]]
+    named = [identity for record in decisions for identity in named_calls(record)]
     if sorted(named) != sorted(calls):
         errors.append("the tasks do not name each Jev call once")
     models = {approval["candidates"][key]["model"] for key in ("fixed_default", "cheapest")}
@@ -607,12 +716,21 @@ def decision_errors(root, protocol, approval, decisions, stopped, calls):
         answers = [record["decision"], *(row["decision"] for row in record["baselines"].values())]
         for answer in filter(None, answers):
             parse_contract("RoutingDecision", answer)
-        if record["discovery"] is not None:
-            parse_contract("DiscoveryResult", record["discovery"])
-            if (
-                record["discovery"]["details"]["work_objective_id"]
-                != discovery["work_objective_id"]
-            ):
+        made = record["attempts"]
+        last = stopped is not None and record is decisions[-1]
+        if (
+            not (last or made)
+            or len(made) > MOST_ATTEMPTS
+            or any(row["ran_out_of_time"] and discovered(row) is not None for row in made)
+            or not all(row["ran_out_of_time"] is True for row in made[:-1])
+            or made
+            and made[-1]["ran_out_of_time"] is not False
+            and not (last or len(made) == MOST_ATTEMPTS)
+        ):
+            errors.append("a task's attempts do not follow one another")
+        for answer in (row["discovery"] for row in made if row["discovery"] is not None):
+            parse_contract("DiscoveryResult", answer)
+            if answer["details"]["work_objective_id"] != discovery["work_objective_id"]:
                 errors.append("a discovery is of another task")
         ready = [answer for answer in answers if answer and answer["status"] == "ready"]
         if any(
@@ -622,10 +740,10 @@ def decision_errors(root, protocol, approval, decisions, stopped, calls):
         ) or (
             record["decision"] is not None
             and (
-                discovered(record) is None
+                selection(record) is None
                 or record["decision"]["details"]["discovery_ref"]
                 != {
-                    key: record["discovery"]["details"][key]
+                    key: made[-1]["discovery"]["details"][key]
                     for key in ("discovery_id", "work_objective_id", "trace_digest")
                 }
             )
@@ -653,31 +771,19 @@ def late(decision, reason):
     return reason == OUT_OF_TIME or bool(decision) and decision.get("error_code") in LATE_ROUTES
 
 
-def reproduces(recorded, replayed, cut_short):
-    """Whether a task's replay gives each choice of its record.
+def same_routes(recorded, replayed, cut_short):
+    """Whether a replay gives each route of the record.
 
-    A choice must always be reproduced. A missing one must be too, unless time ran out or the study
-    stopped during this task.
+    A ready route must always come back. A missing one must stay missing for the same reason, unless
+    time ran out or the study stopped during this task.
     """
-    chosen, answer = discovered(recorded), recorded["discovery"]
-    if chosen is None:
-        ended = answer is not None and answer["details"]["termination_reason"] == "deadline"
-        excused = cut_short or ended or recorded["discovery_reason"] == OUT_OF_TIME
-        return excused or discovered(replayed) is None
-    if chosen != discovered(replayed):
-        return False
     missing = {"decision": None, "reason": None}
-    routes = [
-        (recorded["decision"], recorded["decision_reason"]),
-        *((row["decision"], row["reason"]) for row in recorded["baselines"].values()),
-    ]
-    again = [
-        (replayed["decision"], replayed["decision_reason"]),
-        *(
-            (row["decision"], row["reason"])
-            for row in (replayed["baselines"].get(name, missing) for name in recorded["baselines"])
-        ),
-    ]
+    routes = [(recorded["decision"], recorded["decision_reason"])]
+    again = [(replayed["decision"], replayed["decision_reason"])]
+    for name, row in recorded["baselines"].items():
+        routes.append((row["decision"], row["reason"]))
+        repeated = replayed["baselines"].get(name, missing)
+        again.append((repeated["decision"], repeated["reason"]))
     return all(
         routed(*made) == routed(*repeated)
         or not_ready(*made) is not None
@@ -686,35 +792,55 @@ def reproduces(recorded, replayed, cut_short):
     )
 
 
+def reproduces(app, judge, root, protocol, case, approval, exposed_at_ms, recorded, calls, cut):
+    """Whether Jev's stored answers give a task's record again, attempt by attempt.
+
+    An attempt has the answers of the ones before it and its own. Each call must have been asked
+    for in its own attempt or in routing. An attempt that ran out of time may come back complete:
+    the replay does not run out.
+    """
+    discovery, route = task_inputs(root, protocol, case, approval, exposed_at_ms)
+    replayed = new_record(case)
+    for number, made in enumerate(recorded["attempts"]):
+        judge.asked = set()
+        judge.stored |= {name: calls[name] for name in made["call_ids"]}
+        answer, _ = attempt(app.discover, discovery_request(discovery, case, number))
+        replayed["attempts"].append({"discovery": answer})
+        chosen, again = discovered(made), selection(replayed)
+        excused = chosen is None and (made["ran_out_of_time"] or cut)
+        if not set(made["call_ids"]) <= judge.asked or chosen != again and not excused:
+            return False
+    if selection(recorded) is None:
+        return not recorded["routing_call_ids"]
+    judge.asked = set()
+    judge.stored |= {name: calls[name] for name in recorded["routing_call_ids"]}
+    route_task(app, protocol, case, discovery, route, replayed)
+    return set(recorded["routing_call_ids"]) <= judge.asked and same_routes(recorded, replayed, cut)
+
+
 def replay_errors(root, protocol, approval, exposed_at_ms, decisions, stopped, calls):
-    """Repeat discovery and routing from Jev's stored answers. It makes no call."""
-    errors = []
-    with tempfile.TemporaryDirectory(prefix="jevdrill-replay-") as scratch:
-        judge = ReplayJudge(Path(scratch) / "judgments.db", approval, calls)
+    """Repeat discovery and routing from Jev's stored answers. It makes no call.
+
+    The product's clock stands still meanwhile: how fast this machine is decides nothing.
+    """
+    errors, now = [], time.monotonic()
+    with (
+        tempfile.TemporaryDirectory(prefix="jevdrill-replay-") as scratch,
+        product_clock(lambda: now),
+    ):
+        judge = ReplayJudge(Path(scratch) / "judgments.db", approval)
         app = Application(
             SQLiteStorage(Path(scratch) / "controller.db"),
             judgments=judge,
             discovery_judgments=judge,
         )
         for case, recorded in zip(protocol["cases"], decisions, strict=False):
-            judge.given, replayed = set(), new_record(case)
-            run_task(app, root, protocol, case, approval, exposed_at_ms, replayed)
-            answer, routes = replayed["discovery"], replayed["baselines"].values()
-            if (
-                replayed["discovery_reason"] == OUT_OF_TIME
-                or answer is not None
-                and answer["details"]["termination_reason"] == "deadline"
-                or late(replayed["decision"], replayed["decision_reason"])
-                or any(late(row["decision"], row["reason"]) for row in routes)
+            cut = stopped is not None and recorded is decisions[-1]
+            if not reproduces(
+                app, judge, root, protocol, case, approval, exposed_at_ms, recorded, calls, cut
             ):
-                return [REPLAY_TOO_SLOW]
-            answered = {
-                name for name in recorded["call_ids"] if calls[name]["state"] == "completed"
-            }
-            cut_short = stopped is not None and recorded is decisions[-1]
-            if judge.given != answered or not reproduces(recorded, replayed, cut_short):
                 errors.append(
-                    "Jev's stored answers do not give the recorded choices of " + case["id"]
+                    "the stored Jev calls do not give the recorded choices of " + case["id"]
                 )
     return errors
 
@@ -781,6 +907,12 @@ def readable(study):
     for task in study["tasks"]:
         names, chosen = task["selected_guidance"], task["configuration"]
         lines.append(f"{task['case_id']} ({task['jev_calls']} Jev calls)")
+        in_time = {True: "yes", False: "no", None: "unknown"}
+        lines.append(
+            "  discovery completed in the first 5 seconds:"
+            f" {in_time[task['completed_in_the_first_5_seconds']]}"
+            f" (attempts: {task['discovery_attempts']})"
+        )
         lines.append(
             f"  no selection: {task['why_no_selection']}"
             if names is None
@@ -800,6 +932,12 @@ def readable(study):
                 lines.append(f"    differs from {name}: {described(row['configuration'])}")
             elif row["comparison"] == "not_compared" and chosen is not None:
                 lines.append(f"    not compared with {name}: {row['reason']}")
+    first = study["discovery_in_the_first_5_seconds"]
+    lines.append(
+        f"Discovery completed in the first 5 seconds, which is all the product has:"
+        f" {first['completed']} of {first['of']} tasks; ran out: {first['ran_out']};"
+        f" unknown: {first['unknown']}"
+    )
     lines.append("Tasks whose configuration equals the baseline's, or differs from it:")
     for name, counts in study["configuration_against_baselines"].items():
         lines.append("  " + name + ": " + ", ".join(f"{v} {k}" for k, v in counts.items() if v))

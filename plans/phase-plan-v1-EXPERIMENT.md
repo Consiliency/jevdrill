@@ -100,9 +100,9 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > them, two items under "This plan may not claim" and one sentence of
 > "Execution Notes" were added or changed by the pull request that adds this
 > clause, read by one seat (Claude Opus 5.6); the lane index's line for SL-26,
-> SL-26's item and the lines cited for the driver's two credentials were changed
-> again by the pull request that adds this clause, read by one seat (Claude
-> Opus 5.6).
+> SL-26's item, the lines cited for the driver's two credentials and one
+> sentence after the "Owner inputs" were changed again by the pull request that
+> adds this clause, read by one seat (Claude Opus 5.6).
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -1659,9 +1659,19 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   in that the setup of a task and of its baselines is now three functions that
   both studies call, and its source functions take the patterns they read; its
   own study sends the same requests. The check of a record repeats discovery and
-  routing from Jev's stored answers, sends nothing, and refuses a record whose
-  choices they do not give. An approval is used once in a checkout; nothing
-  stops a copy of the tree from using it again.
+  routing from Jev's stored answers with the product's clock stopped, sends
+  nothing, and refuses a record whose choices they do not give. An approval is
+  used once in a checkout; nothing stops a copy of the tree from using it again.
+- **The product's 5 seconds, and the second try.** The product alone has 5
+  seconds for a discovery. In a stand-in run at 285 ms for each answer, about
+  October's speed, 11 of the 12 tasks did not complete in them. By the owner's
+  decision of 2026-12-29 the study starts such a discovery again with the
+  answers it already has, at most five times in all, and pays for no answered
+  question twice. The marks count the last attempt's selection, and the result
+  says for each task and in total whether the first 5 seconds were enough. The
+  second try shows what discovery selects when it may finish. It does not show
+  that the product finishes in its own time, and this lane does not change that
+  time.
 - **Left as it is:** the full study's code, which accepts no authority. The
   OpenAI names, prices and limits of October's run are still written in
   `scripts/verify_discovery_calibration.py` and in
@@ -1872,7 +1882,8 @@ are this plan's, not the owner's. The decision names nobody to take the host
 integration to a merged state: the first item above stays open.
 
 Decided by the owner on 2026-12-29: the study that SL-26 prepares, its two pass
-marks, its limit of 3 USD and its proof. That decision approves no paid call.
+marks, its limit of 3 USD, its proof and the second try of a discovery that
+ran out of time. That decision approves no paid call.
 
 ## Execution Notes
 
