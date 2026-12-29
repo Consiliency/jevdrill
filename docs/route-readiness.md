@@ -42,7 +42,13 @@ The store that `--storage` names is opened by its real path, with every link in 
 
 Request privacy and provider authority apply before each built-in or injected discovery adapter call.
 
-Requests needing a new injected task or discovery judgment with an explicit spending ceiling fail before preparation or dispatch; that adapter mode is unsupported. Built-in adapters retain their verified pricing checks. The request model must match the configured adapter model, and the supported token counter is `utf8-bytes-upper-bound-v1`. DevelopmentJudge is pinned to `jev-1.13.0`; built-in and ordinary synthetic observers use `jev-latest`.
+Requests needing a new injected task or discovery judgment with an explicit spending ceiling fail before preparation or dispatch; that adapter mode is unsupported. Built-in adapters retain their verified pricing checks. The request model must match the configured adapter model, and the supported token counter is `utf8-bytes-upper-bound-v1`. DevelopmentJudge is pinned to `jev-1.13.0`. An injected judge or observer that names no `model_revision` is taken to be for `jev-latest`.
+
+The built-in adapters accept two values of `model_revision` in a judgment policy: `jev-latest` and the fixed version `jev-1.16.0`. There is no new default: the caller names one of the two, and any other value is refused with nothing sent. The request sends the name that the policy gives, and both names send the same request otherwise. Bounds, time limits and answer checks are the same for both. A stored route or discovery made under one name is not reused for the other, and the same idempotency key with the other name is a conflict (`tests/integrations/test_jev_fixed_version.py`).
+
+**Records name the version that was requested. They do not prove which version answered.** `jev-latest` is a name that the provider can point at another version at any time. The adapters do not read the version that the provider's reply states, and no record keeps it.
+
+For both names the credential is the environment variable `TYPESAFE_API_KEY`. For `jev-latest` BAML reads it. For `jev-1.16.0` the adapter reads it at each call and passes it to BAML; when it is missing or blank, nothing is sent and the judgment fails as any failed call does. An error of a `jev-1.16.0` call names only the kind of failure, because the provider's own error text could repeat the credential.
 
 Discovery reserves provider work durably before dispatch. Each key has its own
 immutable allowance; interrupted same-key recovery makes no new provider call.
