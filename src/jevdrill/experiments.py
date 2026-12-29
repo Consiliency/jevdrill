@@ -468,7 +468,7 @@ class Experiments:
         asked: Mapping[str, Any],
         reasons: list[str],
     ) -> dict[str, Any] | None:
-        """Ask once for the receipt of a run that finished before its pause or its deadline.
+        """Ask once for the receipt of a paused or late run that has finished.
 
         `job` is stored as `cancel_pending` before this, so no later call collects, and a call
         that ends in here leaves the run to be canceled. None: the caller cancels it now.
