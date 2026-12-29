@@ -281,6 +281,27 @@ def test_a_request_refused_by_the_credential_check_names_that_cause_alone(
     assert json.loads(result.stdout) == INVALID | {"cause": "credential_like_text"}
 
 
+def test_a_report_with_credential_like_text_is_refused_and_not_stored(tmp_path):
+    """Consiliency/jevdrill#91, this side only: what a host's queue does with a refused report is
+    the host's. The refusal stores nothing, so the same event is new once the text is gone."""
+    rows = json.loads((ROOT / "tests/contracts/fixtures/boundary.json").read_text())
+    report = next(row["payload"] for row in rows if row["id"] == "ReportRequest-0")
+    # The command makes its store here, so that a refusal is not a first opening.
+    assert invoke(tmp_path, "notices", NOTICES).returncode == 0
+    report["event"]["payload"]["reason"] = "password: synthetic-marker"
+    result = invoke(tmp_path, "report", report)
+    assert (result.returncode, result.stderr) == (2, "")
+    assert json.loads(result.stdout) == INVALID | {"cause": "credential_like_text"}
+    files = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert files
+    assert not any(b"synthetic-marker" in path.read_bytes() for path in files)
+    report["event"]["payload"]["reason"] = "synthetic-marker"
+    accepted = invoke(tmp_path, "report", report)
+    assert json.loads(accepted.stdout)["status"] == "accepted"
+    files = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert any(b"synthetic-marker" in path.read_bytes() for path in files)
+
+
 @pytest.mark.parametrize("text", ["credential-like material", "synthetic"])
 def test_a_request_refused_for_another_reason_names_no_cause(tmp_path, text):
     """Consiliency/jevdrill#37: also when the request itself holds the refusal's own words."""
