@@ -10,7 +10,7 @@ from contextlib import closing
 import pytest
 
 from jevdrill.contracts import ContractError, canonical_digest
-from jevdrill.storage import SQLiteStorage
+from jevdrill.storage import CURRENT_TABLES, SQLiteStorage
 
 SCOPE = {
     "project_id": "project",
@@ -194,8 +194,8 @@ def test_a_file_put_in_place_after_the_look_is_refused(tmp_path, monkeypatch):
     before = other.read_bytes()
     look = SQLiteStorage._look
 
-    def replaced(store):
-        look(store)
+    def replaced(store, upgrade):
+        look(store, upgrade)
         os.replace(other, path)
 
     monkeypatch.setattr(SQLiteStorage, "_look", replaced)
@@ -218,6 +218,14 @@ def test_every_connection_is_given_the_path_itself(tmp_path, monkeypatch):
     monkeypatch.setattr(sqlite3, "connect", record)
     SQLiteStorage(path)
     assert set(given) == {(path, False)}
+
+
+def test_the_listed_tables_are_those_of_a_new_store(tmp_path):
+    path = tmp_path / "new.db"
+    SQLiteStorage(path)
+    with closing(sqlite3.connect(path)) as connection:
+        names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        assert {name for (name,) in names} == CURRENT_TABLES
 
 
 def usable(path):
@@ -330,11 +338,8 @@ LATER = {  # The tables that each version added to the one before it.
 }
 
 
-@pytest.mark.parametrize("version", [1, 2, 3, 4])
-@pytest.mark.parametrize("unfinished", [False, True])
-def test_a_store_of_each_version_opens(tmp_path, version, unfinished):
-    path = tmp_path / "store.db"
-    SQLiteStorage(path).commit_decision(SCOPE, "key", canonical_digest(BUNDLE), BUNDLE)
+def as_version(path, version, unfinished=False):
+    """Give a store of the current version the layout of `version`, with or without a log left."""
     statements = [f"PRAGMA user_version = {version}"]
     if version < 4:
         statements += [f"DROP TABLE {name}" for name in LATER[4]]
@@ -349,6 +354,14 @@ def test_a_store_of_each_version_opens(tmp_path, version, unfinished):
         statements += [f"DROP TABLE {name}" for name in LATER[1]]
     (ended if unfinished else write)(path, *statements)
     assert os.path.exists(f"{path}-wal") == unfinished
+
+
+@pytest.mark.parametrize("version", [1, 2, 3, 4])
+@pytest.mark.parametrize("unfinished", [False, True])
+def test_a_store_of_each_version_opens(tmp_path, version, unfinished):
+    path = tmp_path / "store.db"
+    SQLiteStorage(path).commit_decision(SCOPE, "key", canonical_digest(BUNDLE), BUNDLE)
+    as_version(path, version, unfinished)
     assert usable(path).load_replay(SCOPE, "decision") == BUNDLE
 
 
