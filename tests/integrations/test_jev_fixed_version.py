@@ -28,6 +28,9 @@ FIXED = "jev-1.16.0"
 NAMES = ("jev-latest", FIXED)
 OTHER_NAMES = ("jev-1.13.0", "jev-1.14.0", "jev-1.16.1", "jev-preview", "JEV-1.16.0", "")
 KEY = "SYNTHETIC-KEY-SENTINEL"
+# A held request is answered after HOLD seconds. A call that ends within ENDED seconds did not wait
+# for that answer. The limits below are 2 seconds, so ENDED leaves a slow machine much room.
+HOLD, ENDED = 60, 20
 CANDIDATE = {"candidate_id": "a", "model_id": "model"}
 
 
@@ -55,7 +58,7 @@ def provider(monkeypatch):
             observed["keys"].append(KEY in sent)
             observed["started"].set()
             if observed["hold"]:
-                observed["release"].wait(120)
+                observed["release"].wait(HOLD)
             # Another version than the one asked for: nothing here may trust or copy it. The
             # refusal repeats the credential, as a careless provider could.
             answer = {"model": "jev-9.9.9", "answers": observed["answers"]}
@@ -493,26 +496,35 @@ def test_partial_usage_is_recorded_alike(provider, name, usage):
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_a_time_limit_ends_the_call(provider, discovery_inputs, name):
-    # The first call in a process also pays for the bridge's start, so it is made without a
-    # tight limit. The stand-in then holds every answer until this test is over: a call that
-    # returns was cut off by its own limit, however slow the machine is.
-    judge(name)
-    observe(discovery_inputs, name)
+@pytest.mark.parametrize("operation", ["routing", "discovery"])
+def test_a_time_limit_ends_the_call(provider, discovery_inputs, operation, name):
+    def call(seconds):
+        if operation == "routing":
+            with pytest.raises(ContractError) as failed:
+                judge(name, seconds=seconds)
+            return str(failed.value)
+        return observe(discovery_inputs, name, seconds=seconds)[0]["judgments"]
+
+    # The first call in a process also pays for the bridge's start, so it gets no tight limit.
+    if operation == "routing":
+        judge(name)
+    else:
+        observe(discovery_inputs, name)
     provider["requests"].clear()
     provider["hold"] = True
-    with pytest.raises(ContractError):
-        judge(name, seconds=2)
-    record, _ = observe(discovery_inputs, name, seconds=2)
-    assert record["judgments"] == {}
-    assert not provider["release"].is_set()
-    # Both calls were made and cut off, not refused beforehand.
-    assert [body["model"] for body in provider["requests"]] == [name, name]
+    start = time.monotonic()
+    ended = call(seconds=2)
+    # Only the time shows that the limit reached the call: a call that ignores it waits for the
+    # stand-in, and the adapter then drops the late answer with the same result.
+    assert time.monotonic() - start < ENDED
+    assert ended == ("provider judgment failed" if operation == "routing" else {})
+    # The call was made and cut off, not refused beforehand.
+    assert [body["model"] for body in provider["requests"]] == [name]
     with pytest.raises(ContractError, match="deadline expired"):
         judge(name, seconds=0)
     with pytest.raises(ContractError, match="deadline expired"):
         observe(discovery_inputs, name, seconds=0)
-    assert len(provider["requests"]) == 2
+    assert len(provider["requests"]) == 1
 
 
 @pytest.mark.parametrize(
@@ -530,7 +542,7 @@ def test_cancelling_the_fixed_call_ends_it(provider, function):
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-        assert time.monotonic() - start < 30
+        assert time.monotonic() - start < ENDED
 
     asyncio.run(run())
 
