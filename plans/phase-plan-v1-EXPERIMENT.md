@@ -99,7 +99,7 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > Consiliency/jevdrill#78, one item under "Owner inputs", the paragraph after
 > them, two items under "This plan may not claim" and one sentence of
 > "Execution Notes" were added or changed by the pull request that adds this
-> clause.
+> clause, read by one seat (Claude Opus 5.6).
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -1629,7 +1629,8 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   `tests/verification/`, `src/jevdrill/integrations/development.py` and
   `jev.py` for `DevelopmentJudge` alone, `tests/experiments/test_development_judge.py`,
   the lint line of `.github/workflows/unit.yml`, `docs/evaluation-protocol.md`,
-  the lines of `docs/roadmap-status.md` on the study, and this plan. Of
+  the lines of `docs/roadmap-status.md` and `docs/experiment-readiness.md` on
+  the study, and this plan. Of
   `scripts/verify_discovery_calibration.py`, only what both studies share.
 - **On `main`, the first of its two parts** (by the pull request that adds this
   item): `DevelopmentJudge` takes its model, context, rate and rate revision
@@ -1639,7 +1640,9 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   whose calls would reserve nothing is refused.
   `scripts/verify_study_approval.py` checks the form of an approval and an
   Ed25519 signature as `ssh-keygen -Y sign` writes it, with `cryptography`,
-  which is already a dependency. The tests hold signatures that `ssh-keygen`
+  which is already a dependency. It refuses an approval looser than the owner's
+  decision: over 3 USD, over 768 calls, a mark under 10 accepted tasks or over
+  1 with unneeded guidance. The tests hold signatures that `ssh-keygen`
   wrote with a throwaway key. Nothing on `main` uses that script yet.
 - **Not yet on `main`, the second part:** the study mode itself, its check of a
   record, the marks and the reasons that keep every paid call back. It accepts

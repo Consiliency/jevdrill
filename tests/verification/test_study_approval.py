@@ -127,7 +127,14 @@ def test_any_other_key_content_purpose_or_form_is_refused(key, content, signatur
 
 
 def test_a_complete_approval_is_well_formed():
-    assert approvals.approval_errors(synthetic_approval()) == []
+    approval = synthetic_approval()
+    assert approvals.approval_errors(approval) == []
+    # Exactly the owner's limits and marks, and stricter ones.
+    approval["judgment"].update(max_calls=768, spend_microusd=3_000_000)
+    assert approvals.approval_errors(approval) == []
+    approval["judgment"]["max_calls"] = 767
+    approval["pass_marks"] = {"minimum_accepted_tasks": 11, "maximum_unneeded_tasks": 0}
+    assert approvals.approval_errors(approval) == []
 
 
 FIELDS = "the approval does not have exactly its fields"
@@ -137,6 +144,7 @@ FUNDS = "the money limit does not cover the approved number of Jev calls"
 CANDIDATES = "invalid description of the two models that routing chooses between"
 CHEAPEST = "the cheapest model must be another one, at no higher price"
 MARKS = "invalid pass marks"
+LOOSER = "a limit or mark is looser than the owner's of 2026-12-29"
 TIMES = "invalid start or end: both in UTC, the start first"
 REVISION = "invalid approval revision or digest"
 STUDY = "invalid study id"
@@ -159,7 +167,8 @@ STUDY = "invalid study id"
         (("judgment", "model"), "", JUDGMENT),
         (("judgment", "context_tokens"), 1000.0, JUDGMENT),
         (("judgment", "context_tokens"), True, JUDGMENT),
-        (("judgment", "max_calls"), 769, JUDGMENT),
+        (("judgment", "max_calls"), 769, LOOSER),
+        (("judgment", "spend_microusd"), 3_000_001, LOOSER),
         (("judgment", "input_rate"), 0.5, JUDGMENT),
         (("judgment", "input_rate"), "0", JUDGMENT),
         (("judgment", "input_rate"), "NaN", JUDGMENT),
@@ -173,6 +182,8 @@ STUDY = "invalid study id"
         (("candidates", "cheapest", "input_rate"), "1.01", CHEAPEST),
         (("candidates", "cheapest", "completion_time_ms"), 0, CANDIDATES),
         (("pass_marks", "minimum_accepted_tasks"), None, MARKS),
+        (("pass_marks", "minimum_accepted_tasks"), 9, LOOSER),
+        (("pass_marks", "maximum_unneeded_tasks"), 2, LOOSER),
         (("pass_marks", "maximum_unneeded_tasks"), -1, MARKS),
         (
             ("owner_public_key",),
