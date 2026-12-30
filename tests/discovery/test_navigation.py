@@ -109,6 +109,20 @@ def test_exact_and_ambiguous_aliases_remain_suitability_questions(discovery_inpu
     assert question["level"] == "resource" and len(question["options"]) == 2
 
 
+@pytest.mark.parametrize(
+    "objective,named",
+    [("alpha alias", {"alpha"}), ("extra-0@v1", {"extra-0"}), ("shared", {"alpha", "beta"})],
+)
+def test_an_exact_match_in_a_larger_catalog_is_asked_about_before_the_groups(
+    grouped_discovery_inputs, objective, named
+):
+    grouped_discovery_inputs["work_objective_text"] = objective
+    state, questions = traverse(grouped_discovery_inputs)
+    assert {row["label"] for row in questions[0]["options"]} == named
+    assert questions[0]["level"] == "resource" and questions[1]["level"] == "domain"
+    assert complete(state) and len(state["supported"]) == 9
+
+
 def test_bad_description_reference_rejected(discovery_inputs):
     discovery_inputs["descriptions"][0]["revision"] = "spoofed"
     with pytest.raises(ContractError):
@@ -269,7 +283,9 @@ def test_asking_directly_selects_what_the_groups_select(discovery_inputs, monkey
             results.append(asked)
         grouped, grouped_asked, direct, direct_asked = results
         assert direct == grouped
-        assert direct_asked == {key for key in grouped_asked if key.startswith("resource:")}
+        # With no resource to ask about, both walk the groups.
+        resources_asked = {key for key in grouped_asked if key.startswith("resource:")}
+        assert direct_asked == (resources_asked or grouped_asked)
         fewer += len(direct_asked) < len(grouped_asked)
     assert fewer > 40
 
