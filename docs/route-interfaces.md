@@ -94,6 +94,37 @@ visited IDs and finite rounds/candidates prevent repetition. Only resource
 judgments support suitability. Exact IDs and aliases can bypass taxonomy levels
 but retain admission and suitability checks. Discovery never calls `narrow`.
 
+**Small catalogs are asked about their resources only** (owner decision, 2026-12-29,
+Consiliency/jevdrill#347). With 1 to 8 resources that can be asked about, `initial_state`
+queues those resources and no category. A category answer never drops a resource, it only
+changes the order, so in a finished search the category questions change nothing.
+
+- **What counts toward the 8:** a resource that is admitted, is not required guidance, and has
+  a description that is not blank and within the size limit. Each revision counts.
+- **Required and unadmitted resources** do not count and are not asked about, as in any catalog.
+- **Resources without a usable description** do not count either. They are queued after the
+  others, are never sent to the provider, and are recorded as unresolved, so the search stays
+  incomplete, as in any catalog.
+- **Order:** resources named by the objective (exact ID or alias) first, then the others, each
+  by option ID.
+- **Limits:** none is relaxed. If `max_candidates` is below the number of resources that can be
+  asked about, the categories are asked as in a larger catalog. `active_branch_width` still caps
+  the options of one question; `max_rounds`, `max_calls`, the token and spending limits and the
+  deadline still end the search.
+- **All other catalogs** (9 or more such resources, or none) are walked through the categories.
+- **Records:** the starting queues are part of the stored trace and the transition rules are
+  unchanged, so records with and without category questions both replay.
+
+This assumes that Jev answers the question about a resource the same way when no category
+question came before it. That is not tested. The resource's label and description are sent
+unchanged; the `question_digest` sent with them differs.
+
+A search that a limit or the deadline ends early usually has examined more resources than it
+would have through the categories. It can be worse in one case: the categories would have led
+to a suitable resource within the limit, and by option ID that resource comes later than the
+limit reaches. That takes a limit that allows several questions but not all of them, and it
+is rare. With answers of about 285 ms, 8 questions take about 3 of the 5 seconds (calculated).
+
 `ObserveDiscoveryOption-v1` uses the pinned observation patch independently of
 `JudgeCandidate-v2`. Provider submission for discovery contains checked authorized objective,
 context, question level/digest, option ID and compact description or explicit

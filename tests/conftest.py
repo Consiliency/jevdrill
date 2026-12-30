@@ -1031,6 +1031,38 @@ def discovery_inputs():
 
 
 @pytest.fixture
+def grouped_discovery_inputs(discovery_inputs):
+    """The same request over nine resources: one too many to be asked about without the groups."""
+    from jevdrill.discovery import reference
+
+    catalog = discovery_inputs["catalog"]["resources"]
+    for number in range(7):
+        name = f"extra-{number}"
+        row = copy.deepcopy(catalog[0])
+        row.update(
+            resource_id=name,
+            aliases=[],
+            domain="other",
+            specialty="other specialty",
+            instructions=f"Synthetic {name} instructions.",
+        )
+        row["content_hash"] = hashlib.sha256(row["instructions"].encode()).hexdigest()
+        catalog.append(row)
+        discovery_inputs["descriptions"].append(
+            reference(row)
+            | {
+                "description_revision": "v1",
+                "description": f"Human-authored guidance for {name} objectives.",
+            }
+        )
+    # Room for the longer walk: the groups and nine resources are eighteen questions.
+    discovery_inputs["hard_constraints"]["context_token_limit"] = 1_000_000
+    for bound in (discovery_inputs["limits"], discovery_inputs["judgment_policy"]):
+        bound["max_input_tokens"] = 1_000_000
+    return discovery_inputs
+
+
+@pytest.fixture
 def discovery_observer():
     class Observer:
         def __init__(self):
