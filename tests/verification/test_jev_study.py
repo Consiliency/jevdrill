@@ -626,7 +626,7 @@ def test_a_check_names_the_approval_before_there_is_a_record(bench, tmp_path, mo
     )
 
 
-# What the owner approved on 2026-12-29 for one run. The file adds the two digests and the key.
+# What the owner approved on 2026-12-29 for the one run, without its two digests and its key.
 OWNERS = {
     "schema_version": 1,
     "kind": "jev_only_study",
@@ -664,17 +664,28 @@ OWNERS = {
 }
 
 
-def test_the_approval_file_holds_the_owners_values_and_no_name():
-    # It is not run here, and its source digest is not compared: that ends with the next change.
-    file = ROOT / study.APPROVAL
-    if not file.exists():
-        assert study.trusted_approval() is None
-        return
-    approval = json.loads(file.read_text(encoding="utf-8"))
-    assert study.approvals.approval_errors(approval) == []
-    added = {"source_digest", "protocol_digest", "owner_public_key"}
-    assert {key: value for key, value in approval.items() if key not in added} == OWNERS
-    assert len(approval["owner_public_key"].split(" ")) == 2
+def test_this_tree_accepts_no_approval_again(tmp_path, capsys):
+    # The one approval was used on 2026-12-30. Its result is published without it.
+    assert not (ROOT / study.APPROVAL).exists() and study.trusted_approval() is None
+    assert study.main(["--check", str(tmp_path)]) == 1
+    assert capsys.readouterr().out == f"refused: {study.NO_APPROVAL}\nblocked\n"
+
+
+def test_the_published_result_is_the_signed_one_and_its_page_says_how_to_check_it():
+    folder = ROOT / "evidence/EXPERIMENT/jev-choices-20261229"
+    page = (ROOT / "docs/jev-study-result.md").read_text(encoding="utf-8")
+    content = (folder / "study.json").read_bytes()
+    (key,) = re.findall("key='(ssh-ed25519 [^']+)'", page)
+    signature = (folder / "study.json.sig").read_text(encoding="utf-8")
+    assert study.approvals.signature_errors(key, content, signature) == []
+    assert study.approvals.fingerprint(key) in page
+    assert hashlib.sha256(content).hexdigest() in page
+    result = json.loads(content)
+    assert result["verdict"] == "fail" and result["study_id"] == OWNERS["study_id"]
+    assert all(text in page for text in result["does_not_show"])
+    # The calls, the raw decisions and the databases are not published.
+    names = {path.name for path in folder.iterdir()}
+    assert names == {".gitattributes", "study.json", "study.json.sig"}
 
 
 def test_a_study_with_the_owners_values_passes_and_can_be_checked(tmp_path, monkeypatch):
