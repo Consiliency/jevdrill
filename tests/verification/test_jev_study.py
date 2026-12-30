@@ -10,6 +10,8 @@ import hashlib
 import importlib.util
 import itertools
 import json
+import os
+import re
 import shutil
 import sqlite3
 import struct
@@ -54,6 +56,31 @@ VERSION = "jev-1.16.0"
 UNSIGNED = [study.UNSIGNED]
 # Nothing listens there, and nothing is sent: see `Bench.replaced_child`.
 IN_PROCESS = "http://127.0.0.1:9/v1"
+# The script's own, before the fixture below and the synthetic approvals replace them.
+ENDPOINT, RUN_STUDY, TRUSTED_APPROVAL = study.ENDPOINT, study.run_study, study.trusted_approval
+
+
+@pytest.fixture(scope="module", autouse=True)
+def no_real_run():
+    """No test can spend an approval that this tree accepts, on any computer.
+
+    It holds for every test here and for the records that they share: no key, no provider's
+    address, no child process that could send, and no study in this checkout.
+    """
+
+    def elsewhere(root=ROOT, **values):
+        assert Path(root).resolve() != ROOT.resolve(), "a test would run the approved study"
+        return RUN_STUDY(root, **values)
+
+    def child(*args, **kwargs):
+        raise AssertionError("a test would send a request")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.delenv("TYPESAFE_API_KEY", raising=False)
+        patch.setattr(study, "ENDPOINT", IN_PROCESS)
+        patch.setattr(study, "run_study", elsewhere)
+        patch.setattr(development, "subprocess", SimpleNamespace(Popen=child, PIPE=-1, DEVNULL=-3))
+        yield
 
 
 def string(value):
@@ -223,6 +250,7 @@ class Bench:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.patch.setattr(study, "ENDPOINT", f"http://127.0.0.1:{server.server_port}/v1")
+        self.patch.setattr(development, "subprocess", subprocess)
         try:
             return self.spend(lambda: "synthetic")
         finally:
@@ -327,19 +355,346 @@ def never():
     raise AssertionError("the credential was read")
 
 
-def test_this_tree_accepts_no_approval_and_refuses_first(tmp_path, monkeypatch, capsys):
-    assert study.trusted_approval() is None
-    assert study.ENDPOINT == "https://api.typesafe.ai/v1"
+# Git may otherwise tidy a repository in the background after a commit, while a test reads it.
+STILL = ("-c", "maintenance.auto=false", "-c", "gc.auto=0")
+
+
+def git(root, *command):
+    """Git in the test's own repository, also when a Git hook runs the tests."""
+    who = ["-c", "user.name=test", "-c", "user.email=test@example.invalid"]
+    own = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    subprocess.run(
+        ["git", "-C", str(root), *STILL, *who, "-c", "commit.gpgsign=false", *command],
+        check=True,
+        env=own,
+        capture_output=True,
+    )
+
+
+def test_the_tests_commit_to_their_own_repository_inside_a_git_hook(
+    tree, tmp_path_factory, monkeypatch
+):
+    # The other repository stands in for the developer's own.
+    hooked = another_repository(tree, tmp_path_factory.mktemp("hooked") / "tree")
+    names = ("HEAD", "index", "logs/HEAD")
+    before = [(hooked / name).read_bytes() for name in names]
+    monkeypatch.setenv("GIT_DIR", str(hooked))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(hooked / "index"))
+    (tree.root / "new.txt").write_text("new\n")
+    git(tree.root, "add", ".")
+    git(tree.root, "commit", "-q", "--no-verify", "-m", "during a hook")
+    assert [(hooked / name).read_bytes() for name in names] == before
+    assert "during a hook" in (tree.root / ".git/logs/HEAD").read_text()
+
+
+def files_under(root):
+    """Every file and folder of a tree but Git's own, which Git may change at any time."""
+    found = []
+    for folder, folders, files in os.walk(root):
+        folders[:] = [name for name in folders if name != ".git"]
+        found += [Path(folder) / name for name in folders + files]
+    return sorted(found)
+
+
+def test_only_gits_own_files_are_left_out_of_a_comparison(tree):
+    lock = tree.root / ".git/objects/maintenance.lock"
+    lock.touch()
+    before = files_under(tree.root)
+    lock.unlink()
+    assert tree.file in before and files_under(tree.root) == before
+    tree.directory.mkdir(parents=True)
+    with_folder = files_under(tree.root)
+    assert set(with_folder) - set(before) == {tree.directory.parent, tree.directory}
+    (tree.root / ".github").mkdir()
+    (tree.root / ".github/new").touch()
+    assert len(files_under(tree.root)) == len(with_folder) + 2
+
+
+@pytest.fixture
+def tree(bench, monkeypatch):
+    """A Git checkout with a committed synthetic approval, loaded as the script loads the owner's."""
+    monkeypatch.setattr(study, "trusted_approval", TRUSTED_APPROVAL)
+    bench.file = bench.root / study.APPROVAL
+    bench.file.parent.mkdir(parents=True)
+    bench.file.write_text(json.dumps(bench.approval, indent=2) + "\n", newline="\n")
+    git(bench.root, "init", "-q")
+    git(bench.root, "add", ".")
+    git(bench.root, "commit", "-q", "--no-verify", "-m", "synthetic")
+    return bench
+
+
+def refused_first(root, error):
+    """Nothing is made and no credential is read; the check of a record refuses for the same."""
+    before = files_under(root)
+    with pytest.raises(ValueError, match="^" + error + "$"):
+        study.run_study(root, credential=never)
+    assert files_under(root) == before
+    assert study.validate_study(root, root) == [error]
+
+
+def test_a_tree_without_an_approval_refuses_first(tmp_path, monkeypatch):
     monkeypatch.setattr(study, "StudyJudge", never)
     monkeypatch.setattr(study.shared, "read_protocol", lambda root: PROTOCOL)
-    with pytest.raises(ValueError, match="^" + study.NO_APPROVAL + "$"):
-        study.run_study(tmp_path, credential=never)
-    assert list(tmp_path.iterdir()) == []
-    assert study.validate_study(tmp_path, tmp_path) == [study.NO_APPROVAL]
-    assert study.main(["--run"]) == 1 and study.main(["--check", str(tmp_path)]) == 1
+    assert study.trusted_approval(tmp_path) is None
+    refused_first(tmp_path, study.NO_APPROVAL)
+
+
+def test_no_test_can_run_the_approved_study(monkeypatch):
+    assert ENDPOINT == "https://api.typesafe.ai/v1" != study.ENDPOINT
+    assert "TYPESAFE_API_KEY" not in study.os.environ
+    monkeypatch.setattr(study, "trusted_approval", never)
+    with pytest.raises(AssertionError, match="a test would run the approved study"):
+        study.main(["--run"])
+    with pytest.raises(AssertionError, match="a test would run the approved study"):
+        study.run_study(credential=never)
+    with pytest.raises(AssertionError, match="a test would send a request"):
+        development.subprocess.Popen([])
+
+
+def test_no_workflow_can_run_the_approved_study():
+    files = sorted((ROOT / ".github").rglob("*.yml"))
+    text = "\n".join(path.read_text(encoding="utf-8") for path in files)
+    assert files and "TYPESAFE_API_KEY" not in text
+    assert not re.search(r"verify_jev_study(\.py)?[\"']?\s+--run", text)
+
+
+def test_the_command_says_why_a_run_is_refused(monkeypatch, capsys):
+    def refused(credential):
+        raise ValueError("a reason")
+
+    monkeypatch.setattr(study, "run_study", refused)
+    assert study.main(["--run"]) == 1
+    assert capsys.readouterr().out == "refused: a reason\n"
+
+
+def test_a_committed_approval_is_accepted_with_either_line_ending(tree):
+    assert study.trusted_approval(tree.root) == tree.approval
+    tree.file.write_bytes(tree.file.read_bytes().replace(b"\n", b"\r\n"))
+    assert study.trusted_approval(tree.root) == tree.approval
+
+
+@pytest.mark.parametrize(
+    "state", ["changed", "staged", "untracked", "no checkout", "unreadable", "a folder"]
+)
+def test_an_approval_file_that_is_not_the_committed_one_is_refused(tree, state):
+    error = study.NOT_COMMITTED
+    if state in ("changed", "staged"):
+        tree.approval["judgment"]["max_calls"] += 1
+        tree.file.write_text(json.dumps(tree.approval))
+    if state == "staged":
+        git(tree.root, "add", ".")
+    if state == "untracked":
+        git(tree.root, "rm", "-q", "--cached", study.APPROVAL)
+        git(tree.root, "commit", "-q", "--no-verify", "-m", "removed")
+    if state == "no checkout":
+        (tree.root / ".git").rename(tree.root / "not-git")
+    if state == "unreadable":
+        tree.file.write_text("{")
+        git(tree.root, "commit", "-aqm", "unreadable", "--no-verify")
+        error = study.UNREADABLE_APPROVAL
+    if state == "a folder":
+        tree.file.unlink()
+        tree.file.mkdir()
+        error = "the approval file cannot be read: evidence/EXPERIMENT/jev-study-approval.json"
+    refused_first(tree.root, error)
+
+
+def another_repository(tree, folder):
+    """A second repository that holds the tree's files as they are now."""
+    shutil.copytree(tree.root, folder, ignore=shutil.ignore_patterns(".git"))
+    git(folder, "init", "-q")
+    git(folder, "add", ".")
+    git(folder, "commit", "-q", "--no-verify", "-m", "another")
+    return folder / ".git"
+
+
+def test_an_inherited_git_directory_does_not_vouch_for_a_changed_approval(
+    tree, tmp_path_factory, monkeypatch
+):
+    committed = tree.file.read_bytes()
+    tree.approval["judgment"]["max_calls"] += 1
+    tree.file.write_text(json.dumps(tree.approval))
+    another = str(another_repository(tree, tmp_path_factory.mktemp("another") / "tree"))
+    monkeypatch.setenv("GIT_DIR", another)
+    refused_first(tree.root, study.NOT_COMMITTED)
+    # The committed file is still accepted, and the variable is left as it was.
+    tree.file.write_bytes(committed)
+    assert study.trusted_approval(tree.root) == json.loads(committed)
+    assert study.os.environ["GIT_DIR"] == another
+
+
+@pytest.mark.parametrize("name", ["GIT_DIR", "GIT_INDEX_FILE"])
+def test_an_inherited_git_variable_does_not_vouch_for_an_untracked_source(
+    tree, tmp_path_factory, monkeypatch, name
+):
+    (tree.root / "src").mkdir()
+    (tree.root / "src/local.py").write_text("local = True\n")
+    digest = study.shared.source_digest(tree.root, study.SOURCE_PATTERNS)
+    tree.approval["source_digest"] = digest
+    tree.file.write_text(json.dumps(tree.approval))
+    another = another_repository(tree, tmp_path_factory.mktemp("another") / "tree")
+    git(tree.root, "commit", "-aqm", "another source", "--no-verify")
+    monkeypatch.setenv(name, str(another / "index" if name == "GIT_INDEX_FILE" else another))
+    refused_first(tree.root, "untracked files counted in the source digest: src/local.py")
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "Zq7x\r",
+        "Zq7x\n",
+        "Zq7x\r\n",
+        " Zq7x",
+        "Zq 7x",
+        "Zq7x\t",
+        "Zq7x\x7f",
+        "Zq7x\u200b",
+        "Zq7\u00e9x",
+    ],
+    ids=ascii,
+)
+def test_a_key_that_no_request_can_carry_does_not_use_up_the_approval(
+    tree, monkeypatch, capsys, key
+):
+    monkeypatch.setattr(study, "StudyJudge", never)
+    monkeypatch.setattr(study, "run_study", lambda **values: RUN_STUDY(tree.root, **values))
+    monkeypatch.setenv("TYPESAFE_API_KEY", key)
+    assert study.main(["--run"]) == 1
+    shown = capsys.readouterr()
+    assert shown.out.splitlines()[2:] == ["refused: " + study.UNUSABLE_KEY]
+    assert shown.err == "" and "Zq7" not in shown.out
+    assert not tree.directory.exists() and tree.requests == []
+
+
+def test_git_is_asked_only_before_the_first_call(tree, monkeypatch):
+    run, asked, at_first_call = subprocess.run, [], []
+
+    def counted(*args, **kwargs):
+        asked.append(args)
+        return run(*args, **kwargs)
+
+    def answer(case, purpose, offered):
+        at_first_call.append(len(asked))
+        return suitable(case, purpose, offered)
+
+    monkeypatch.setattr(subprocess, "run", counted)
+    tree.answer = answer
+    record = tree.run()
+    assert record["stopped"] is None and asked and len(asked) == at_first_call[0]
+    assert tree.errors() == []
+
+
+@pytest.mark.parametrize("change", ["changed", "removed"])
+def test_an_approval_file_that_changes_during_the_study_ends_it(tree, change):
+    content = tree.file.read_bytes()
+
+    def answer(case, purpose, offered):
+        if len(tree.requests) == 2:
+            tree.file.write_bytes(content + b" ") if change == "changed" else tree.file.unlink()
+        return suitable(case, purpose, offered)
+
+    tree.answer = answer
+    record = tree.run()
+    assert record["stopped"] == "unknown_cost" and len(tree.requests) == 2
+    tree.file.write_bytes(content)
+    assert tree.errors() == []
+
+
+def test_the_approval_is_named_before_the_credential_is_read(tree, capsys):
+    shown = []
+
+    def credential():
+        shown.append(capsys.readouterr().out)
+        return ""
+
+    with pytest.raises(ValueError, match="credential missing"):
+        study.run_study(tree.root, credential=credential)
+    digest = study.canonical_digest(tree.approval)
+    key = study.approvals.fingerprint(tree.owner.line)
+    assert shown == [f"The approval: {digest}\nThe approval's key: {key}\n"]
+    assert tree.run()["approval_digest"] == digest
+
+
+def test_a_check_names_the_approval_before_there_is_a_record(bench, tmp_path, monkeypatch, capsys):
+    error = "the study record is missing or malformed: FileNotFoundError"
+    monkeypatch.setattr(study, "validate_study", lambda directory: [error])
+    assert study.main(["--check", str(tmp_path / "none")]) == 1
+    digest = study.canonical_digest(bench.approval)
+    key = study.approvals.fingerprint(bench.owner.line)
     assert capsys.readouterr().out == (
-        f"refused: {study.NO_APPROVAL}\nrefused: {study.NO_APPROVAL}\nblocked\n"
+        f"The approval: {digest}\nThe approval's key: {key}\nrefused: {error}\nblocked\n"
     )
+
+
+# What the owner approved on 2026-12-29 for the one run, without its two digests and its key.
+OWNERS = {
+    "schema_version": 1,
+    "kind": "jev_only_study",
+    "study_id": "jev-choices-20261229",
+    "authorization_revision": "owner-approval-20261229",
+    "starts_at": "2026-12-30T00:00:00Z",
+    "expires_at": "2027-01-08T00:00:00Z",
+    "judgment": {
+        "model": VERSION,
+        "context_tokens": 65536,
+        "input_rate": "0.042",
+        "output_rate": "0",
+        "rate_revision": "typesafe-models-page-20261229",
+        "max_calls": 300,
+        "spend_microusd": 1_000_000,
+    },
+    "candidates": {
+        "rate_revision": "openai-pricing-page-20261229",
+        "context_tokens": 272000,
+        "output_tokens": 4096,
+        "fixed_default": {
+            "model": "gpt-6.1-terra",
+            "input_rate": "1.00",
+            "output_rate": "5.00",
+            "completion_time_ms": 10000,
+        },
+        "cheapest": {
+            "model": "gpt-6-luna",
+            "input_rate": "0.10",
+            "output_rate": "0.50",
+            "completion_time_ms": 30000,
+        },
+    },
+    "pass_marks": {"minimum_accepted_tasks": 10, "maximum_unneeded_tasks": 1},
+}
+
+
+def test_this_tree_accepts_no_approval_again(tmp_path, capsys):
+    # The one approval was used on 2026-12-30. Its result is published without it.
+    assert not (ROOT / study.APPROVAL).exists() and study.trusted_approval() is None
+    assert study.main(["--check", str(tmp_path)]) == 1
+    assert capsys.readouterr().out == f"refused: {study.NO_APPROVAL}\nblocked\n"
+
+
+def test_the_published_result_is_the_signed_one_and_its_page_says_how_to_check_it():
+    folder = ROOT / "evidence/EXPERIMENT/jev-choices-20261229"
+    page = (ROOT / "docs/jev-study-result.md").read_text(encoding="utf-8")
+    content = (folder / "study.json").read_bytes()
+    (key,) = re.findall("key='(ssh-ed25519 [^']+)'", page)
+    signature = (folder / "study.json.sig").read_text(encoding="utf-8")
+    assert study.approvals.signature_errors(key, content, signature) == []
+    assert study.approvals.fingerprint(key) in page
+    assert hashlib.sha256(content).hexdigest() in page
+    result = json.loads(content)
+    assert result["verdict"] == "fail" and result["study_id"] == OWNERS["study_id"]
+    assert all(text in page for text in result["does_not_show"])
+    # The calls, the raw decisions and the databases are not published.
+    names = {path.name for path in folder.iterdir()}
+    assert names == {".gitattributes", "study.json", "study.json.sig"}
+
+
+def test_a_study_with_the_owners_values_passes_and_can_be_checked(tmp_path, monkeypatch):
+    full = Bench(tmp_path / "full", monkeypatch)
+    now = {key: full.approval[key] for key in ("starts_at", "expires_at")}
+    full.approval.update(copy.deepcopy(OWNERS) | now)
+    record = full.run()
+    assert full.errors() == [] and record["verdict"] == "pass" and record["stopped"] is None
+    assert record["jev"]["calls"] <= OWNERS["judgment"]["max_calls"]
 
 
 @pytest.mark.parametrize(
@@ -385,7 +740,7 @@ def test_nothing_is_spent_with_a_looser_limit_than_the_owners(bench):
 
 def test_an_untracked_source_file_is_refused_though_the_digest_counts_it(bench):
     for command in (["init", "-q"], ["add", "tests"]):
-        subprocess.run(["git", "-C", str(bench.root), *command], check=True)
+        git(bench.root, *command)
     (bench.root / "src").mkdir()
     (bench.root / "src/local.py").write_text("local = True\n")
     digest = study.shared.source_digest(bench.root, study.SOURCE_PATTERNS)
@@ -622,7 +977,6 @@ def test_a_second_try_keeps_every_limit_and_stop(bench, pair_record, monkeypatch
     assert questions(pair_record) > 2
     bench.answers_in_time = 1
     before = pair_record.requests.index((PAIR[1], "discover"))  # the first task's calls
-    accepted = study.trusted_approval
 
     def answer(case, purpose, offered):
         if len(bench.requests) == before + 2 and ending == "error":
@@ -633,14 +987,11 @@ def test_a_second_try_keeps_every_limit_and_stop(bench, pair_record, monkeypatch
         return suitable(case, purpose, offered)
 
     withdrawn: list[None] = []
-    monkeypatch.setattr(
-        study, "trusted_approval", lambda root=ROOT: None if withdrawn else accepted(root)
-    )
+    monkeypatch.setattr(study, "approval_text", lambda root=ROOT: None if withdrawn else b"")
     bench.answer = answer
     if ending == "limit":
         bench.approval["judgment"]["max_calls"] = before + 2
     record = bench.run()
-    withdrawn.clear()
     calls = before + (1 if ending == "withdrawn" else 2)
     assert bench.requests == pair_record.requests[:calls]
     reasons = {"error": "unknown_cost", "limit": "limit_reached", "withdrawn": "unknown_cost"}
@@ -921,7 +1272,7 @@ def test_an_approval_that_ends_stops_the_study(bench, monkeypatch, ending):
     def answer(case, purpose, offered):
         if len(bench.requests) == 2:
             if ending == "withdrawn":
-                monkeypatch.setattr(study, "trusted_approval", lambda root=ROOT: None)
+                monkeypatch.setattr(study, "approval_text", lambda root=ROOT: b"another")
             else:
                 shift = 7200 if ending == "expired" else -30
                 monkeypatch.setattr(study.time, "time", lambda: clock() + shift)
@@ -935,17 +1286,16 @@ def test_an_approval_that_ends_stops_the_study(bench, monkeypatch, ending):
 
 
 def test_an_approval_withdrawn_between_two_tasks_stops_the_study(bench, monkeypatch):
-    accepted, run_task = study.trusted_approval, study.run_task
+    run_task = study.run_task
 
     def withdrawn_after(*args):
         run_task(*args)
-        monkeypatch.setattr(study, "trusted_approval", lambda root=ROOT: None)
+        monkeypatch.setattr(study, "approval_text", lambda root=ROOT: b"another")
 
     monkeypatch.setattr(study, "run_task", withdrawn_after)
     record = bench.run()
     assert record["stopped"] == "approval_ended"
     assert [task["accepted"] for task in record["tasks"]] == [True, None]
-    monkeypatch.setattr(study, "trusted_approval", accepted)
     assert bench.errors() == []
 
 
