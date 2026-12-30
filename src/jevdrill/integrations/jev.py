@@ -15,13 +15,9 @@ from uuid import uuid4
 from baml_bridge.errors import BamlError
 
 from baml_sdk import JevUsageObservation
-from baml_sdk import ObserveCandidate_sync as JudgeCandidate
-from baml_sdk import ObserveDiscoveryOption_sync as ObserveDiscoveryOption
 from baml_sdk import candidate_request_shape_sync as candidate_request_shape
-from baml_sdk import development_discovery_judgment_sync as development_discovery_judgment
 from baml_sdk import development_discovery_request_shape_sync as development_discovery_request_shape
 from baml_sdk import development_judgment_decode_sync as development_judgment_decode
-from baml_sdk import development_task_judgment_sync as development_task_judgment
 from baml_sdk import development_task_request_shape_sync as development_task_request_shape
 from baml_sdk import discovery_request_shape_sync as discovery_request_shape
 
@@ -30,16 +26,18 @@ from ..contracts import ContractError, canonical_digest, jev_usage_measurements,
 JUDGMENT_FUNCTION_REVISION = "JudgeCandidate-v2"
 JUDGMENT_PROVIDER = "typesafeai"
 JEV_LATEST = "jev-latest"
-# The versions that a policy may name for a built-in adapter. The generated functions for
-# `jev-latest` hold that name; a fixed version goes through functions that take the name.
+# The versions that a policy may name for a built-in adapter. The generated request shapes for
+# `jev-latest` hold that name; a fixed version goes through shapes that take the name.
 JEV_MODELS = frozenset({JEV_LATEST, "jev-1.16.0"})
 JEV_BASE_URL = "https://api.typesafe.ai/v1"
 JEV_US_BASE_URL = "https://api.us.typesafe.ai/v1"
 JEV_US_PRICE = Decimal("1.1")  # times the normal price, read on 2026-12-29
 JEV_ADDRESS_SETTING = "JEVDRILL_JEV_ADDRESS"
 JEV_ADDRESS_REFUSAL = JEV_ADDRESS_SETTING + " must be one of default and us"
+# Where OpenSSL looks for trusted authorities, for a network with an authority of its own.
+JEV_CERTIFICATES = ("SSL_CERT_FILE", "SSL_CERT_DIR")
 # One request in a process of its own. Its parent ends it at the time limit, and its timer does so
-# when the parent is gone. It follows no redirect, reads no proxy setting and checks certificates.
+# when the parent is gone. It follows no redirect, gets no proxy setting and checks certificates.
 # A status other than 200 is a failure, and is then all that it writes.
 JEV_HTTP = """
 import http.client,json,os,ssl,sys,threading
@@ -97,10 +95,10 @@ def resolve_jev_address(given: str | None = None) -> str:
     return "us" if "us" in choices else "default"
 
 
-# This binds the templates of `jev-latest` alone, and the route cache binds this. The calls of a
-# fixed version use `development_task_judgment` and `development_discovery_judgment`, whose
-# templates are the same today. So a change to `baml_src/development.baml` now also changes the
-# product: keep its templates equal to those of `jev-latest`, or bind them here too.
+# This binds the templates of `jev-latest` alone, and the route cache binds this. The requests of
+# a fixed version use the shapes of `baml_src/development.baml`, whose templates are the same
+# today, and every answer goes through its `development_judgment_decode`. So a change to that file
+# also changes the product: keep its templates equal to those of `jev-latest`, or bind them here.
 def judgment_template_binding() -> dict[str, Any]:
     return {
         "function_revision": JUDGMENT_FUNCTION_REVISION,
@@ -135,47 +133,35 @@ def _failure_kind(error: BamlError) -> str:
     return kind.__name__ if kind.__module__.partition(".")[0] == "baml_sdk" else "BamlError"
 
 
-def _call_fixed(
-    call: Callable[..., bool],
-    task: str,
-    offered: str,
-    model: str,
-    remaining: int,
-    observe: Callable[[object], None],
-) -> bool:
-    # BAML reads the credential itself for `jev-latest`, and takes it as an argument here. It is
-    # passed on without a local name, so that no traceback of ours keeps it.
-    if not os.environ.get("TYPESAFE_API_KEY", "").strip():
-        raise _CallFailed("TYPESAFE_API_KEY is not set")
-    try:
-        return call(
-            task,
-            offered,
-            model,
-            os.environ["TYPESAFE_API_KEY"],
-            JEV_BASE_URL,
-            remaining,
-            observe,
-        )
-    except BamlError as error:
-        kind = _failure_kind(error)
-    # Raised outside the handler: BAML's error can hold the provider's answer, which can repeat
-    # the credential, and its traceback holds the arguments.
-    raise _CallFailed(kind)
+def _task_request(task: str, offered: str, model: str) -> str:
+    """The body of a routing request: what is sized, bound and sent."""
+    if model == JEV_LATEST:
+        return candidate_request_shape(task, offered)
+    return development_task_request_shape(task, offered, model)
 
 
-def _send_us(body: str, ends: float) -> tuple[str | None, bytes]:
-    """Send once to the US address; return the kind of a failure, or the reply."""
-    url = urlsplit(JEV_US_BASE_URL)
+def _option_request(task: str, offered: str, model: str) -> str:
+    """The body of a discovery request: what is sized and sent."""
+    if model == JEV_LATEST:
+        return discovery_request_shape(task, offered)
+    return development_discovery_request_shape(task, offered, model)
+
+
+def _send(address: str, body: str, ends: float) -> tuple[str | None, bytes]:
+    """Send once to this address; return the kind of a failure, or the reply."""
+    url = urlsplit(address)
     if monotonic() >= ends:
         return "Timeout", b""
+    environment = {name: os.environ[name] for name in JEV_CERTIFICATES if os.environ.get(name)}
+    if sys.platform == "win32":
+        environment["SYSTEMROOT"] = os.environ.get("SYSTEMROOT", "")
     try:
         process = subprocess.Popen(
             [sys.executable, "-I", "-S", "-c", JEV_HTTP],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            env={"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")} if sys.platform == "win32" else {},
+            env=environment,
         )
     except OSError:
         return "NetworkFailure", b""
@@ -216,12 +202,12 @@ def _refuse_constant(name: str) -> float:
     raise ValueError(name)
 
 
-def _ask_us(
-    body: str, model: str, ends: float
+def _ask(
+    address: str, body: str, model: str, ends: float
 ) -> tuple[str | None, JevUsageObservation | None, bool]:
     """Return the kind of a failure, the usage and the answer, as BAML's own call gives them."""
     started = monotonic()
-    kind, output = _send_us(body, ends)
+    kind, output = _send(address, body, ends)
     if kind is not None:
         return kind, None, False
     try:
@@ -248,14 +234,15 @@ def _ask_us(
         first_output_ms=None,
     )
     try:
-        # The reply's own version is not read, as on the normal path, so the decoder gets ours.
+        # The reply's own version is not read, so the decoder gets ours.
         answers = json.dumps({"model": model, "answers": reply.get("answers")})
         return None, observation, development_judgment_decode(answers, model)
     except BamlError as error:
         return _failure_kind(error), observation, False
 
 
-def _call_us(
+def _call(
+    address: str,
     shape: Callable[[str, str, str], str],
     task: str,
     offered: str,
@@ -263,18 +250,33 @@ def _call_us(
     remaining: int,
     observe: Callable[[object], None],
 ) -> bool:
-    """Ask at the US address and nowhere else. No frame that raises here holds the reply."""
+    """Ask at this address and nowhere else. No frame that raises here holds the reply."""
     ends = monotonic() + remaining / 1000
     if not os.environ.get("TYPESAFE_API_KEY", "").strip():
         raise _CallFailed("TYPESAFE_API_KEY is not set")
     if not sys.executable:
         raise _CallFailed("sys.executable is not set")
-    kind, observation, answer = _ask_us(shape(task, offered, model), model, ends)
+    kind, observation, answer = _ask(address, shape(task, offered, model), model, ends)
     if observation is not None:
         observe(observation)
     if kind is not None:
         raise _CallFailed(kind)
     return answer
+
+
+# The calls of `jev-latest` at the normal address go through these two names, because the tests of
+# a host put BAML's loopback functions in their place. Without the names nothing would stop such a
+# test from sending to the provider.
+def JudgeCandidate(
+    task: str, offered: str, remaining: int, on_event: Callable[[object], None]
+) -> bool:
+    return _call(JEV_BASE_URL, _task_request, task, offered, JEV_LATEST, remaining, on_event)
+
+
+def ObserveDiscoveryOption(
+    task: str, offered: str, remaining: int, on_event: Callable[[object], None]
+) -> bool:
+    return _call(JEV_BASE_URL, _option_request, task, offered, JEV_LATEST, remaining, on_event)
 
 
 class _NamesVersion:
@@ -286,6 +288,9 @@ class _NamesVersion:
 
     def _uses_us(self) -> bool:
         return resolve_jev_address(self.jev_address) == "us"
+
+    def _address(self) -> str:
+        return JEV_US_BASE_URL if self._uses_us() else JEV_BASE_URL
 
     @property
     def model_revision(self) -> str:
@@ -313,10 +318,7 @@ class JevAdapter(_NamesVersion):
 
     @staticmethod
     def _request_shape(task: str, row: Mapping[str, Any], model: str) -> str:
-        offered = json.dumps(dict(row), sort_keys=True)
-        if model == JEV_LATEST:
-            return candidate_request_shape(task, offered)
-        return development_task_request_shape(task, offered, model)
+        return _task_request(task, json.dumps(dict(row), sort_keys=True), model)
 
     def bounded_candidates(
         self, task: str, candidates: tuple[Mapping[str, Any], ...]
@@ -424,20 +426,12 @@ class JevAdapter(_NamesVersion):
             offered = json.dumps(dict(row), sort_keys=True)
             failure = None
             try:
-                if self._uses_us():
-                    result = _call_us(
-                        development_task_request_shape,
-                        task,
-                        offered,
-                        policy["model_revision"],
-                        remaining,
-                        observe,
-                    )
-                elif policy["model_revision"] == JEV_LATEST:
+                if policy["model_revision"] == JEV_LATEST and not self._uses_us():
                     result = JudgeCandidate(task, offered, remaining, on_event=observe)
                 else:
-                    result = _call_fixed(
-                        development_task_judgment,
+                    result = _call(
+                        self._address(),
+                        _task_request,
                         task,
                         offered,
                         policy["model_revision"],
@@ -535,12 +529,7 @@ class DiscoveryJevAdapter(_NamesVersion):
             },
             sort_keys=True,
         )
-        wire = (
-            discovery_request_shape(task, offered)
-            if policy["model_revision"] == JEV_LATEST
-            else development_discovery_request_shape(task, offered, policy["model_revision"])
-        )
-        tokens = len(wire.encode())
+        tokens = len(_option_request(task, offered, policy["model_revision"]).encode())
         rates = policy["rates"]
         cost, currency = None, None
         if (
@@ -589,20 +578,12 @@ class DiscoveryJevAdapter(_NamesVersion):
                     self.on_event(event)
 
         try:
-            if self._uses_us():
-                answer = _call_us(
-                    development_discovery_request_shape,
-                    task,
-                    offered,
-                    self.policy["model_revision"],
-                    remaining,
-                    observe,
-                )
-            elif self.policy["model_revision"] == JEV_LATEST:
+            if self.policy["model_revision"] == JEV_LATEST and not self._uses_us():
                 answer = ObserveDiscoveryOption(task, offered, remaining, observe)
             else:
-                answer = _call_fixed(
-                    development_discovery_judgment,
+                answer = _call(
+                    self._address(),
+                    _option_request,
                     task,
                     offered,
                     self.policy["model_revision"],

@@ -1,6 +1,8 @@
-"""The operator's setting for the provider's US address, against loopback stand-ins only."""
+"""The sender of both provider addresses and the operator's setting for the US one, against
+loopback stand-ins only."""
 
 import datetime
+import hashlib
 import ipaddress
 import json
 import logging
@@ -17,6 +19,7 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler
 
 import pytest
+from baml_bridge.errors import BamlError
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -114,7 +117,7 @@ class StandIn:
         if context is not None:
             self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
         self.url = f"http://127.0.0.1:{self.server.server_port}/v1"
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)
         self.thread.start()
 
     @property
@@ -130,16 +133,14 @@ class StandIn:
 
 @pytest.fixture
 def addresses(monkeypatch):
-    normal, us, elsewhere = StandIn(), StandIn(), StandIn()
-    monkeypatch.setenv("JEVDRILL_TEST_URL", normal.url)
+    normal, us, elsewhere, baml = StandIn(), StandIn(), StandIn(), StandIn()
+    monkeypatch.setenv("JEVDRILL_TEST_URL", baml.url)
     monkeypatch.setenv("TYPESAFE_API_KEY", KEY)
     monkeypatch.delenv(SETTING, raising=False)
-    monkeypatch.setattr(jev, "JudgeCandidate", sdk.MockObserveCandidate_sync)
-    monkeypatch.setattr(jev, "ObserveDiscoveryOption", sdk.MockObserveDiscoveryOption_sync)
     monkeypatch.setattr(jev, "JEV_BASE_URL", normal.url)
-    monkeypatch.setattr(jev, "JEV_US_BASE_URL", us.url, raising=False)
-    yield {"default": normal, "us": us, "elsewhere": elsewhere}
-    for stand_in in (normal, us, elsewhere):
+    monkeypatch.setattr(jev, "JEV_US_BASE_URL", us.url)
+    yield {"default": normal, "us": us, "elsewhere": elsewhere, "baml": baml}
+    for stand_in in (normal, us, elsewhere, baml):
         stand_in.close()
 
 
@@ -173,6 +174,50 @@ def observe(discovery_inputs, name, seconds=30, on_event=None, **options):
     return record
 
 
+def ask_baml(discovery_inputs, addresses, operation, name, on_event=None):
+    """The same request through a function that BAML generated, which the adapters do not use."""
+    task, offered = "synthetic", json.dumps(CANDIDATE, sort_keys=True)
+    if operation == "discovery":
+        adapter = DiscoveryJevAdapter(discovery_inputs["judgment_policy"])
+        question = next_question(initial_state(discovery_inputs, discovery_inputs["limits"]))
+        task, offered, _ = adapter.prepare_option(
+            "objective", "context", question, question["options"][0]
+        )
+    if name == FIXED:
+        call = {
+            "routing": sdk.development_task_judgment_sync,
+            "discovery": sdk.development_discovery_judgment_sync,
+        }[operation]
+        return call(task, offered, name, KEY, addresses["baml"].url, 30_000, on_event)
+    call = {
+        "routing": sdk.MockObserveCandidate_sync,
+        "discovery": sdk.MockObserveDiscoveryOption_sync,
+    }[operation]
+    return call(task, offered, 30_000, on_event)
+
+
+@pytest.mark.usefixtures("still_clock")
+@pytest.mark.parametrize("usable", [True, False])
+def test_a_host_may_replace_the_functions_of_the_normal_address(
+    tmp_path, addresses, discovery_inputs, monkeypatch, usable
+):
+    """A host's test puts BAML's loopback functions in the place of these two names."""
+    monkeypatch.setattr(jev, "JudgeCandidate", sdk.MockObserveCandidate_sync)
+    monkeypatch.setattr(jev, "ObserveDiscoveryOption", sdk.MockObserveDiscoveryOption_sync)
+    if not usable:
+        monkeypatch.setenv("JEVDRILL_TEST_URL", "")
+    app = Application(SQLiteStorage(tmp_path / "route.db"))
+    routed = app.route(route_inputs("jev-latest"))["status"]
+    found = app.discover(discovery_inputs)["status"]
+    if usable:
+        assert (routed, found) == ("ready", "selected_guidance")
+        assert len(addresses["baml"].requests) > 1
+    else:
+        assert (routed, found) == ("routing_failed", "discovery_failed")
+        assert not addresses["baml"].requests
+    assert not addresses["default"].requests and not addresses["us"].requests
+
+
 def test_the_us_address_is_the_documented_one():
     assert jev.JEV_US_BASE_URL == "https://api.us.typesafe.ai/v1"
 
@@ -182,30 +227,31 @@ def test_the_us_address_is_the_documented_one():
 
 @pytest.mark.parametrize("name", NAMES)
 @pytest.mark.parametrize("operation", ["routing", "discovery"])
-def test_the_us_address_gets_the_request_that_baml_would_send(
-    addresses, discovery_inputs, monkeypatch, operation, name
+def test_both_addresses_get_the_request_that_baml_would_send(
+    addresses, discovery_inputs, operation, name
 ):
-    def call():
+    def call(address):
         if operation == "routing":
-            return judge(name)
-        return observe(discovery_inputs, name)
+            return judge(name, jev_address=address)
+        return observe(discovery_inputs, name, jev_address=address)
 
-    before = call()
-    monkeypatch.setenv(SETTING, "us")
-    after = call()
-    ((command, path, headers, sent),) = addresses["default"].requests
-    ((us_command, us_path, us_headers, us_sent),) = addresses["us"].requests
-    assert (us_command, us_path) == (command, path) == ("POST", "/v1/systemone")
-    assert us_sent == sent and json.loads(sent)["model"] == name
+    ask_baml(discovery_inputs, addresses, operation, name)
+    ((command, path, headers, sent),) = addresses["baml"].requests
     lowered = {key.lower(): value for key, value in headers.items()}
-    us_lowered = {key.lower(): value for key, value in us_headers.items()}
-    assert us_lowered["content-type"] == lowered["content-type"]
-    assert us_lowered["authorization"] == "Bearer " + KEY
-    if name == FIXED:
-        assert us_lowered["authorization"] == lowered["authorization"]
-    assert {key: before[key] for key in before if key != "measurements"} == {
-        key: after[key] for key in after if key != "measurements"
-    }
+    assert (command, path) == ("POST", "/v1/systemone")
+    assert json.loads(sent)["model"] == name
+    records = []
+    for address in ("default", "us"):
+        record = call(address)
+        records.append({key: record[key] for key in record if key != "measurements"})
+        ((our_command, our_path, our_headers, our_sent),) = addresses[address].requests
+        assert (our_command, our_path, our_sent) == (command, path, sent)
+        our_lowered = {key.lower(): value for key, value in our_headers.items()}
+        assert our_lowered["content-type"] == lowered["content-type"]
+        assert our_lowered["authorization"] == "Bearer " + KEY
+        if name == FIXED:
+            assert our_lowered["authorization"] == lowered["authorization"]
+    assert records[0] == records[1]
 
 
 @pytest.mark.usefixtures("still_clock")
@@ -227,19 +273,16 @@ def test_the_setting_can_be_an_argument_of_the_application(tmp_path, addresses):
 
 
 @pytest.mark.parametrize("value", [None, "default"])
-def test_off_uses_the_normal_path_and_starts_no_process(
-    tmp_path, addresses, discovery_inputs, monkeypatch, value
+def test_off_uses_the_normal_address_alone(
+    addresses, discovery_inputs, processes, monkeypatch, value
 ):
-    def refuse(*args, **options):
-        raise AssertionError("the sender for the US address ran")
-
-    monkeypatch.setattr(jev.subprocess, "Popen", refuse)
     if value is not None:
         monkeypatch.setenv(SETTING, value)
     for name in NAMES:
         judge(name)
         observe(discovery_inputs, name)
-    assert len(addresses["default"].requests) == 4 and not addresses["us"].requests
+    assert len(addresses["default"].requests) == len(processes) == 4
+    assert not addresses["us"].requests and not addresses["elsewhere"].requests
 
 
 @pytest.mark.parametrize("value", ["", "US", "eu", " us", "https://api.us.typesafe.ai/v1"])
@@ -429,26 +472,38 @@ def test_the_us_price_counts_against_a_ceiling(us, discovery_inputs, name):
     assert Decimal(allowance["reserved_spend"]) == normal * Decimal("1.1")
 
 
-# The same answers, usage and failures as on the normal path
+# The same answers, usage and failures as from BAML's own call
 
 
-def outcome(addresses, address, name, discovery_inputs):
-    events = []
-    try:
-        record = judge(name, on_event=events.append, jev_address=address)
-        routed = (record["judgments"], values(record["measurements"]))
-    except ContractError as error:
-        routed = (str(error), str(error.__cause__))
-    observed = observe(discovery_inputs, name, on_event=events.append, jev_address=address)
-    counts = [
+def counts(events):
+    return [
         event.model_dump(exclude={"invocation_id", "duration_ms", "first_output_ms"})
         for event in events
     ]
-    return routed, observed["judgments"], values(observed["measurements"]), counts
 
 
-def values(measurements):
-    return [row["measurement_value"] for row in measurements if "duration" not in row["metric_id"]]
+def outcome(address, name, discovery_inputs):
+    events = []
+    try:
+        record = judge(name, on_event=events.append, jev_address=address)
+        routed = record["judgments"]["a"]
+    except ContractError as error:
+        assert str(error) == "provider judgment failed"
+        routed = str(error.__cause__)
+    observed = observe(discovery_inputs, name, on_event=events.append, jev_address=address)
+    return routed, list(observed["judgments"].values()), counts(events)
+
+
+def outcome_of_baml(addresses, name, discovery_inputs):
+    events, results = [], []
+    for operation in ("routing", "discovery"):
+        try:
+            results.append(ask_baml(discovery_inputs, addresses, operation, name, events.append))
+        except BamlError as error:
+            results.append(type(error.value).__name__)
+    routed, observed = results
+    # A discovery record keeps no kind of failure, only that there is no answer.
+    return routed, [observed] if type(observed) is bool else [], counts(events)
 
 
 NOUL = {"type": "noul", "noul": 0.9}
@@ -493,24 +548,27 @@ REPLIES = {
 
 
 @pytest.mark.parametrize("reply", REPLIES.values(), ids=REPLIES)
-def test_a_reply_means_the_same_as_on_the_normal_path(addresses, discovery_inputs, reply):
+def test_a_reply_means_the_same_as_to_baml(addresses, discovery_inputs, reply):
+    for stand_in in addresses.values():
+        stand_in.reply = reply
     for name in NAMES:
-        for stand_in in addresses.values():
-            stand_in.reply = reply
-        normal = outcome(addresses, "default", name, discovery_inputs)
-        assert outcome(addresses, "us", name, discovery_inputs) == normal
-    assert len(addresses["default"].requests) == len(addresses["us"].requests) == 4
+        expected = outcome_of_baml(addresses, name, discovery_inputs)
+        for address in ("default", "us"):
+            assert outcome(address, name, discovery_inputs) == expected
+    assert [len(addresses[to].requests) for to in ("baml", "default", "us")] == [4, 4, 4]
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 408, 409, 422, 429, 500, 502, 503, 529])
-def test_a_refusal_means_the_same_as_on_the_normal_path(addresses, discovery_inputs, status):
+def test_a_refusal_means_the_same_as_to_baml(addresses, discovery_inputs, status):
     for stand_in in addresses.values():
         stand_in.status, stand_in.reply = status, "repeat"
-    normal = outcome(addresses, "default", FIXED, discovery_inputs)
-    assert normal[0][0] == "provider judgment failed"
-    assert outcome(addresses, "us", FIXED, discovery_inputs) == normal
+    for name in NAMES:
+        expected = outcome_of_baml(addresses, name, discovery_inputs)
+        assert isinstance(expected[0], str)
+        for address in ("default", "us"):
+            assert outcome(address, name, discovery_inputs) == expected
     # One request for each call: nothing is tried again.
-    assert len(addresses["us"].requests) == 2
+    assert [len(addresses[to].requests) for to in ("default", "us")] == [4, 4]
 
 
 @pytest.mark.parametrize(
@@ -555,6 +613,41 @@ def test_a_redirect_is_a_failure_and_sends_nothing_on(
         assert len(us.requests) == 2
 
 
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("status", range(300, 309))
+def test_a_redirect_of_the_normal_address_is_a_failure_and_sends_nothing_on(
+    addresses, discovery_inputs, status, name
+):
+    normal = addresses["default"]
+    normal.status = status
+    normal.headers = {"Location": addresses["elsewhere"].url + "/systemone"}
+    with pytest.raises(ContractError, match="^provider judgment failed$") as failed:
+        judge(name)
+    assert str(failed.value.__cause__) == "InvalidRequest"
+    record = observe(discovery_inputs, name)
+    assert record["judgments"] == {} and len(normal.requests) == 2
+    assert not addresses["elsewhere"].requests and not addresses["us"].requests
+    normal.status, normal.headers = 200, {}
+    assert judge(name)["judgments"] == {"a": True}
+    assert list(observe(discovery_inputs, name)["judgments"].values()) == [True]
+
+
+@pytest.mark.usefixtures("still_clock")
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("status", [302, 307, 308])
+def test_route_and_discover_follow_no_redirect(tmp_path, addresses, discovery_inputs, status, name):
+    normal = addresses["default"]
+    normal.status = status
+    normal.headers = {"Location": addresses["elsewhere"].url + "/systemone"}
+    app = Application(SQLiteStorage(tmp_path / "route.db"))
+    assert app.route(route_inputs(name))["status"] == "routing_failed"
+    assert len(normal.requests) == 1
+    discovery_inputs["judgment_policy"]["model_revision"] = name
+    assert app.discover(discovery_inputs)["status"] != "selected_guidance"
+    assert len(normal.requests) > 1
+    assert not addresses["elsewhere"].requests and not addresses["us"].requests
+
+
 @pytest.mark.parametrize("mode", ["drop", "refused"])
 def test_a_failure_tries_nothing_else(tmp_path, us, discovery_inputs, monkeypatch, mode):
     us.mode = mode
@@ -570,63 +663,146 @@ def test_a_failure_tries_nothing_else(tmp_path, us, discovery_inputs, monkeypatc
     assert str(failed.value.__cause__) == "NetworkFailure"
 
 
-def test_a_proxy_of_the_environment_is_not_used(us, addresses, monkeypatch):
+@pytest.mark.parametrize("address", ["default", "us"])
+@pytest.mark.parametrize("status", [201, 202, 206])
+def test_only_status_200_is_an_answer(addresses, discovery_inputs, address, status):
+    addresses[address].status = status
+    for name in NAMES:
+        assert outcome(address, name, discovery_inputs) == ("NetworkFailure", [], [])
+    assert len(addresses[address].requests) == 4
+
+
+@pytest.mark.parametrize("address", ["default", "us"])
+def test_a_proxy_of_the_environment_is_not_used(addresses, monkeypatch, address):
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
         monkeypatch.setenv(name, addresses["elsewhere"].url)
         monkeypatch.setenv(name.lower(), addresses["elsewhere"].url)
     monkeypatch.delenv("NO_PROXY", raising=False)
     monkeypatch.delenv("no_proxy", raising=False)
-    judge(FIXED)
-    assert len(us.requests) == 1
+    for name in NAMES:
+        judge(name, jev_address=address)
+    assert len(addresses[address].requests) == 2 and not addresses["elsewhere"].requests
 
 
-def test_a_certificate_that_is_not_trusted_ends_the_call(us, tmp_path, monkeypatch):
-    key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1")])
-    now = datetime.datetime.now(datetime.UTC)
-    certificate = (
-        x509.CertificateBuilder()
-        .subject_name(name)
-        .issuer_name(name)
-        .public_key(key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now - datetime.timedelta(days=1))
-        .not_valid_after(now + datetime.timedelta(days=1))
-        .add_extension(
-            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
-            critical=False,
+@pytest.fixture
+def private_ca(tmp_path, monkeypatch):
+    """Both addresses are one stand-in, whose certificate comes from an authority of our own."""
+
+    def certify(name, issuer, public_key, key, *extensions):
+        now = datetime.datetime.now(datetime.UTC)
+        builder = (
+            x509.CertificateBuilder()
+            .subject_name(name)
+            .issuer_name(issuer)
+            .public_key(public_key)
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(days=1))
+            .not_valid_after(now + datetime.timedelta(days=1))
         )
-        .sign(key, hashes.SHA256())
+        for extension, critical in extensions:
+            builder = builder.add_extension(extension, critical)
+        return builder.sign(key, hashes.SHA256()).public_bytes(serialization.Encoding.PEM)
+
+    key, own = (ec.generate_private_key(ec.SECP256R1()) for _ in range(2))
+    issuer, name = (
+        x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, text)])
+        for text in ("synthetic authority", "127.0.0.1")
     )
-    pem = tmp_path / "stand-in.pem"
-    pem.write_bytes(
-        key.private_bytes(
+    usage = dict.fromkeys(
+        [
+            "digital_signature",
+            "content_commitment",
+            "key_encipherment",
+            "data_encipherment",
+            "key_agreement",
+            "crl_sign",
+            "encipher_only",
+            "decipher_only",
+        ],
+        False,
+    )
+    authority = certify(
+        issuer,
+        issuer,
+        key.public_key(),
+        key,
+        (x509.BasicConstraints(ca=True, path_length=None), True),
+        (x509.KeyUsage(key_cert_sign=True, **usage), True),
+        (x509.SubjectKeyIdentifier.from_public_key(key.public_key()), False),
+    )
+    certificate = certify(
+        name,
+        issuer,
+        own.public_key(),
+        key,
+        (
+            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
+            False,
+        ),
+        (x509.AuthorityKeyIdentifier.from_issuer_public_key(key.public_key()), False),
+    )
+    server = tmp_path / "server.pem"
+    server.write_bytes(
+        own.private_bytes(
             serialization.Encoding.PEM,
             serialization.PrivateFormat.PKCS8,
             serialization.NoEncryption(),
         )
-        + certificate.public_bytes(serialization.Encoding.PEM)
+        + certificate
     )
+    (tmp_path / "authority.pem").write_bytes(authority)
+    # OpenSSL finds an authority in a directory by a hash of its name, here without the outer tag.
+    digest = hashlib.sha1(issuer.public_bytes()[2:], usedforsecurity=False).digest()
+    directory = tmp_path / "authorities"
+    directory.mkdir()
+    (directory / f"{int.from_bytes(digest[:4], 'little'):08x}.0").write_bytes(authority)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(pem)
+    context.load_cert_chain(server)
     secure = StandIn(context)
-    try:
-        port = secure.server.server_port
-        monkeypatch.setattr(jev, "JEV_US_BASE_URL", f"https://127.0.0.1:{port}/v1")
-        with pytest.raises(ContractError) as failed:
-            judge(FIXED)
-        assert str(failed.value.__cause__) == "NetworkFailure"
-        assert not secure.requests
-        # The stand-in does answer a client that trusts its certificate.
-        trusting = ssl.create_default_context(cafile=str(pem))
-        with (
-            socket.create_connection(("127.0.0.1", port), timeout=10) as plain,
-            trusting.wrap_socket(plain, server_hostname="127.0.0.1") as wrapped,
-        ):
-            wrapped.sendall(b"GET /v1/systemone HTTP/1.0\r\n\r\n")
-            assert b"200" in wrapped.recv(64)
-    finally:
-        secure.close()
+    for constant in ("JEV_BASE_URL", "JEV_US_BASE_URL"):
+        monkeypatch.setattr(jev, constant, secure.url.replace("http:", "https:"))
+    for variable in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("TYPESAFE_API_KEY", KEY)
+    monkeypatch.delenv(SETTING, raising=False)
+    trusted = {"SSL_CERT_FILE": tmp_path / "authority.pem", "SSL_CERT_DIR": directory}
+    yield secure, trusted
+    secure.close()
+
+
+@pytest.mark.parametrize("address", ["default", "us"])
+def test_a_certificate_that_is_not_trusted_ends_the_call(private_ca, address):
+    secure, _ = private_ca
+    with pytest.raises(ContractError) as failed:
+        judge(FIXED, jev_address=address)
+    assert str(failed.value.__cause__) == "NetworkFailure"
+    assert not secure.requests
+
+
+@pytest.mark.parametrize("address", ["default", "us"])
+@pytest.mark.parametrize("variable", ["SSL_CERT_FILE", "SSL_CERT_DIR"])
+def test_an_authority_that_the_environment_names_is_trusted(
+    private_ca, discovery_inputs, monkeypatch, address, variable
+):
+    secure, trusted = private_ca
+    monkeypatch.setenv(variable, str(trusted[variable]))
+    for name in NAMES:
+        assert judge(name, jev_address=address)["judgments"] == {"a": True}
+        record = observe(discovery_inputs, name, jev_address=address)
+        assert list(record["judgments"].values()) == [True]
+    assert len(secure.requests) == 4
+
+
+@pytest.mark.parametrize("address", ["default", "us"])
+def test_the_process_gets_no_other_variable(addresses, processes, monkeypatch, address):
+    monkeypatch.setenv("SSL_CERT_FILE", "FILE-SENTINEL")
+    monkeypatch.setenv("SSL_CERT_DIR", "DIRECTORY-SENTINEL")
+    for variable in ("SSLKEYLOGFILE", "HTTPS_PROXY", "OPENSSL_CONF", "PYTHONPATH", "ANY_OTHER"):
+        monkeypatch.setenv(variable, "OTHER-SENTINEL")
+    judge(FIXED, jev_address=address)
+    ((_, _, environment),) = processes
+    environment.pop("SYSTEMROOT", None)  # Windows needs this one to start a program.
+    assert environment == {"SSL_CERT_FILE": "FILE-SENTINEL", "SSL_CERT_DIR": "DIRECTORY-SENTINEL"}
 
 
 @pytest.fixture
@@ -634,7 +810,7 @@ def processes(monkeypatch):
     started, original = [], subprocess.Popen.__init__
 
     def start(self, *args, **options):
-        started.append((self, repr((args, options))))
+        started.append((self, repr((args, options)), dict(options.get("env") or {})))
         return original(self, *args, **options)
 
     monkeypatch.setattr(subprocess.Popen, "__init__", start)
@@ -658,7 +834,7 @@ def test_a_time_limit_ends_the_call_and_its_process(
         assert observe(discovery_inputs, FIXED, seconds=2)["judgments"] == {}
     assert time.monotonic() - start < ENDED
     assert len(us.requests) == 1
-    assert len(processes) == 2 and all(process.poll() is not None for process, _ in processes)
+    assert len(processes) == 2 and all(process.poll() is not None for process, _, _ in processes)
 
 
 def test_the_process_ends_itself_when_its_parent_is_killed(us):
@@ -667,8 +843,7 @@ def test_the_process_ends_itself_when_its_parent_is_killed(us):
     program = (
         "import sys, time\n"
         "from jevdrill.integrations import jev\n"
-        "jev.JEV_US_BASE_URL = sys.argv[1]\n"
-        "jev._send_us('{}', time.monotonic() + 3)\n"
+        "jev._send(sys.argv[1], '{}', time.monotonic() + 3)\n"
     )
     parent = subprocess.Popen([sys.executable, "-c", program, us.url])
     try:
@@ -720,7 +895,7 @@ def test_an_interrupt_ends_the_process(us, processes, monkeypatch):
     monkeypatch.setattr(subprocess.Popen, "communicate", interrupt)
     with pytest.raises(KeyboardInterrupt):
         judge(FIXED)
-    ((process, _),) = processes
+    ((process, _, _),) = processes
     assert process.wait(10) is not None
 
 
@@ -799,7 +974,7 @@ def test_the_credential_reaches_no_record_file_log_or_process(
     assert KEY not in json.dumps(responses) + output.out + output.err + caplog.text
     # It goes to the process by its standard input, and is in no argument or variable of it.
     assert len(processes) == len(us.requests)
-    assert KEY not in "".join(text for _, text in processes)
+    assert KEY not in "".join(text for _, text, _ in processes)
     files = [path for path in tmp_path.rglob("*") if path.is_file()]
     assert tmp_path / "route.db" in files
     assert not [path for path in files if KEY.encode() in path.read_bytes()]

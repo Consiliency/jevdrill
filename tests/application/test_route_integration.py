@@ -70,7 +70,7 @@ def test_builtin_task_judgment_keeps_verified_spending_bounds(
     value["inventory"]["candidates"][0]["quality_sufficient"] = None
     calls = []
     monkeypatch.setattr(
-        "jevdrill.integrations.jev.JudgeCandidate",
+        "jevdrill.integrations.jev._call",
         lambda *args, **kwargs: calls.append(True) or True,
     )
     result = Application(SQLiteStorage(tmp_path / "route.db")).route(value)
@@ -741,7 +741,7 @@ def test_exclusion_does_not_hide_duplicate_judgment_candidates(
     elif adapter == "custom":
         judge = RecordingJudge(error=AssertionError("unexpected call"))
     monkeypatch.setattr(
-        "jevdrill.integrations.jev.JudgeCandidate", lambda *a, **kw: pytest.fail("unexpected call")
+        "jevdrill.integrations.jev._call", lambda *a, **kw: pytest.fail("unexpected call")
     )
     result = Application(SQLiteStorage(tmp_path / "route.db"), judgments=judge).route(value)
     assert result["status"] == "routing_failed"
@@ -755,7 +755,7 @@ def test_injected_adapter_still_checks_its_own_policy(tmp_path, monkeypatch, lim
     value = offers(a=EXCLUDED, b=second)
     judge = JevAdapter(value["judgment_policy"] | limits)
     monkeypatch.setattr(
-        "jevdrill.integrations.jev.JudgeCandidate", lambda *a, **kw: pytest.fail("unexpected call")
+        "jevdrill.integrations.jev._call", lambda *a, **kw: pytest.fail("unexpected call")
     )
     result = Application(SQLiteStorage(tmp_path / "route.db"), judgments=judge).route(value)
     assert result["status"] == "routing_failed"
@@ -766,7 +766,7 @@ def test_injected_adapter_still_checks_its_own_policy(tmp_path, monkeypatch, lim
 def test_spend_ceiling_still_covers_the_unfiltered_batch(tmp_path, monkeypatch, default):
     calls = []
     monkeypatch.setattr(
-        "jevdrill.integrations.jev.JudgeCandidate",
+        "jevdrill.integrations.jev._call",
         lambda *args, **kwargs: calls.append(True) or True,
     )
     rows = {"a": EXCLUDED, "b": {}}

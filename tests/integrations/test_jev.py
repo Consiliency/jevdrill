@@ -9,7 +9,7 @@ from jevdrill.integrations.jev import JevAdapter
 
 def test_expired_judgment_never_calls_provider(monkeypatch):
     calls = []
-    monkeypatch.setattr(jev, "JudgeCandidate", lambda *args, **kwargs: calls.append(args) or True)
+    monkeypatch.setattr(jev, "_call", lambda *args: calls.append(args) or True)
     policy = {
         "enabled": True,
         "cloud_allowed": True,
