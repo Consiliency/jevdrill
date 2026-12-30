@@ -274,7 +274,10 @@ class Application:
                 scope,
                 identity,
                 lambda recorded: self._discovery_trace(
-                    recorded, inputs["catalog"]["resources"], "interrupted"
+                    recorded,
+                    inputs["catalog"]["resources"],
+                    "interrupted",
+                    model=policy["model_revision"],
                 ),
             )
         required_error = None
@@ -411,7 +414,11 @@ class Application:
         recorded = self.storage.load_discovery(scope, identity)
         assert recorded is not None
         trace = self._discovery_trace(
-            recorded, inputs["catalog"]["resources"], reason, required_error
+            recorded,
+            inputs["catalog"]["resources"],
+            reason,
+            required_error,
+            model=policy["model_revision"],
         )
         if len(json.dumps(trace["result"], separators=(",", ":")).encode()) > 1_000_000:
             raise OSError("discovery response too large")
@@ -425,11 +432,12 @@ class Application:
         resources: list[dict[str, Any]],
         reason: str,
         required_error: str | None = None,
+        *,
+        model: str,
     ) -> dict[str, Any]:
         seed = recorded["seed"]
         state = copy.deepcopy(seed["initial_state"])
         transitions = []
-        model = "jev-latest"
         for round_row in recorded["rounds"]:
             budget = copy.deepcopy(state["budget"])
             judgments = {}
