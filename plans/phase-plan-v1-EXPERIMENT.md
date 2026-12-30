@@ -1675,8 +1675,10 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   tasks (at least 10 needed) and unneeded guidance for 12 (at most 1 allowed).
   `docs/jev-study-result.md` says why, what it cost and what it does not show;
   `evidence/EXPERIMENT/jev-choices-20261229/` holds the signed result alone, and
-  the calls and raw decisions are not published. This lane changes nothing in
-  how the product selects.
+  the calls and raw decisions are not published. Seen after the run: the key is
+  questionable in at least 4 of the 12 tasks, whose objective's text points to
+  another document. Neither the key nor the marks are changed, and the study
+  stays failed. This lane changes nothing in how the product selects.
 - **The product's 5 seconds, and the second try.** The product alone has 5
   seconds for a discovery. Measured on 2026-12-29 with a stand-in, at 285 ms for
   each answer, about October's speed, and at 400 ms: before the direct

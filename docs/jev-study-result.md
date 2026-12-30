@@ -7,17 +7,19 @@
 | Tasks with accepted guidance | 0 of 12 | at least 10 | fail |
 | Tasks with guidance they do not need | 12 of 12 | at most 1 | fail |
 
+The test itself has a weakness: its key is questionable in at least 4 of the 12 tasks. That was seen after the run and does not change the result; see [below](#a-weakness-of-the-test-itself).
+
 - **Time:** the record begins at 19:40:43 and ends at 19:41:13 UTC. Every discovery finished in the product's first 5 seconds, so no second try was needed.
 - **Calls:** 144, all to `jev-1.16.0`, and none failed.
 - **Cost:** 0.004924542 USD, which is 117,251 input tokens at the approved full rate of 0.042 USD per million. The provider's price page showed a 50% introductory rate that day, so the real charge is probably about half. It was not checked on an invoice.
 
 ## Why it failed
 
-Jev said yes to every document that a task needs. But it said yes to 2 or 3 of the 4 documents in every task, and the product then took too many.
+Jev said yes to every document that the key accepts. But it said yes to 2 or 3 of the 4 documents in every task, and the product then took too many.
 
-The product's rule (`select_resources` in `src/jevdrill/discovery.py`) takes two documents whenever two fit together. It takes the first two in order of their ids and does not look at how sure Jev was. Eleven of the 12 tasks accept one document or none, so two were always wrong there. The twelfth, `durable-queue-review`, does need two, but `bounds` comes first in the order and pushed out `review-integrity`.
+The product's rule (`select_resources` in `src/jevdrill/discovery.py`) takes two documents whenever two fit together. It takes the first two in order of their ids and does not look at how sure Jev was. By the key, eleven of the 12 tasks accept one document or none, so two were always wrong there. The twelfth, `durable-queue-review`, does need two, but `bounds` comes first in the order and pushed out `review-integrity`.
 
-| Task | Accepted | Jev said yes to, with its probability | The product took |
+| Task | The key accepts | Jev said yes to, with its probability | The product took |
 |---|---|---|---|
 | `array-bounds-implementation` | bounds | bounds 0.97, pure-contract 0.86, review-integrity 0.57 | bounds, pure-contract |
 | `array-bounds-review` | review-integrity | bounds 0.98, pure-contract 0.88, review-integrity 0.9 | bounds, pure-contract |
@@ -36,7 +38,23 @@ The product's rule (`select_resources` in `src/jevdrill/discovery.py`) takes two
 
 - Taking only the most probable document gives 6 of 12. In one task two documents tie; the order of ids decided it here, and the other way gives 7.
 - The best threshold rule found gives 7 of 12: at most the two most probable documents, each at 0.95 or more.
-- Neither reaches 10.
+- Neither reaches 10 with the key as it was fixed.
+
+## A weakness of the test itself
+
+This was seen after the run, in the test's [tasks and key](../research/evaluation/discovery-calibration/protocol.json).
+
+- **Three implementation tasks** (`durable-queue-`, `public-api-` and `source-identity-implementation`) have an objective that repeats the description of the `bounds` document word for word: "Implement pure array access with explicit bounds; preserve inputs." The key accepts only `pure-contract`. The task text that Jev also saw describes other work, so the two disagree.
+- **`public-api-documentation`** has the same goal wording as the other three documentation tasks. Their key accepts `api-docs`; its key accepts nothing.
+
+So the key is questionable in at least 4 of the 12 tasks. The marks and the key were fixed before the run and are not changed. **The study stays failed.**
+
+What would the same answers give if those four keys followed the objective's text, `bounds` three times and `api-docs` once?
+
+- The product's selection still gets 0 of 12, because it took two documents in each of the four. If the three implementation tasks accepted `bounds` and `pure-contract` together, it would get 3 of 12, which also fails.
+- Taking only the most probable document would get 10 of 12 instead of 6, with unneeded guidance in 1. That would just meet both marks, but it rests on the tie above; the other way gives 9 and misses both.
+
+This is not a new test. It changes the key after the answers were seen, and the rule too. It shows that the comparison of rules depends on the key, not that another rule passes. A fair answer needs a corrected key, fixed before a new run.
 
 ## What was routed
 
