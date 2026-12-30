@@ -10,6 +10,7 @@ import hashlib
 import importlib.util
 import itertools
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -354,13 +355,59 @@ def never():
     raise AssertionError("the credential was read")
 
 
+# Git may otherwise tidy a repository in the background after a commit, while a test reads it.
+STILL = ("-c", "maintenance.auto=false", "-c", "gc.auto=0")
+
+
 def git(root, *command):
+    """Git in the test's own repository, also when a Git hook runs the tests."""
     who = ["-c", "user.name=test", "-c", "user.email=test@example.invalid"]
+    own = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
     subprocess.run(
-        ["git", "-C", str(root), *who, "-c", "commit.gpgsign=false", *command],
+        ["git", "-C", str(root), *STILL, *who, "-c", "commit.gpgsign=false", *command],
         check=True,
+        env=own,
         capture_output=True,
     )
+
+
+def test_the_tests_commit_to_their_own_repository_inside_a_git_hook(
+    tree, tmp_path_factory, monkeypatch
+):
+    # The other repository stands in for the developer's own.
+    hooked = another_repository(tree, tmp_path_factory.mktemp("hooked") / "tree")
+    names = ("HEAD", "index", "logs/HEAD")
+    before = [(hooked / name).read_bytes() for name in names]
+    monkeypatch.setenv("GIT_DIR", str(hooked))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(hooked / "index"))
+    (tree.root / "new.txt").write_text("new\n")
+    git(tree.root, "add", ".")
+    git(tree.root, "commit", "-q", "--no-verify", "-m", "during a hook")
+    assert [(hooked / name).read_bytes() for name in names] == before
+    assert "during a hook" in (tree.root / ".git/logs/HEAD").read_text()
+
+
+def files_under(root):
+    """Every file and folder of a tree but Git's own, which Git may change at any time."""
+    found = []
+    for folder, folders, files in os.walk(root):
+        folders[:] = [name for name in folders if name != ".git"]
+        found += [Path(folder) / name for name in folders + files]
+    return sorted(found)
+
+
+def test_only_gits_own_files_are_left_out_of_a_comparison(tree):
+    lock = tree.root / ".git/objects/maintenance.lock"
+    lock.touch()
+    before = files_under(tree.root)
+    lock.unlink()
+    assert tree.file in before and files_under(tree.root) == before
+    tree.directory.mkdir(parents=True)
+    with_folder = files_under(tree.root)
+    assert set(with_folder) - set(before) == {tree.directory.parent, tree.directory}
+    (tree.root / ".github").mkdir()
+    (tree.root / ".github/new").touch()
+    assert len(files_under(tree.root)) == len(with_folder) + 2
 
 
 @pytest.fixture
@@ -378,10 +425,10 @@ def tree(bench, monkeypatch):
 
 def refused_first(root, error):
     """Nothing is made and no credential is read; the check of a record refuses for the same."""
-    before = sorted(root.rglob("*"))
+    before = files_under(root)
     with pytest.raises(ValueError, match="^" + error + "$"):
         study.run_study(root, credential=never)
-    assert sorted(root.rglob("*")) == before
+    assert files_under(root) == before
     assert study.validate_study(root, root) == [error]
 
 
@@ -462,12 +509,12 @@ def another_repository(tree, folder):
 
 
 def test_an_inherited_git_directory_does_not_vouch_for_a_changed_approval(
-    tree, tmp_path, monkeypatch
+    tree, tmp_path_factory, monkeypatch
 ):
     committed = tree.file.read_bytes()
     tree.approval["judgment"]["max_calls"] += 1
     tree.file.write_text(json.dumps(tree.approval))
-    another = str(another_repository(tree, tmp_path / "another"))
+    another = str(another_repository(tree, tmp_path_factory.mktemp("another") / "tree"))
     monkeypatch.setenv("GIT_DIR", another)
     refused_first(tree.root, study.NOT_COMMITTED)
     # The committed file is still accepted, and the variable is left as it was.
@@ -478,14 +525,14 @@ def test_an_inherited_git_directory_does_not_vouch_for_a_changed_approval(
 
 @pytest.mark.parametrize("name", ["GIT_DIR", "GIT_INDEX_FILE"])
 def test_an_inherited_git_variable_does_not_vouch_for_an_untracked_source(
-    tree, tmp_path, monkeypatch, name
+    tree, tmp_path_factory, monkeypatch, name
 ):
     (tree.root / "src").mkdir()
     (tree.root / "src/local.py").write_text("local = True\n")
     digest = study.shared.source_digest(tree.root, study.SOURCE_PATTERNS)
     tree.approval["source_digest"] = digest
     tree.file.write_text(json.dumps(tree.approval))
-    another = another_repository(tree, tmp_path / "another")
+    another = another_repository(tree, tmp_path_factory.mktemp("another") / "tree")
     git(tree.root, "commit", "-aqm", "another source", "--no-verify")
     monkeypatch.setenv(name, str(another / "index" if name == "GIT_INDEX_FILE" else another))
     refused_first(tree.root, "untracked files counted in the source digest: src/local.py")
@@ -682,7 +729,7 @@ def test_nothing_is_spent_with_a_looser_limit_than_the_owners(bench):
 
 def test_an_untracked_source_file_is_refused_though_the_digest_counts_it(bench):
     for command in (["init", "-q"], ["add", "tests"]):
-        subprocess.run(["git", "-C", str(bench.root), *command], check=True)
+        git(bench.root, *command)
     (bench.root / "src").mkdir()
     (bench.root / "src/local.py").write_text("local = True\n")
     digest = study.shared.source_digest(bench.root, study.SOURCE_PATTERNS)
