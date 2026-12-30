@@ -444,6 +444,68 @@ def restated(service, path, **changes):
     return DevelopmentJudge(path, **values | changes)
 
 
+def stored(service):
+    with sqlite3.connect(service.path) as db:
+        return [json.loads(row[0]) for row in db.execute("SELECT payload FROM judgment_calls")]
+
+
+@pytest.mark.parametrize(
+    ("probability", "answer"),
+    [(0.9, True), (0.5, True), (0.49999999999999994, False), (0.0, False), (0, False), (1, True)],
+)
+def test_a_judge_that_is_asked_to_keeps_the_probability_as_it_was_returned(
+    judge, tmp_path, probability, answer
+):
+    service, state, _ = judge
+    result = {"type": "noul", "noul": probability}
+    body = {"model": "jev-1.13.0", "answers": {"result": result}}
+    state["body_bytes"] = json.dumps(body).encode()
+    keeping = restated(service, tmp_path / "other.db", keep_probability=True)
+    # It is the same judge otherwise: its profile and its answers do not change.
+    assert keeping.revision == service.revision
+    candidate = ({"candidate_id": "one"},)
+    for one in (service, keeping, keeping):
+        judged = one.judge("task", candidate, time.monotonic() + 30)
+        assert judged["judgments"] == {"one": answer}
+    assert len(state["requests"]) == 2
+    (without,), (kept,) = stored(service), stored(keeping)
+    value = kept.pop("probability")
+    assert value == {"kind": "known", "value": probability}
+    assert type(value["value"]) is type(probability)
+    # No other caller's record changes.
+    assert set(kept) == set(without) and kept["response"] == without["response"]
+
+
+@pytest.mark.parametrize(
+    ("result", "reason"),
+    [
+        ({"type": "noul"}, "not_reported"),
+        ({"type": "noul", "noul": None}, "not_reported"),
+        ({"type": "noul", "noul": "0.9"}, "malformed"),
+        ({"type": "noul", "noul": True}, "malformed"),
+        ({"type": "noul", "noul": 1.1}, "malformed"),
+        ({"type": "noul", "noul": float("nan")}, "malformed"),
+        ("another version", "call_not_completed"),
+    ],
+)
+def test_a_probability_that_is_missing_or_malformed_is_kept_as_unknown(
+    judge, tmp_path, result, reason
+):
+    service, state, _ = judge
+    body = {"model": "jev-1.13.0", "answers": {"result": result}}
+    if result == "another version":
+        body = {"model": "jev-1.16.0", "answers": {"result": {"type": "noul", "noul": 0.9}}}
+    state["body_bytes"] = json.dumps(body).encode()
+    keeping = restated(service, tmp_path / "other.db", keep_probability=True)
+    for one in (service, keeping):
+        with pytest.raises(ContractError, match="development_judgment_incomplete"):
+            one.judge("task", ({"candidate_id": "one"},), time.monotonic() + 30)
+    (without,), (kept,) = stored(service), stored(keeping)
+    assert kept.pop("probability") == {"kind": "unknown", "reason": reason}
+    assert set(kept) == set(without)
+    assert kept["state"] == without["state"] == "uncertain" and kept["response"] is None
+
+
 def test_the_judges_model_rate_and_context_are_the_ones_it_is_given(judge, tmp_path):
     service, state, _ = judge
     state["model"] = "jev-synthetic"
