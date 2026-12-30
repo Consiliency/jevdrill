@@ -1,7 +1,8 @@
 """Run and check a study of Jev's choices alone: discovery and routing, and no model answer.
 
-As committed it runs nothing. It accepts no approval, and without one it refuses before it reads a
-credential, makes a directory or sends a request. It needs no OpenAI credential and no container.
+It accepts one approval: the file named by APPROVAL, exactly as this checkout's commit holds it.
+Without that file it runs nothing: it refuses before it reads a credential, makes a directory or
+sends a request. It needs no OpenAI credential and no container.
 """
 
 import argparse
@@ -10,6 +11,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
@@ -44,6 +46,10 @@ SOURCE_PATTERNS = (
     "scripts/verify_study_approval.py",
     "uv.lock",
 )
+# The owner's approval. It holds the digest of the files above, so it cannot be one of them.
+APPROVAL = "evidence/EXPERIMENT/jev-study-approval.json"
+NOT_COMMITTED = "the approval file is not the one that this checkout's commit holds"
+UNREADABLE_APPROVAL = "the approval file cannot be read"
 NO_APPROVAL = "no approval of a Jev-only study is accepted by this tree"
 UNSIGNED = "the owner has not signed this record: study.json.sig is missing"
 NOT_REACHED = "not reached: the study stopped"
@@ -83,11 +89,40 @@ DOES_NOT_SHOW = [
 ]
 
 
-def trusted_approval(root=ROOT):
-    """The one approval this tree accepts. It accepts none, and this returns None.
+def approval_text(root=ROOT):
+    """The approval file's bytes, the same with either line ending, or None without a file."""
+    try:
+        return (root / APPROVAL).read_bytes().replace(b"\r\n", b"\n")
+    except FileNotFoundError:
+        return None
 
-    An approval needs the owner's separate yes to its exact values and a change to this function.
+
+def trusted_approval(root=ROOT):
+    """The one approval this tree accepts, or None without its file. Asks Git for the committed one.
+
+    An approval needs the owner's separate yes to its exact values.
     """
+    text = approval_text(root)
+    if text is None:
+        return None
+    try:
+        shown = subprocess.run(
+            ["git", "-C", str(root), "show", "HEAD:./" + APPROVAL], capture_output=True, check=True
+        )
+    except OSError, subprocess.CalledProcessError:
+        raise ValueError(NOT_COMMITTED) from None
+    if shown.stdout.replace(b"\r\n", b"\n") != text:
+        raise ValueError(NOT_COMMITTED)
+    try:
+        return json.loads(text)
+    except ValueError:
+        raise ValueError(UNREADABLE_APPROVAL) from None
+
+
+def name_approval(approval):
+    """Print what the owner compares with the values they approved."""
+    key = approvals.fingerprint(approval["owner_public_key"])
+    print(f"The approval: {canonical_digest(approval)}\nThe approval's key: {key}", flush=True)
 
 
 def milliseconds(moment):
@@ -665,6 +700,7 @@ def study_record(approval, protocol, artifacts, calls, decisions, stopped, finis
 
 def run_study(root=ROOT, *, credential):
     """Spend an approval, once in this checkout. Returns the study's directory."""
+    accepted = approval_text(root)
     approval, protocol = trusted_approval(root), shared.read_protocol(root)
     errors = validation_blockers(approval, protocol, root)
     if errors:
@@ -679,11 +715,12 @@ def run_study(root=ROOT, *, credential):
         observed_clock[0] = now
         return (
             begins <= now < milliseconds(approval["expires_at"])
-            and trusted_approval(root) == approval
+            and approval_text(root) == accepted  # Git is not asked again before each call.
         )
 
     if not allowed(None):
         raise ValueError("the approval has not started or has ended")
+    name_approval(approval)
     shared.require_credential("judgment", credential)
     directory = root / "evidence/EXPERIMENT/studies" / approval["study_id"]
     directory.mkdir(parents=True, exist_ok=False)  # Never resumed in this checkout.
@@ -1006,7 +1043,10 @@ def record_errors(directory, approval, protocol, root):
 
 def validate_study(directory, root=ROOT):
     """Why a record is refused; empty if it is valid. A valid record can hold a failed study."""
-    approval, protocol = trusted_approval(root), shared.read_protocol(root)
+    try:
+        approval, protocol = trusted_approval(root), shared.read_protocol(root)
+    except ValueError as error:
+        return [str(error)]
     errors = validation_blockers(approval, protocol, root)
     if errors:
         return errors
@@ -1113,14 +1153,18 @@ def main(arguments=None):
         except (ValueError, FileExistsError) as error:
             print(f"refused: {error}")
             return 1
+    else:
+        approval = None
+        with contextlib.suppress(ValueError):  # The check below says why it is refused.
+            approval = trusted_approval()
+        if approval is not None and not approvals.approval_errors(approval):
+            name_approval(approval)
     errors = validate_study(directory)
     valid = not errors
     if valid or errors == [UNSIGNED]:
         content = (directory / "study.json").read_bytes()
         print("\n".join(readable(json.loads(content))))
         print(f"{directory / 'study.json'}: SHA-256 {hashlib.sha256(content).hexdigest()}")
-        key = trusted_approval()["owner_public_key"]
-        print("The approval's key: " + approvals.fingerprint(key))
     for error in errors:
         print("refused: " + error)
     print("valid" if valid else "blocked")
