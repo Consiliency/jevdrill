@@ -60,7 +60,7 @@ def synthetic_approval():
         "starts_at": "2027-01-01T00:00:00Z",
         "expires_at": "2027-01-02T00:00:00Z",
         "judgment": {
-            "model": "jev-synthetic",
+            "model": "jev-1.16.0",
             "context_tokens": 1000,
             "input_rate": "0.5",
             "output_rate": "0",

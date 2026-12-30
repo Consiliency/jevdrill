@@ -1674,6 +1674,13 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   second try shows what discovery selects when it may finish. It does not show
   that the product finishes in its own time, and this lane does not change that
   time.
+- **Jev's version, and how sure it was.** By the owner's decision of 2026-12-29
+  the study uses `jev-1.16.0` alone; the approval names it.
+  By the same day's decision each stored call holds the probability that Jev
+  returned, or that it is unknown and why: one more key in the stored JSON of
+  this study's judge alone. The check refuses an answer that does not follow
+  from it (yes from 0.5 on), and the result shows the probabilities for each
+  task. No mark uses them.
 - **Left as it is:** the full study's code, which accepts no authority. The
   OpenAI names, prices and limits of October's run are still written in
   `scripts/verify_discovery_calibration.py` and in
@@ -1884,8 +1891,9 @@ are this plan's, not the owner's. The decision names nobody to take the host
 integration to a merged state: the first item above stays open.
 
 Decided by the owner on 2026-12-29: the study that SL-26 prepares, its two pass
-marks, its limit of 3 USD, its proof and the second try of a discovery that
-ran out of time. That decision approves no paid call.
+marks, its limit of 3 USD, its proof, the second try of a discovery that ran
+out of time, `jev-1.16.0` as its one version of Jev, and the probability of each
+answer in its record. That decision approves no paid call.
 
 ## Execution Notes
 

@@ -48,6 +48,8 @@ PROTOCOL = study.shared.read_protocol()
 CASES = {case["id"]: case for case in PROTOCOL["cases"]}
 # Two tasks with different answers: one needs guidance, the other needs none.
 PAIR = ("array-bounds-implementation", "public-api-documentation")
+# The one version of Jev that the owner chose for the study.
+VERSION = "jev-1.16.0"
 UNSIGNED = [study.UNSIGNED]
 # Nothing listens there, and nothing is sent: see `Bench.replaced_child`.
 IN_PROCESS = "http://127.0.0.1:9/v1"
@@ -104,6 +106,7 @@ class Bench:
         # After every so many new answers to the second task's discovery, too little of the
         # product's time is left for another call. None: never.
         self.answers_in_time = None
+        self.answering_model = VERSION
         fixtures = root / "tests/contracts/fixtures"
         fixtures.mkdir(parents=True)
         for name in ("discovery.json", "route-application.json"):
@@ -133,8 +136,8 @@ class Bench:
         return self.root / "evidence/EXPERIMENT/studies" / self.approval["study_id"]
 
     def respond(self, path, request):
-        """The stand-in's status and body for one request."""
-        assert path == "/v1/systemone"
+        """The stand-in's status and body for one request. An answer can also be a probability."""
+        assert path == "/v1/systemone" and request["model"] == VERSION
         purpose = "discover" if " Offered option: " in request["state"] else "route"
         task, offered = request["state"].split(
             " Offered option: " if purpose == "discover" else " Candidate: "
@@ -147,10 +150,14 @@ class Bench:
             self.passed += 0 if questions(self) % self.answers_in_time else 4
         answer = self.answer(case, purpose, json.loads(offered))
         body = {
-            "model": request["model"],
+            "model": self.answering_model,
             "answers": {"result": {"type": "noul", "noul": 0.9 if answer else 0.1}},
             "usage": {"input_tokens": 100, "output_tokens": 1},
         }
+        if type(answer) is float:
+            body["answers"]["result"]["noul"] = answer
+        if answer == "without probability":
+            body["answers"]["result"].pop("noul")
         if answer == "without usage":
             body.pop("usage")
         return 500 if answer == "error" else 200, json.dumps(body).encode()
@@ -527,7 +534,7 @@ def test_a_discovery_that_runs_out_of_time_is_tried_again_with_the_answers_it_ha
     assert record["jev"]["calls"] == len(bench.requests)
     raw = json.loads((bench.directory / "decisions.json").read_text())[1]["attempts"]
     assert [row["ran_out_of_time"] for row in raw] == [True, False]
-    assert [len(row["call_ids"]) for row in raw] == [needed - 1, 1]
+    assert [len(row["calls"]) for row in raw] == [needed - 1, 1]
     assert "in the first 5 seconds, which is all the product has: 1 of 2 tasks; ran out: 1;" in (
         "\n".join(study.readable(record))
     )
@@ -552,7 +559,8 @@ def test_a_task_that_needs_more_than_the_most_attempts_is_unknown(bench, pair_re
 
     def misnamed(files, times):
         task = files["decisions"][1]
-        task["routing_call_ids"].append(task["attempts"][-1]["call_ids"].pop())
+        name, _ = task["attempts"][-1]["calls"].popitem()
+        task["routing_calls"][name] = next(iter(files["decisions"][0]["routing_calls"].values()))
 
     # A task that selected nothing was not routed, so no call can be one of its routing.
     bench.rewrite(misnamed)
@@ -639,6 +647,68 @@ def test_a_second_try_keeps_every_limit_and_stop(bench, pair_record, monkeypatch
     # Only the third attempt needs the call that the limit refuses: the answers it has are free.
     attempts = {"error": 2, "limit": 3, "withdrawn": 1}
     assert record["tasks"][1]["discovery_attempts"] == attempts[ending]
+    assert bench.errors() == []
+
+
+def test_the_result_shows_how_sure_jev_was_of_each_answer(bench):
+    def near(case, purpose, offered):
+        if purpose == "discover" and offered["level"] == "resource":
+            return 0.5 if suitable(case, purpose, offered) else 0.4999
+        return 0.75 if purpose == "route" else suitable(case, purpose, offered)
+
+    bench.answer = near
+    record = bench.run()
+    assert bench.errors() == [] and record["verdict"] == "pass"
+    raw = json.loads((bench.directory / "judgments.json").read_text())["calls"].values()
+    assert all(call["response"]["model"] == VERSION for call in raw)
+    for task in record["tasks"]:
+        rows = task["jev_probabilities"]
+        assert len(rows["guidance"]) + len(rows["routes"]) == task["jev_calls"]
+        guidance = [row for row in rows["guidance"] if row["level"] == "resource"]
+        selected = [row["name"] for row in guidance if row["selected"]]
+        assert guidance and selected == task["selected_guidance"]
+        for row in guidance:
+            value = 0.5 if row["selected"] else 0.4999
+            assert row["probability"] == {"kind": "known", "value": value}
+        assert {row["probability"]["value"] for row in rows["routes"]} == {0.75}
+        assert task["configuration"] in [
+            {key: row[key] for key in ("model", "effort", "guidance")} for row in rows["routes"]
+        ]
+    text = "\n".join(study.readable(record))
+    assert "  Jev on resource bounds: 0.5 (yes), selected\n" in text
+    assert ": 0.4999 (no), not selected\n" in text
+    route = "synthetic-cheapest, effort provider_default, "
+    assert f"  Jev on route {route}bounds: 0.75 (yes)\n" in text
+    assert f"  Jev on route {route}no guidance: 0.75 (yes)\n" in text
+    explicit = {"model": "a", "effort": {"kind": "explicit", "native_value": "high"}}
+    assert study.described(explicit | {"guidance": []}) == "a, effort high, no guidance"
+
+
+@pytest.mark.parametrize(
+    ("fault", "reason"), [("without probability", "not_reported"), (1.5, "malformed")]
+)
+def test_an_unknown_probability_is_no_zero_and_stops_the_study(bench, fault, reason):
+    # The product accepts no answer without a probability: the call's cost is not known then.
+    bench.answer = lambda case, purpose, offered: (
+        fault if len(bench.requests) == 2 else suitable(case, purpose, offered)
+    )
+    record = bench.run()
+    assert record["stopped"] == "unknown_cost" and len(bench.requests) == 2
+    rows = record["tasks"][0]["jev_probabilities"]["guidance"]
+    unknown = {"kind": "unknown", "reason": reason}
+    assert [row["probability"] for row in rows].count(unknown) == 1 and len(rows) == 2
+    assert f": unknown ({reason})" in "\n".join(study.readable(record))
+    assert bench.errors() == []
+
+
+@pytest.mark.parametrize("version", ["jev-1.13.0", "jev-latest", "jev-1.16.1", None])
+def test_an_answer_from_another_version_of_jev_is_refused(bench, version):
+    bench.answering_model = version
+    record = bench.run()
+    assert record["stopped"] == "unknown_cost" and len(bench.requests) == 1
+    (call,) = json.loads((bench.directory / "judgments.json").read_text())["calls"].values()
+    assert call["model"] == VERSION and call["response"] is None
+    assert call["probability"] == {"kind": "unknown", "reason": "call_not_completed"}
     assert bench.errors() == []
 
 
@@ -821,12 +891,22 @@ def call_change(**values):
     return lambda files, times: ordered(files)[0].update(values)
 
 
+def near_miss(answer, value):
+    """The probability of the first call with this answer, changed to one that says the other."""
+
+    def change(files, times):
+        call = next(call for call in ordered(files) if call["response"]["answer"] is answer)
+        call["probability"]["value"] = value
+
+    return change
+
+
 def cheaper(files, times):
     ordered(files)[0]["response"]["usage"]["input_tokens"] = 99
 
 
 def unnamed(files, times):
-    files["decisions"][0]["routing_call_ids"].pop()
+    files["decisions"][0]["routing_calls"].popitem()
 
 
 def shorter(files, times):
@@ -867,6 +947,18 @@ def other_limits(files, times):
             lambda files, times: files["judgments"].update(revision="0" * 64),
             "the Jev calls were made under other values than the approval's",
         ),
+        *(
+            (call_change(probability=value), "a Jev answer does not follow from its probability")
+            for value in (
+                {"kind": "known", "value": True},
+                {"kind": "known", "value": "0.9"},
+                {"kind": "unknown", "reason": "not_reported"},
+            )
+        ),
+        (near_miss(True, 0.4999), "a Jev answer does not follow from its probability"),
+        (near_miss(False, 0.5), "a Jev answer does not follow from its probability"),
+        (near_miss(True, 1.5), "a Jev answer does not follow from its probability"),
+        (near_miss(False, -0.5), "a Jev answer does not follow from its probability"),
         (unnamed, "the tasks do not name each Jev call once"),
         (shorter, "the record does not hold this study's tasks"),
         (exchanged, "a discovery is of another task"),
@@ -874,7 +966,7 @@ def other_limits(files, times):
         (uncompared, "a task does not hold its baselines"),
         (attempts(lambda made: made.clear()), "a task's attempts do not follow one another"),
         (
-            attempts(lambda made: made.append(made[0] | {"call_ids": []})),
+            attempts(lambda made: made.append(made[0] | {"calls": {}})),
             "a task's attempts do not follow one another",
         ),
         (
@@ -892,7 +984,7 @@ def test_a_record_that_does_not_fit_its_approval_is_refused(pair, change, error)
 def uncalled(files, times):
     files["judgments"]["calls"] = {}
     for record in files["decisions"]:
-        record["routing_call_ids"] = record["attempts"][0]["call_ids"] = []
+        record["routing_calls"], record["attempts"][0]["calls"] = {}, {}
 
 
 def padded(files, times):
@@ -901,17 +993,19 @@ def padded(files, times):
     extra = copy.deepcopy(last) | {"identity": "0" * 64}
     extra["admitted_at_ms"] = extra["completed_at_ms"] = last["completed_at_ms"]
     calls[extra["identity"]] = extra
-    files["decisions"][-1]["routing_call_ids"].append(extra["identity"])
+    named = files["decisions"][-1]["routing_calls"]
+    named[extra["identity"]] = named[last["identity"]]
 
 
 def misplaced(files, times):
     """A call of routing named as one of discovery's."""
     record = files["decisions"][-1]
-    record["attempts"][0]["call_ids"].append(record["routing_call_ids"].pop())
+    named = record["attempts"][0]["calls"]
+    named[record["routing_calls"].popitem()[0]] = next(iter(named.values()))
 
 
 def another_request(files, times):
-    named = files["decisions"][-1]["attempts"][0]["call_ids"][0]
+    named = next(iter(files["decisions"][-1]["attempts"][0]["calls"]))
     files["judgments"]["calls"][named]["request_digest"] = "0" * 64
 
 
@@ -919,7 +1013,13 @@ def refused_choices(*names):
     return ["the stored Jev calls do not give the recorded choices of " + name for name in names]
 
 
-@pytest.mark.parametrize("change", [uncalled, padded, misplaced, another_request])
+def misdescribed(files, times):
+    """A call that the record says was about other guidance than its question."""
+    named = files["decisions"][-1]["attempts"][0]["calls"]
+    next(iter(named.values()))["name"] = "bounds"
+
+
+@pytest.mark.parametrize("change", [uncalled, padded, misplaced, another_request, misdescribed])
 def test_choices_need_exactly_their_own_calls(pair, change):
     pair.rewrite(change)
     assert pair.errors() == refused_choices(*(PAIR if change is uncalled else PAIR[1:]))
@@ -931,6 +1031,7 @@ def test_choices_that_the_stored_answers_do_not_give_are_refused(pair, purposes)
         for (_, purpose), call in zip(pair.requests, ordered(files), strict=True):
             if purpose in purposes:
                 call["response"]["answer"] = not call["response"]["answer"]
+                call["probability"]["value"] = 1 - call["probability"]["value"]
 
     pair.rewrite(reverse)
     assert pair.errors() == refused_choices(*PAIR)
@@ -1016,15 +1117,23 @@ def test_an_unanswered_call_that_no_question_asked_for_is_refused(bench):
     bench.run()
     assert bench.errors() == []
 
+    def answered(files, times):
+        call = next(c for c in files["judgments"]["calls"].values() if c["state"] == "uncertain")
+        call["probability"] = {"kind": "known", "value": 0.9}
+
     def foreign(files, times):
         calls = files["judgments"]["calls"]
         name = next(key for key, call in calls.items() if call["state"] == "uncertain")
         calls["0" * 64] = calls.pop(name) | {"identity": "0" * 64}
-        named = files["decisions"][0]["attempts"][0]["call_ids"]
-        named[named.index(name)] = "0" * 64
+        named = files["decisions"][0]["attempts"][0]["calls"]
+        named["0" * 64] = named.pop(name)
 
     bench.rewrite(foreign)
     assert bench.errors() == refused_choices(PAIR[0])
+    bench.rewrite(answered)
+    assert bench.errors() == [
+        "a Jev call without an answer does not say why its probability is unknown"
+    ]
 
 
 def test_a_record_is_checked_without_a_call_and_after_its_approval_ended(pair, monkeypatch):

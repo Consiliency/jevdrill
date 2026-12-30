@@ -160,6 +160,8 @@ class DevelopmentJudge:
     The provider context (by default a conservative 65536) is always reserved;
     free output removes the spending requirement for an unavailable output cap.
     Each stored call holds when it was reserved and when its answer was stored.
+    With `keep_probability` it also holds the provider's probability as returned, or
+    that it is unknown and why. Nothing is decided by it here.
     This trusted configured port cannot be created from a public request.
     """
 
@@ -182,6 +184,7 @@ class DevelopmentJudge:
         context_tokens: int = _JEV_CONTEXT,
         input_rate: str = _JEV_INPUT_RATE,
         rate_revision: str = "official_jev_1.13_rates_20261009",
+        keep_probability: bool = False,
     ) -> None:
         parse_contract(
             "DiscoveryScope" if scope.get("operation") == "discover" else "CommandScope", scope
@@ -217,6 +220,7 @@ class DevelopmentJudge:
         self.max_calls, self.total_spend_microusd = max_calls, total_spend_microusd
         self.model_revision, self.context_tokens = model, context_tokens
         self.input_rate, self.rate_revision = Decimal(input_rate), rate_revision
+        self.keep_probability = keep_probability
         self.reservation = judgment_reservation(context_tokens, input_rate)
         if self.reservation < 1:
             # A call that reserves nothing would never reach the spending limit.
@@ -251,6 +255,13 @@ class DevelopmentJudge:
             self.scope | {"operation": operation}
         ):
             raise ContractError("development_judgment_not_authorized")
+
+    def _save(self, payload: Mapping[str, Any]) -> None:
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute(
+                "UPDATE judgment_calls SET payload=? WHERE identity=?",
+                (json.dumps(payload, sort_keys=True), payload["identity"]),
+            )
 
     def prepare_option(
         self, objective: str, context: str, question: Mapping[str, Any], option: Mapping[str, Any]
@@ -310,6 +321,8 @@ class DevelopmentJudge:
             "response": None,
             "reserved_microusd": self.reservation,
         }
+        if self.keep_probability:
+            payload["probability"] = {"kind": "unknown", "reason": "call_not_completed"}
         # A completed answer is returned without reading the credential; a bad credential is
         # refused before anything is reserved. The transaction below stays the authority.
         with closing(sqlite3.connect(self.path, timeout=1)) as db:
@@ -400,6 +413,10 @@ class DevelopmentJudge:
                 or not math.isfinite(probability)
                 or not 0 <= probability <= 1
             ):
+                if self.keep_probability:
+                    reason = "not_reported" if probability is None else "malformed"
+                    payload["probability"] = {"kind": "unknown", "reason": reason}
+                    self._save(payload)
                 raise ContractError("development_judgment_probability_invalid")
             answer = development_judgment_decode(output.decode(), self.model_revision)
             usage = response.get("usage") or {}
@@ -452,11 +469,9 @@ class DevelopmentJudge:
                 response={"model": response["model"], "answer": answer, "usage": counts},
                 measurements=measurements,
             )
-            with closing(sqlite3.connect(self.path)) as db, db:
-                db.execute(
-                    "UPDATE judgment_calls SET payload=? WHERE identity=?",
-                    (json.dumps(payload, sort_keys=True), identity),
-                )
+            if self.keep_probability:
+                payload["probability"] = {"kind": "known", "value": probability}
+            self._save(payload)
             return bool(answer), measurements
         except OSError, ValueError, BamlError, subprocess.TimeoutExpired:
             raise ContractError("development_judgment_incomplete") from None

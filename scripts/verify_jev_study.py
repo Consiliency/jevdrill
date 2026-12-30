@@ -66,6 +66,9 @@ LEAST_CALL_MS = 1000
 # slower one can be cut off, and that stops the study in any case. A product that asks fewer
 # questions needs fewer attempts: an attempt that is not needed is not made.
 MOST_ATTEMPTS = 5
+# The product's rule: an answer is yes from this probability on.
+LEAST_YES = 0.5
+WHY_UNKNOWN = ("call_not_completed", "not_reported", "malformed")
 DOES_NOT_SHOW = [
     "that the product alone selects this: it has 5 seconds for a discovery and no second try",
     "the quality of any answer: no model answer was bought",
@@ -219,11 +222,34 @@ def judge_values(approval):
     }
 
 
+def question(purpose, task, offered):
+    """The identity that the product gives a question, and in short what it asks about."""
+    identity = canonical_digest({"purpose": purpose, "task": task, "offered": offered})
+    about = json.loads(offered)
+    if purpose == "discover":
+        return identity, {"level": about["level"], "name": about["label"]}
+    return identity, {
+        "model": about["model_id"],
+        "effort": about["native_effort"],
+        "guidance": guidance_names(about),
+    }
+
+
+def guidance_names(plan):
+    return sorted(
+        row["resource_id"] for row in plan["required_guidance"] + plan["optional_guidance"]
+    )
+
+
 class StudyJudge(DevelopmentJudge):
     """Makes no further call after one of unknown cost, a reached limit or an ended approval."""
 
     stopped: str | None = None
     short_of_time = False
+
+    def __init__(self, path, **values):
+        super().__init__(path, **values, keep_probability=True)
+        self.asked: dict[str, dict] = {}
 
     def _allowed(self, operation):
         if self.stopped is not None:
@@ -242,6 +268,8 @@ class StudyJudge(DevelopmentJudge):
         if (deadline - monotonic()) * 1000 < LEAST_CALL_MS:
             self.short_of_time = True
             raise ContractError("development_judgment_deadline")
+        identity, about = question(purpose, task, offered)
+        self.asked[identity] = about
         try:
             answer, measurements = super()._call(purpose, task, offered, deadline)
         except Exception as error:
@@ -272,13 +300,13 @@ class ReplayJudge(DevelopmentJudge):
             path, **judge_values(approval), credential=lambda: "", authorize=lambda _: True
         )
         self.stored: dict[str, dict] = {}
-        self.asked: set[str] = set()
+        self.asked: dict[str, dict] = {}
 
     def _allowed(self, operation):
         """The approval of a finished study may have ended."""
 
     def _call(self, purpose, task, offered, deadline):
-        identity = canonical_digest({"purpose": purpose, "task": task, "offered": offered})
+        identity, about = question(purpose, task, offered)
         shape = (
             development_discovery_request_shape
             if purpose == "discover"
@@ -288,7 +316,7 @@ class ReplayJudge(DevelopmentJudge):
         call = self.stored.get(identity)
         if call is None or call["request_digest"] != request:
             raise ContractError("development_judgment_incomplete")
-        self.asked.add(identity)
+        self.asked[identity] = about
         if call["state"] != "completed":
             raise ContractError("development_judgment_incomplete")
         return call["response"]["answer"], call["measurements"]
@@ -354,13 +382,15 @@ def new_record(case):
         "decision": None,
         "decision_reason": None,
         "baselines": {},
-        "routing_call_ids": [],
+        "routing_calls": {},
     }
 
 
 def named_calls(record):
-    return [name for made in record["attempts"] for name in made["call_ids"]] + record[
-        "routing_call_ids"
+    return [
+        name
+        for calls in (*(made["calls"] for made in record["attempts"]), record["routing_calls"])
+        for name in calls
     ]
 
 
@@ -377,17 +407,17 @@ def new_calls(judge, kept, key):
     try:
         yield
     finally:
-        kept[key] = sorted(set(judge.calls()) - before)
+        kept[key] = {name: judge.asked[name] for name in sorted(set(judge.calls()) - before)}
 
 
 def run_task(app, judge, root, protocol, case, approval, exposed_at_ms, record):
     """Discover, again if time ran out, then route. `record` keeps what was reached."""
     discovery, route = task_inputs(root, protocol, case, approval, exposed_at_ms)
     for number in range(MOST_ATTEMPTS):
-        made = {"discovery": None, "reason": None, "ran_out_of_time": False, "call_ids": []}
+        made = {"discovery": None, "reason": None, "ran_out_of_time": False, "calls": {}}
         record["attempts"].append(made)
         judge.short_of_time = False
-        with new_calls(judge, made, "call_ids"):
+        with new_calls(judge, made, "calls"):
             request = discovery_request(discovery, case, number)
             made["discovery"], made["reason"] = attempt(app.discover, request)
         answer = made["discovery"]
@@ -404,7 +434,7 @@ def run_task(app, judge, root, protocol, case, approval, exposed_at_ms, record):
         if not made["ran_out_of_time"]:
             break
     if selection(record) is not None:
-        with new_calls(judge, record, "routing_call_ids"):
+        with new_calls(judge, record, "routing_calls"):
             route_task(app, protocol, case, discovery, route, record)
 
 
@@ -449,13 +479,38 @@ def configuration(decision):
     return {
         "model": plan["model_id"],
         "effort": plan["native_effort"],
-        "guidance": sorted(
-            row["resource_id"] for row in plan["required_guidance"] + plan["optional_guidance"]
-        ),
+        "guidance": guidance_names(plan),
     }
 
 
-def task_summary(case, record):
+def probabilities(record, selected, calls):
+    """How sure Jev was of each answer that the task's calls gave, guidance first, then routes.
+
+    `selected` says whether the guidance was selected: a yes can also be left out for its size. It is
+    None for a group of guidance, and for a task without a selection.
+    """
+    guidance = [
+        about
+        | {
+            "selected": about["name"] in selected
+            if about["level"] == "resource" and selected is not None
+            else None,
+            "probability": calls[name]["probability"],
+        }
+        for made in record["attempts"]
+        for name, about in made["calls"].items()
+    ]
+    routes = [
+        about | {"probability": calls[name]["probability"]}
+        for name, about in record["routing_calls"].items()
+    ]
+    return {
+        "guidance": sorted(guidance, key=lambda row: (row["level"], row["name"])),
+        "routes": sorted(routes, key=lambda row: json.dumps(row, sort_keys=True)),
+    }
+
+
+def task_summary(case, record, calls):
     """One task of the result, from its raw record; None is a task the study did not reach."""
     record = record or new_record(case)
     attempts, selected = record["attempts"], selection(record)
@@ -503,13 +558,14 @@ def task_summary(case, record):
         "configuration": chosen,
         "baselines": baselines,
         "jev_calls": len(named_calls(record)),
+        "jev_probabilities": probabilities(record, selected, calls),
     }
 
 
 def study_record(approval, protocol, artifacts, calls, decisions, stopped, finished_at_ms):
     """study.json, all of it derived. The check of a record derives it again and compares."""
     records = {record["case_id"]: record for record in decisions}
-    tasks = [task_summary(case, records.get(case["id"])) for case in protocol["cases"]]
+    tasks = [task_summary(case, records.get(case["id"]), calls) for case in protocol["cases"]]
     marks = study_marks(
         {task["case_id"]: task["selected_guidance"] for task in tasks},
         protocol["cases"],
@@ -647,8 +703,21 @@ def call_errors(approval, judgments):
             or not (completed or call["state"] == "uncertain" and call["response"] is None)
         ):
             errors.append("a Jev call is not one of this study's")
+        probability = call["probability"]
         if not completed:
+            if probability not in [{"kind": "unknown", "reason": why} for why in WHY_UNKNOWN]:
+                errors.append(
+                    "a Jev call without an answer does not say why its probability is unknown"
+                )
             continue
+        value = probability.get("value")
+        if (
+            probability != {"kind": "known", "value": value}
+            or type(value) not in (int, float)
+            or not 0 <= value <= 1
+            or call["response"]["answer"] is not (value >= LEAST_YES)
+        ):
+            errors.append("a Jev answer does not follow from its probability")
         response, tokens = call["response"], call["response"]["usage"]["input_tokens"]
         if response["model"] != values["model"] or type(response["answer"]) is not bool:
             errors.append("a Jev call is not one of this study's")
@@ -793,6 +862,11 @@ def same_routes(recorded, replayed, cut_short):
     )
 
 
+def asked_for(named, judge):
+    """Whether the replay asked each question that the record names, about what it says."""
+    return all(judge.asked.get(name) == about for name, about in named.items())
+
+
 def reproduces(app, judge, root, protocol, case, approval, exposed_at_ms, recorded, calls, cut):
     """Whether Jev's stored answers give a task's record again, attempt by attempt.
 
@@ -803,20 +877,20 @@ def reproduces(app, judge, root, protocol, case, approval, exposed_at_ms, record
     discovery, route = task_inputs(root, protocol, case, approval, exposed_at_ms)
     replayed = new_record(case)
     for number, made in enumerate(recorded["attempts"]):
-        judge.asked = set()
-        judge.stored |= {name: calls[name] for name in made["call_ids"]}
+        judge.asked = {}
+        judge.stored |= {name: calls[name] for name in made["calls"]}
         answer, _ = attempt(app.discover, discovery_request(discovery, case, number))
         replayed["attempts"].append({"discovery": answer})
         chosen, again = discovered(made), selection(replayed)
         excused = chosen is None and (made["ran_out_of_time"] or cut)
-        if not set(made["call_ids"]) <= judge.asked or chosen != again and not excused:
+        if not asked_for(made["calls"], judge) or chosen != again and not excused:
             return False
     if selection(recorded) is None:
-        return not recorded["routing_call_ids"]
-    judge.asked = set()
-    judge.stored |= {name: calls[name] for name in recorded["routing_call_ids"]}
+        return not recorded["routing_calls"]
+    judge.asked = {}
+    judge.stored |= {name: calls[name] for name in recorded["routing_calls"]}
     route_task(app, protocol, case, discovery, route, replayed)
-    return set(recorded["routing_call_ids"]) <= judge.asked and same_routes(recorded, replayed, cut)
+    return asked_for(recorded["routing_calls"], judge) and same_routes(recorded, replayed, cut)
 
 
 def replay_errors(root, protocol, approval, exposed_at_ms, decisions, stopped, calls):
@@ -926,6 +1000,16 @@ def readable(study):
             if chosen is None
             else f"  routed: {described(chosen)}"
         )
+        rows = task["jev_probabilities"]
+        lines.extend(
+            f"  Jev on {row['level']} {row['name']}: {sureness(row['probability'])}"
+            + {True: ", selected", False: ", not selected", None: ""}[row["selected"]]
+            for row in rows["guidance"]
+        )
+        lines.extend(
+            f"  Jev on route {described(row)}: {sureness(row['probability'])}"
+            for row in rows["routes"]
+        )
         for name, row in task["baselines"].items():
             if row["comparison"] == "same":
                 lines.append(f"    same as {name}")
@@ -958,9 +1042,16 @@ def readable(study):
     return lines
 
 
+def sureness(probability):
+    if probability["kind"] == "unknown":
+        return f"unknown ({probability['reason']})"
+    return f"{probability['value']} ({'yes' if probability['value'] >= LEAST_YES else 'no'})"
+
+
 def described(value):
     guidance = ", ".join(value["guidance"]) or "no guidance"
-    return f"{value['model']}, effort {value['effort'] or 'default'}, {guidance}"
+    effort = value["effort"].get("native_value", value["effort"]["kind"])
+    return f"{value['model']}, effort {effort}, {guidance}"
 
 
 def main(arguments=None):
