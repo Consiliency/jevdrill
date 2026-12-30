@@ -508,7 +508,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-23 — A page on what is any host's and what is JEV Drill's own (on `main`, by the pull request that adds these words; its text approved by the owner before it was pushed); Depends on: SL-22, the owner's approval; Blocks: (none); Parallel-safe: no
 - SL-24 — The readiness check's `docker info` timed in the runtime job before the proof (on `main`, by the pull request that adds these words; not yet run); Depends on: SL-10; Blocks: (none); Parallel-safe: no
 - SL-25 — A reason of its own for a readiness check whose `docker info` ran out of time (on `main`, by the pull request that adds these words; its identifier and its paragraph approved by the owner before either was on a branch); Depends on: SL-11, SL-24, the owner's approval; Blocks: (none); Parallel-safe: no
-- SL-26 — Preparation of a study of Jev's choices alone (both parts on `main`, the second, the study mode, by the pull request that adds these words; it accepts no approval); Depends on: SL-1b, the owner's decision of 2026-12-29; Blocks: (none); Parallel-safe: no
+- SL-26 — Preparation of a study of Jev's choices alone (both parts on `main`, the second, the study mode; one run of it approved by the owner on 2026-12-29); Depends on: SL-1b, the owner's decision of 2026-12-29; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -1646,11 +1646,10 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   decision: over 3 USD, over 768 calls, a mark under 10 accepted tasks or over
   1 with unneeded guidance. The tests hold signatures that `ssh-keygen`
   wrote with a throwaway key.
-- **On `main`, the second part** (by the pull request that changes this item):
+- **On `main`, the second part:**
   `scripts/verify_jev_study.py`, the study mode, its check of a record, the
-  marks and the reasons that keep every paid call back. It accepts no approval:
-  that takes the owner's approval and a further pull request, and until then it
-  refuses before it reads a credential, makes a directory or sends a request.
+  marks and the reasons that keep every paid call back. Without an approval file
+  it refuses before it reads a credential, makes a directory or sends a request.
   Every value that the owner approves is read from the approval. A task without
   a selection or a ready route is recorded with its reason and the study goes
   on; a call of unknown cost, an ended approval or a reached limit stops it. The
@@ -1664,6 +1663,13 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   the record says is missing for lack of time, in discovery or in a route, need
   not come back; that word turns no mark into a pass. An approval is
   used once in a checkout; nothing stops a copy of the tree from using it again.
+- **The approval.** On 2026-12-29 the owner approved one run, until 2027-01-08
+  (UTC), with at most 300 calls to `jev-1.16.0` and 1.00 USD, ended by one failed
+  call; a repeat needs a new yes. `evidence/EXPERIMENT/jev-study-approval.json`
+  holds it, outside the source digest that it names. The script takes the file
+  only as the checkout's commit holds it. A test compares its values with the
+  owner's, and no test can run it. Once the run is recorded and checked, a
+  further pull request takes the file out.
 - **The product's 5 seconds, and the second try.** The product alone has 5
   seconds for a discovery. Measured on 2026-12-29 with a stand-in, at 285 ms for
   each answer, about October's speed, and at 400 ms: before the direct
