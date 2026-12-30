@@ -6,6 +6,7 @@ import logging
 import subprocess
 import threading
 import time
+import traceback
 import uuid
 from http.server import BaseHTTPRequestHandler
 
@@ -28,6 +29,7 @@ FIXED = "jev-1.16.0"
 NAMES = ("jev-latest", FIXED)
 OTHER_NAMES = ("jev-1.13.0", "jev-1.14.0", "jev-1.16.1", "jev-preview", "JEV-1.16.0", "")
 KEY = "SYNTHETIC-KEY-SENTINEL"
+REPLY = "SYNTHETIC-REPLY-SENTINEL"
 # A held request is answered after HOLD seconds. A call that ends within ENDED seconds did not wait
 # for that answer. The limits below are 2 seconds, so ENDED leaves a slow machine much room.
 HOLD, ENDED = 60, 20
@@ -42,6 +44,8 @@ def provider(monkeypatch):
         "answers": {"result": {"type": "noul", "noul": 0.9}},
         "usage": {"input_tokens": 123},
         "status": 200,
+        "text": None,
+        "stall": False,
         "hold": False,
         "started": threading.Event(),
         "release": threading.Event(),
@@ -65,12 +69,15 @@ def provider(monkeypatch):
             if observed["usage"] is not None:
                 answer["usage"] = observed["usage"]
             if observed["status"] != 200:
-                answer = {"detail": "refused " + sent}
+                answer = {"detail": f"{REPLY} refused {sent}"}
+            text = json.dumps(answer) if observed["text"] is None else observed["text"]
             self.send_response(observed["status"])
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             try:
-                self.wfile.write(json.dumps(answer).encode())
+                self.wfile.write(text.encode())
+                if observed["stall"]:
+                    observed["release"].wait(HOLD)
             except BrokenPipeError, ConnectionResetError, ConnectionAbortedError:
                 pass
 
@@ -584,40 +591,47 @@ def test_a_provider_that_repeats_the_credential_puts_it_in_no_error(
     assert KEY not in "".join(repr(event) for event in events)
 
 
-def test_a_failure_names_its_kind_and_nothing_of_the_provider(provider):
-    kinds = {}
-    for status in (400, 401, 429, 500):
-        provider["status"] = status
-        with pytest.raises(ContractError) as failed:
-            judge(FIXED)
-        kinds[status] = str(failed.value.__cause__)
-    provider["status"], provider["answers"] = 200, {}
-    with pytest.raises(ContractError) as failed:
-        judge(FIXED)
-    kinds["answer"] = str(failed.value.__cause__)
-    provider["hold"] = True
-    with pytest.raises(ContractError) as failed:
-        judge(FIXED, seconds=2)
-    kinds["time"] = str(failed.value.__cause__)
-    assert kinds == {
-        400: "InvalidRequest",
-        401: "InvalidRequest",
-        429: "RateLimited",
-        500: "NetworkFailure",
-        "answer": "ParseFailed",
-        "time": "Timeout",
-    }
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize(
+    "reply, kind",
+    [
+        ({"status": 401}, "InvalidRequest"),
+        ({"status": 429}, "RateLimited"),
+        ({"status": 500}, "NetworkFailure"),
+        ({"text": REPLY + " is not JSON"}, "InvalidResponse"),
+        ({"answers": {"result": {"type": "noul", "noul": REPLY}}}, "DecodeError"),
+        ({"text": '{"model": "' + REPLY, "stall": True}, "Timeout"),
+    ],
+    ids=["401", "429", "500", "not JSON", "wrong type", "time limit in the reply"],
+)
+def test_a_failure_names_its_kind_and_keeps_nothing_of_the_reply(provider, name, reply, kind):
+    # The first call in a process also pays for the bridge's start, so it gets no tight limit.
+    judge(name)
+    provider.update(reply)
+    with pytest.raises(ContractError, match="^provider judgment failed$") as failed:
+        judge(name, seconds=2 if provider["stall"] else 30)
+    assert len(provider["requests"]) == 2
+    error = failed.value
+    printed = "".join(traceback.format_exception(error))
+    assert "provider judgment failed" in printed
+    for sentinel in (REPLY, KEY):
+        assert sentinel not in printed
+        assert sentinel not in reachable(error)
+    assert not isinstance(error.__cause__, BamlError)
+    assert str(error.__cause__) == kind
 
 
-def test_a_failure_of_a_class_outside_the_sdk_is_not_named(monkeypatch):
+@pytest.mark.parametrize("name", NAMES)
+def test_a_failure_of_a_class_outside_the_sdk_is_not_named(monkeypatch, name):
     # BAML can make a class at run time. Its name is not from our source, so it is not shown.
-    def refuse(*args):
+    def refuse(*args, **options):
         raise BamlError(BamlClassInstance("made." + KEY, {}), class_name="made." + KEY)
 
     monkeypatch.setenv("TYPESAFE_API_KEY", KEY)
     monkeypatch.setattr(jev, "development_task_judgment", refuse)
+    monkeypatch.setattr(jev, "JudgeCandidate", refuse)
     with pytest.raises(ContractError) as failed:
-        judge(FIXED)
+        judge(name)
     assert str(failed.value.__cause__) == "BamlError"
 
 

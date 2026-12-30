@@ -48,7 +48,7 @@ The built-in adapters accept two values of `model_revision` in a judgment policy
 
 **Records name the version that was requested. They do not prove which version answered.** `jev-latest` is a name that the provider can point at another version at any time. The adapters do not read the version that the provider's reply states, and no record keeps it.
 
-For both names the credential is the environment variable `TYPESAFE_API_KEY`. For `jev-latest` BAML reads it. For `jev-1.16.0` the adapter reads it at each call and passes it to BAML; when it is missing or blank, nothing is sent and the judgment fails as any failed call does. The error of a failed `jev-1.16.0` call names the kind of failure, for example `RateLimited`, and holds none of the provider's text.
+For both names the credential is the environment variable `TYPESAFE_API_KEY`. For `jev-latest` BAML reads it. For `jev-1.16.0` the adapter reads it at each call and passes it to BAML; when it is missing or blank, nothing is sent and the judgment fails as any failed call does. When a call fails under either name, the error that `JevAdapter.judge` raises names the kind of failure in its `__cause__`, for example `RateLimited`, and holds none of the provider's text. That `__cause__` is not a `BamlError`.
 
 Discovery reserves provider work durably before dispatch. Each key has its own
 immutable allowance; interrupted same-key recovery makes no new provider call.

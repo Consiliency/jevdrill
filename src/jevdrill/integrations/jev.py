@@ -267,6 +267,7 @@ class JevAdapter(_NamesVersion):
             if remaining <= 0:
                 raise ContractError("judgment deadline expired")
             offered = json.dumps(dict(row), sort_keys=True)
+            failure = None
             try:
                 if policy["model_revision"] == JEV_LATEST:
                     result = JudgeCandidate(task, offered, remaining, on_event=observe)
@@ -279,8 +280,13 @@ class JevAdapter(_NamesVersion):
                         remaining,
                         observe,
                     )
-            except (BamlError, _CallFailed) as error:
-                raise ContractError("provider judgment failed") from error
+            except _CallFailed as error:
+                failure = error
+            except BamlError as error:
+                failure = _CallFailed(_failure_kind(error))
+            # Raised outside the handlers, so that BAML's own error is not kept with it.
+            if failure is not None:
+                raise ContractError("provider judgment failed") from failure
             if type(result) is not bool:
                 raise ContractError("invalid judgment scalar")
             results[row["candidate_id"]] = result
