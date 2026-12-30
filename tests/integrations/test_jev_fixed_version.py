@@ -86,11 +86,8 @@ def provider(monkeypatch):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     observed["url"] = f"http://127.0.0.1:{server.server_port}"
-    monkeypatch.setenv("JEVDRILL_TEST_URL", observed["url"])
     monkeypatch.setenv("TYPESAFE_API_KEY", KEY)
-    monkeypatch.setattr(jev, "JudgeCandidate", sdk.MockObserveCandidate_sync)
-    monkeypatch.setattr(jev, "ObserveDiscoveryOption", sdk.MockObserveDiscoveryOption_sync)
-    monkeypatch.setattr(jev, "JEV_BASE_URL", observed["url"], raising=False)
+    monkeypatch.setattr(jev, "JEV_BASE_URL", observed["url"])
     yield observed
     observed["release"].set()
     server.shutdown()
@@ -623,14 +620,12 @@ def test_a_failure_names_its_kind_and_keeps_nothing_of_the_reply(provider, name,
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_a_failure_of_a_class_outside_the_sdk_is_not_named(monkeypatch, name):
+def test_a_failure_of_a_class_outside_the_sdk_is_not_named(provider, monkeypatch, name):
     # BAML can make a class at run time. Its name is not from our source, so it is not shown.
     def refuse(*args, **options):
         raise BamlError(BamlClassInstance("made." + KEY, {}), class_name="made." + KEY)
 
-    monkeypatch.setenv("TYPESAFE_API_KEY", KEY)
-    monkeypatch.setattr(jev, "development_task_judgment", refuse)
-    monkeypatch.setattr(jev, "JudgeCandidate", refuse)
+    monkeypatch.setattr(jev, "development_judgment_decode", refuse)
     with pytest.raises(ContractError) as failed:
         judge(name)
     assert str(failed.value.__cause__) == "BamlError"
@@ -680,15 +675,16 @@ def test_the_credential_is_in_no_digest_and_not_kept_by_an_adapter(tmp_path, pro
     assert provider["keys"] == [True, True, False]
 
 
+@pytest.mark.parametrize("name", NAMES)
 @pytest.mark.parametrize("key", [None, "", " \t"])
-def test_a_missing_credential_sends_nothing(provider, discovery_inputs, monkeypatch, key):
+def test_a_missing_credential_sends_nothing(provider, discovery_inputs, monkeypatch, name, key):
     if key is None:
         monkeypatch.delenv("TYPESAFE_API_KEY")
     else:
         monkeypatch.setenv("TYPESAFE_API_KEY", key)
     with pytest.raises(ContractError, match="^provider judgment failed$") as failed:
-        judge(FIXED)
+        judge(name)
     assert "TYPESAFE_API_KEY is not set" in str(failed.value.__cause__)
-    record, _ = observe(discovery_inputs, FIXED)
+    record, _ = observe(discovery_inputs, name)
     assert record["judgments"] == {} and record["measurements"] == []
     assert not provider["requests"]

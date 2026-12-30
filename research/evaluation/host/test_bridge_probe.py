@@ -326,18 +326,20 @@ JUDGMENT_POLICY = {
     "function_revision": "JudgeCandidate-v2",
     "token_counter_revision": "utf8-bytes-upper-bound-v1",
 }
-# JEV Drill's judge call reads `jevdrill.integrations.jev.JudgeCandidate`; this wrapper binds
-# it, and discovery, to the SDK's loopback mocks, which refuse a blank JEVDRILL_TEST_URL. It
-# fails if either name is not the SDK function it expects to replace, so a rename cannot leave
-# the provider function in place.
+# JEV Drill sends its judge calls and discovery observations to the address in
+# `jevdrill.integrations.jev.JEV_BASE_URL`; this wrapper puts the loopback address of
+# JEVDRILL_TEST_URL there and gives a synthetic key. It fails if that name does not hold the
+# provider's address, or if the new address is not loopback, so a rename cannot leave the
+# provider's address in place.
 JUDGED_WRAPPER = """
-import baml_sdk
+import os
+from urllib.parse import urlsplit
 import jevdrill.integrations.jev as bridge
 from jevdrill import cli
-assert bridge.ObserveDiscoveryOption is baml_sdk.ObserveDiscoveryOption_sync
-assert bridge.JudgeCandidate is baml_sdk.ObserveCandidate_sync
-bridge.ObserveDiscoveryOption = baml_sdk.MockObserveDiscoveryOption_sync
-bridge.JudgeCandidate = baml_sdk.MockObserveCandidate_sync
+assert bridge.JEV_BASE_URL == "https://api.typesafe.ai/v1"
+assert urlsplit(os.environ["JEVDRILL_TEST_URL"]).hostname == "127.0.0.1"
+bridge.JEV_BASE_URL = os.environ["JEVDRILL_TEST_URL"]
+os.environ["TYPESAFE_API_KEY"] = "synthetic-secret"
 raise SystemExit(cli.main())
 """
 # The instruction that opens every IsSuitable request (baml_src/jev.baml); a judgment request
