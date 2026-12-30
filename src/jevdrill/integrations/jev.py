@@ -37,12 +37,14 @@ JEV_BASE_URL = "https://api.typesafe.ai/v1"
 JEV_US_BASE_URL = "https://api.us.typesafe.ai/v1"
 JEV_US_PRICE = Decimal("1.1")  # times the normal price, read on 2026-12-29
 JEV_ADDRESS_SETTING = "JEVDRILL_JEV_ADDRESS"
-# One request in a process of its own, which its parent ends at the time limit. It follows no
-# redirect, reads no proxy setting and checks certificates. A status other than 200 is a failure,
-# and is then all that it writes.
+JEV_ADDRESS_REFUSAL = JEV_ADDRESS_SETTING + " must be one of default and us"
+# One request in a process of its own. Its parent ends it at the time limit, and its timer does so
+# when the parent is gone. It follows no redirect, reads no proxy setting and checks certificates.
+# A status other than 200 is a failure, and is then all that it writes.
 JEV_HTTP = """
-import http.client,json,ssl,sys
+import http.client,json,os,ssl,sys,threading
 data=json.load(sys.stdin)
+timer=threading.Timer(data['timeout'],os._exit,(1,)); timer.daemon=True; timer.start()
 connection=(http.client.HTTPSConnection(data['host'],data['port'],timeout=data['timeout'],context=ssl.create_default_context()) if data['secure'] else http.client.HTTPConnection(data['host'],data['port'],timeout=data['timeout']))
 try:
     connection.request('POST',data['path'],data['body'].encode(),{'Authorization':'Bearer '+data['key'],'Content-Type':'application/json'})
@@ -91,7 +93,7 @@ def resolve_jev_address(given: str | None = None) -> str:
     """The operator's choice of address, `default` or `us`: an argument, the environment or both."""
     choices = {given, os.environ.get(JEV_ADDRESS_SETTING)} - {None}
     if len(choices) > 1 or not choices <= {"default", "us"}:
-        raise ContractError(f"{JEV_ADDRESS_SETTING} must be one of default and us")
+        raise ContractError(JEV_ADDRESS_REFUSAL)
     return "us" if "us" in choices else "default"
 
 
@@ -165,8 +167,7 @@ def _call_fixed(
 def _send_us(body: str, ends: float) -> tuple[str | None, bytes]:
     """Send once to the US address; return the kind of a failure, or the reply."""
     url = urlsplit(JEV_US_BASE_URL)
-    left = ends - monotonic()
-    if left <= 0:
+    if monotonic() >= ends:
         return "Timeout", b""
     try:
         process = subprocess.Popen(
@@ -179,6 +180,7 @@ def _send_us(body: str, ends: float) -> tuple[str | None, bytes]:
     except OSError:
         return "NetworkFailure", b""
     with process:
+        left = max(0, ends - monotonic())
         try:
             output, _ = process.communicate(
                 json.dumps(
@@ -187,12 +189,12 @@ def _send_us(body: str, ends: float) -> tuple[str | None, bytes]:
                         "port": url.port,
                         "secure": url.scheme == "https",
                         "path": url.path + "/systemone",
-                        "timeout": left + 1,  # The limit is this process's, below.
+                        "timeout": left,
                         "body": body,
                         "key": os.environ["TYPESAFE_API_KEY"],
                     }
                 ).encode(),
-                timeout=max(0, ends - monotonic()),
+                timeout=left,
             )
         except subprocess.TimeoutExpired:
             return "Timeout", b""
@@ -200,6 +202,8 @@ def _send_us(body: str, ends: float) -> tuple[str | None, bytes]:
             process.kill()
     if process.returncode == 0:
         return None, output
+    if monotonic() >= ends:
+        return "Timeout", b""  # Its own timer was first.
     status = int(output) if output.isdigit() else 0
     if status == 429:
         return "RateLimited", b""
@@ -263,6 +267,8 @@ def _call_us(
     ends = monotonic() + remaining / 1000
     if not os.environ.get("TYPESAFE_API_KEY", "").strip():
         raise _CallFailed("TYPESAFE_API_KEY is not set")
+    if not sys.executable:
+        raise _CallFailed("sys.executable is not set")
     kind, observation, answer = _ask_us(shape(task, offered, model), model, ends)
     if observation is not None:
         observe(observation)

@@ -4,9 +4,11 @@ import datetime
 import ipaddress
 import json
 import logging
+import os
 import socket
 import ssl
 import subprocess
+import sys
 import threading
 import time
 import traceback
@@ -21,10 +23,12 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 import baml_sdk as sdk
+from jevdrill import cli
 from jevdrill.application import Application
 from jevdrill.contracts import ContractError
 from jevdrill.discovery import initial_state, next_question
 from jevdrill.integrations import jev
+from jevdrill.integrations.development import DevelopmentJudge
 from jevdrill.integrations.jev import DiscoveryJevAdapter, JevAdapter
 from jevdrill.storage import SQLiteStorage
 from tests.application.test_discovery_application import linked
@@ -68,6 +72,7 @@ class StandIn:
     def __init__(self, context=None):
         self.requests, self.status, self.reply, self.headers = [], 200, YES, {}
         self.mode, self.release = "answer", threading.Event()
+        self.left = threading.Event()  # A client went away before it had its reply.
         stand_in = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -80,7 +85,7 @@ class StandIn:
                 try:
                     self.give(" ".join(self.headers.values()))
                 except OSError:
-                    pass
+                    stand_in.left.set()
 
             def give(self, sent):
                 if stand_in.mode == "drop":
@@ -257,6 +262,39 @@ def test_any_other_value_stops_both_commands(
     assert app.inspect_discovery(discover_scope(discovery_inputs), str(uuid.uuid4())) is None
 
 
+@pytest.mark.parametrize("command", ["route", "discover"])
+def test_the_command_line_names_the_setting_and_not_its_value(
+    tmp_path, addresses, discovery_inputs, monkeypatch, command
+):
+    payload = route_inputs(FIXED) if command == "route" else discovery_inputs
+    # Without a credential this process could send nothing, whatever it did with the setting.
+    environment = {key: text for key, text in os.environ.items() if key != "TYPESAFE_API_KEY"}
+
+    def run(value, document):
+        return subprocess.run(
+            [sys.executable, "-m", "jevdrill.cli", "--storage", str(tmp_path / "r.db"), command],
+            input=json.dumps(document).encode(),
+            capture_output=True,
+            env=environment | {SETTING: value},
+            timeout=30,
+            check=False,
+        )
+
+    wrong = run("VALUE-SENTINEL", payload)
+    assert wrong.returncode == 2
+    invalid = {"schema_version": "1", "status": "invalid", "code": "invalid_input"}
+    assert json.loads(wrong.stdout) == invalid
+    assert wrong.stderr.decode().splitlines() == [f"jevdrill: {jev.JEV_ADDRESS_REFUSAL}"]
+    assert SETTING in jev.JEV_ADDRESS_REFUSAL
+    # Any other refusal writes nothing there, as before.
+    other = run("us", {})
+    assert other.returncode == 2 and json.loads(other.stdout) == invalid and other.stderr == b""
+
+
+def test_the_command_line_knows_the_words_of_the_refusal():
+    assert cli.JEV_ADDRESS_REFUSAL == jev.JEV_ADDRESS_REFUSAL
+
+
 @pytest.mark.parametrize("given, named", [("us", "default"), ("default", "us")])
 def test_two_different_choices_are_refused(tmp_path, addresses, monkeypatch, given, named):
     monkeypatch.setenv(SETTING, named)
@@ -279,6 +317,30 @@ def test_injected_judges_are_refused_while_it_is_on(
     app = Application(SQLiteStorage(tmp_path / "d.db"), discovery_judgments=discovery_observer)
     assert app.discover(discovery_inputs)["status"] == "discovery_failed"
     assert not discovery_observer.calls and not us.requests
+
+
+def test_the_judge_of_a_study_is_refused_while_it_is_on(tmp_path, us):
+    def refuse(*args):
+        raise AssertionError("the judge of a study was asked")
+
+    study = DevelopmentJudge(
+        tmp_path / "judgments.db",
+        scope={
+            "project_id": str(uuid.uuid4()),
+            "workspace_id": str(uuid.uuid4()),
+            "producer": "public-study",
+            "operation": "route",
+        },
+        authorization_revision="synthetic",
+        max_calls=2,
+        total_spend_microusd=5506,
+        deadline_ms=int(time.time() * 1000) + 60000,
+        credential=refuse,
+        authorize=refuse,
+    )
+    app = Application(SQLiteStorage(tmp_path / "route.db"), judgments=study)
+    assert app.route(route_inputs(study.model_revision))["status"] != "ready"
+    assert not us.requests
 
 
 # Reuse
@@ -597,6 +659,58 @@ def test_a_time_limit_ends_the_call_and_its_process(
     assert time.monotonic() - start < ENDED
     assert len(us.requests) == 1
     assert len(processes) == 2 and all(process.poll() is not None for process, _ in processes)
+
+
+def test_the_process_ends_itself_when_its_parent_is_killed(us):
+    # The stand-in writes until its client is gone, so it sees the end of the process.
+    us.mode = "trickle"
+    program = (
+        "import sys, time\n"
+        "from jevdrill.integrations import jev\n"
+        "jev.JEV_US_BASE_URL = sys.argv[1]\n"
+        "jev._send_us('{}', time.monotonic() + 3)\n"
+    )
+    parent = subprocess.Popen([sys.executable, "-c", program, us.url])
+    try:
+        # Only its start may be slow; the 3 seconds are counted from the call.
+        deadline = time.monotonic() + HOLD
+        while not us.requests and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert len(us.requests) == 1
+    finally:
+        parent.kill()
+        parent.wait()
+    assert us.left.wait(ENDED)
+
+
+def test_the_process_ends_itself_at_the_time_limit(us):
+    us.mode = "trickle"
+    port = us.server.server_port
+    request = {"host": "127.0.0.1", "port": port, "secure": False, "path": "/v1/systemone"}
+    process = subprocess.Popen(
+        [sys.executable, "-I", "-S", "-c", jev.JEV_HTTP],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        sent = json.dumps(request | {"timeout": 2, "body": "{}", "key": KEY}).encode()
+        assert process.communicate(sent, timeout=ENDED) == (b"", b"")
+        assert process.returncode == 1 and len(us.requests) == 1
+    finally:
+        process.kill()
+        process.wait()
+
+
+@pytest.mark.parametrize("executable", [None, ""])
+def test_no_python_to_start_is_a_refusal(us, discovery_inputs, processes, monkeypatch, executable):
+    monkeypatch.setattr(jev.sys, "executable", executable)
+    with pytest.raises(ContractError, match="^provider judgment failed$") as failed:
+        judge(FIXED)
+    assert str(failed.value.__cause__) == "sys.executable is not set"
+    record = observe(discovery_inputs, FIXED)
+    assert record["judgments"] == {} and record["measurements"] == []
+    assert not processes and not us.requests
 
 
 def test_an_interrupt_ends_the_process(us, processes, monkeypatch):
