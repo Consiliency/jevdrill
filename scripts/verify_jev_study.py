@@ -42,6 +42,7 @@ SOURCE_PATTERNS = (
     *shared.SOURCE_PATTERNS,
     "scripts/verify_jev_study.py",
     "scripts/verify_study_approval.py",
+    "uv.lock",
 )
 NO_APPROVAL = "no approval of a Jev-only study is accepted by this tree"
 UNSIGNED = "the owner has not signed this record: study.json.sig is missing"
@@ -52,6 +53,9 @@ LATE_ROUTES = {
     "invalid inventory target or deadline",
     "candidate preparation deadline expired",
 }
+# What the product says of a route whose judgment failed for any reason. Too little time left for
+# a call is one of them, and only the study's judge knows it.
+NO_JUDGMENT = "judgment failed without verified fallback"
 # Jev is told how long a model's description holds. The approval's end is no property of a model,
 # and a record must stay checkable after it.
 DESCRIPTIONS_HOLD_UNTIL = "2099-01-01T00:00:00Z"
@@ -279,6 +283,8 @@ class StudyJudge(DevelopmentJudge):
             # reserved call has its answer and the error is a refusal of this one task's request.
             self.stopped = "unknown_cost"
             if all(call["state"] == "completed" for call in self.calls().values()):
+                if str(error) == "development_judgment_deadline":
+                    self.short_of_time = True  # The time ended after the look at it above.
                 self.stopped = {
                     "development_judgment_reservation_denied": "limit_reached",
                     "development_judgment_credential_unavailable": "credential_unavailable",
@@ -301,6 +307,7 @@ class ReplayJudge(DevelopmentJudge):
         super().__init__(
             path, **judge_values(approval), credential=lambda: "", authorize=lambda _: True
         )
+        self.short_of_time = False  # The product's clock stands still in a replay.
         self.stored: dict[str, dict] = {}
         self.asked: dict[str, dict] = {}
 
@@ -377,12 +384,16 @@ def selection(record):
     return discovered(record["attempts"][-1]) if record["attempts"] else None
 
 
+NO_ROUTE = {"decision": None, "reason": None, "ran_out_of_time": False}
+
+
 def new_record(case):
     return {
         "case_id": case["id"],
         "attempts": [],
         "decision": None,
         "decision_reason": None,
+        "decision_ran_out_of_time": False,
         "baselines": {},
         "routing_calls": {},
     }
@@ -437,23 +448,45 @@ def run_task(app, judge, root, protocol, case, approval, exposed_at_ms, record):
             break
     if selection(record) is not None:
         with new_calls(judge, record, "routing_calls"):
-            route_task(app, protocol, case, discovery, route, record)
+            route_task(app, judge, protocol, case, discovery, route, record)
 
 
-def route_task(app, protocol, case, discovery, route, record):
+def attempt_route(app, judge, payload):
+    """A route's answer, why there is none, and whether that is for lack of time."""
+    judge.short_of_time = False
+    decision, reason = attempt(app.route, payload)
+    return decision, reason, late(decision, reason, judge.short_of_time)
+
+
+def late(decision, reason, short_of_time):
+    """Whether a route has no answer because time ran out.
+
+    `short_of_time` is the word of the study's judge, or of a record. It counts only for a route
+    whose judgment failed: every other lack of time shows in the route itself.
+    """
+    code = decision.get("error_code") if decision else None
+    return (
+        reason == OUT_OF_TIME
+        or code in LATE_ROUTES
+        or code == NO_JUDGMENT
+        and short_of_time is True
+    )
+
+
+def route_task(app, judge, protocol, case, discovery, route, record):
     """Route a task whose last attempt selected its guidance, then its baselines."""
     selected = record["attempts"][-1]["discovery"]
     shared.offer_selected_guidance(discovery, route, selected)
-    record["decision"], record["decision_reason"] = attempt(
-        app.route,
-        {
-            "schema_version": "2",
-            "route_inputs": route,
-            "discovery_ref": {
-                key: selected["details"][key]
-                for key in ("discovery_id", "work_objective_id", "trace_digest")
-            },
+    payload = {
+        "schema_version": "2",
+        "route_inputs": route,
+        "discovery_ref": {
+            key: selected["details"][key]
+            for key in ("discovery_id", "work_objective_id", "trace_digest")
         },
+    }
+    record["decision"], record["decision_reason"], record["decision_ran_out_of_time"] = (
+        attempt_route(app, judge, payload)
     )
     decision = record["decision"]
     if decision is None or decision["status"] != "ready":
@@ -461,12 +494,18 @@ def route_task(app, protocol, case, discovery, route, record):
     for name in COMPARED:
         if case["baseline_applicability"][name]:
             baseline = shared.baseline_inputs(protocol, case, name, discovery, route, decision)
-            answer, reason = attempt(app.route, baseline)
-            record["baselines"][name] = {"decision": answer, "reason": reason}
+            answer, reason, ran_out = attempt_route(app, judge, baseline)
+            record["baselines"][name] = {
+                "decision": answer,
+                "reason": reason,
+                "ran_out_of_time": ran_out,
+            }
 
 
-def not_ready(decision, reason):
+def not_ready(decision, reason, ran_out_of_time=False):
     """Why there is no ready route, or None if there is one."""
+    if ran_out_of_time and reason != OUT_OF_TIME:
+        return f"{OUT_OF_TIME} ({not_ready(decision, reason)})"
     if decision is None:
         return reason or NOT_REACHED
     if decision["status"] == "ready":
@@ -530,7 +569,9 @@ def task_summary(case, record, calls):
     why_not = (
         "discovery did not complete"
         if selected is None
-        else not_ready(record["decision"], record["decision_reason"])
+        else not_ready(
+            record["decision"], record["decision_reason"], record["decision_ran_out_of_time"]
+        )
     )
     chosen = configuration(record["decision"]) if why_not is None else None
     baselines = {}
@@ -541,8 +582,10 @@ def task_summary(case, record, calls):
                 comparison="not_applicable", reason=case["previous_policy_inapplicable_reason"]
             )
         elif chosen is not None:
-            baseline = record["baselines"].get(name, {"decision": None, "reason": None})
-            row["reason"] = not_ready(baseline["decision"], baseline["reason"])
+            baseline = record["baselines"].get(name, NO_ROUTE)
+            row["reason"] = not_ready(
+                baseline["decision"], baseline["reason"], baseline["ran_out_of_time"]
+            )
             if row["reason"] is None:
                 row["configuration"] = configuration(baseline["decision"])
                 row["comparison"] = "same" if row["configuration"] == chosen else "different"
@@ -821,6 +864,8 @@ def decision_errors(root, protocol, approval, decisions, stopped, calls):
             )
         ):
             errors.append("a route is of another task, model or discovery")
+        if any(late(*made) is not made[2] for made in routes_of(record)):
+            errors.append("a route does not fit what it says of its time")
         applicable = {name for name in COMPARED if case["baseline_applicability"][name]}
         due = applicable if not_ready(record["decision"], None) is None else set()
         if (
@@ -838,9 +883,11 @@ def routed(decision, reason):
     return configuration(decision) if why_not is None else why_not
 
 
-def late(decision, reason):
-    """Whether a route has no answer because time ran out, which a replay need not repeat."""
-    return reason == OUT_OF_TIME or bool(decision) and decision.get("error_code") in LATE_ROUTES
+def routes_of(record):
+    """Each route that a task's record holds: its answer, why there is none, and its time."""
+    keys = ("decision", "reason", "ran_out_of_time")
+    first = tuple(record[k] for k in ("decision", "decision_reason", "decision_ran_out_of_time"))
+    return [first, *(tuple(row[k] for k in keys) for row in record["baselines"].values())]
 
 
 def same_routes(recorded, replayed, cut_short):
@@ -849,18 +896,13 @@ def same_routes(recorded, replayed, cut_short):
     A ready route must always come back. A missing one must stay missing for the same reason, unless
     time ran out or the study stopped during this task.
     """
-    missing = {"decision": None, "reason": None}
-    routes = [(recorded["decision"], recorded["decision_reason"])]
-    again = [(replayed["decision"], replayed["decision_reason"])]
-    for name, row in recorded["baselines"].items():
-        routes.append((row["decision"], row["reason"]))
-        repeated = replayed["baselines"].get(name, missing)
-        again.append((repeated["decision"], repeated["reason"]))
+    same = {name: replayed["baselines"].get(name, NO_ROUTE) for name in recorded["baselines"]}
+    pairs = zip(routes_of(recorded), routes_of(replayed | {"baselines": same}), strict=True)
     return all(
-        routed(*made) == routed(*repeated)
-        or not_ready(*made) is not None
-        and (cut_short or late(*made))
-        for made, repeated in zip(routes, again, strict=True)
+        routed(decision, reason) == routed(*repeated[:2])
+        or not_ready(decision, reason) is not None
+        and (cut_short or ran_out_of_time)
+        for (decision, reason, ran_out_of_time), repeated in pairs
     )
 
 
@@ -891,7 +933,7 @@ def reproduces(app, judge, root, protocol, case, approval, exposed_at_ms, record
         return not recorded["routing_calls"]
     judge.asked = {}
     judge.stored |= {name: calls[name] for name in recorded["routing_calls"]}
-    route_task(app, protocol, case, discovery, route, replayed)
+    route_task(app, judge, protocol, case, discovery, route, replayed)
     return asked_for(recorded["routing_calls"], judge) and same_routes(recorded, replayed, cut)
 
 

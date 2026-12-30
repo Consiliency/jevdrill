@@ -1660,7 +1660,9 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   both studies call, and its source functions take the patterns they read; its
   own study sends the same requests. The check of a record repeats discovery and
   routing from Jev's stored answers with the product's clock stopped, sends
-  nothing, and refuses a record whose choices they do not give. An approval is
+  nothing, and refuses a record whose choices they do not give. A choice that
+  the record says is missing for lack of time, in discovery or in a route, need
+  not come back; that word turns no mark into a pass. An approval is
   used once in a checkout; nothing stops a copy of the tree from using it again.
 - **The product's 5 seconds, and the second try.** The product alone has 5
   seconds for a discovery. Measured on 2026-12-29 with a stand-in, at 285 ms for

@@ -8,6 +8,7 @@ import base64
 import copy
 import hashlib
 import importlib.util
+import itertools
 import json
 import shutil
 import sqlite3
@@ -712,6 +713,155 @@ def test_an_answer_from_another_version_of_jev_is_refused(bench, version):
     assert bench.errors() == []
 
 
+STEPS = ("discover", "route", *study.COMPARED)
+
+
+def stalled(bench, monkeypatch, step, place, seconds):
+    """Let the product stand still once, in one step of the first task, for so many seconds.
+
+    `place` is before the study's judge looks at the time left, or between that and the product's
+    own look at it. In discovery it is at the last question.
+    """
+    attempt, question, call = study.attempt, study.question, study.StudyJudge._call
+    steps, last, left = [], questions(bench.fast, PAIR[0]), [seconds]
+
+    def attempted(operation, payload):
+        steps.append(None)
+        return attempt(operation, payload)
+
+    def here():
+        ready = step != "discover" or questions(bench, PAIR[0]) == last - 1
+        if left and STEPS[len(steps) - 1] == step and ready:
+            bench.passed += left.pop()
+
+    def called(self, *args):
+        if place == "before the study's look":
+            here()
+        return call(self, *args)
+
+    def asked(*args):
+        if place == "after the study's look":
+            here()
+        return question(*args)
+
+    monkeypatch.setattr(study, "attempt", attempted)
+    monkeypatch.setattr(study, "question", asked)
+    monkeypatch.setattr(study.StudyJudge, "_call", called)
+    record = bench.run()
+    assert not left
+    monkeypatch.setattr(study, "question", question)
+    return record
+
+
+@pytest.fixture
+def one(tmp_path, monkeypatch, pair_record):
+    made = Bench(tmp_path, monkeypatch, cases=PAIR[:1])
+    made.fast = pair_record
+    return made
+
+
+@pytest.mark.parametrize("seconds", [3.85, 3.96, 4.2, 4.89, 4.96, 5.1])
+@pytest.mark.parametrize("step", STEPS)
+def test_an_honest_record_of_a_product_that_stood_still_is_valid(one, monkeypatch, step, seconds):
+    record = stalled(one, monkeypatch, step, "before the study's look", seconds)
+    assert one.errors() == [] and record["stopped"] is None and record["verdict"] == "pass"
+    (task,) = record["tasks"]
+    assert task["accepted"]
+    if step == "discover":
+        assert task["discovery_attempts"] == (1 if seconds < 3.9 else 2)
+        assert task["route_ready"]
+    elif seconds < 3.95:
+        assert task["route_ready"] and "not_compared" not in str(task["baselines"])
+    elif step == "route":
+        assert not task["route_ready"] and task["why_not_ready"].startswith(study.OUT_OF_TIME)
+    else:
+        # Only this one is not compared, and the result says that time was the reason.
+        rows = task["baselines"]
+        left_out = [name for name in rows if rows[name]["comparison"] == "not_compared"]
+        assert task["route_ready"] and left_out == [step]
+        assert rows[step]["reason"].startswith(study.OUT_OF_TIME)
+
+
+@pytest.mark.parametrize("seconds", [4.96, 5.1])
+@pytest.mark.parametrize("step", STEPS)
+def test_time_that_ends_after_the_studys_own_look_is_named_too(one, monkeypatch, step, seconds):
+    record = stalled(one, monkeypatch, step, "after the study's look", seconds)
+    assert one.errors() == [] and record["stopped"] is None
+    (task,) = record["tasks"]
+    if step == "discover":
+        assert task["discovery_attempts"] == 2 and task["accepted"] and task["route_ready"]
+    else:
+        why = task["why_not_ready"] if step == "route" else task["baselines"][step]["reason"]
+        assert why.startswith(study.OUT_OF_TIME)
+
+
+NO_TIME = "a route does not fit what it says of its time"
+
+
+def test_a_forged_lack_of_time_gains_no_more_than_a_missing_comparison(pair):
+    honest = pair.study()
+    raw = json.loads((pair.directory / "decisions.json").read_text())[0]
+    failed = copy.deepcopy(raw["baselines"]["fixed_default"]["decision"])
+    failed = {
+        "status": "routing_failed",
+        "details": failed["details"],
+        "error_code": study.NO_JUDGMENT,
+        "retryable": True,
+    }
+
+    def forged(ran_out_of_time, **values):
+        def change(files, times):
+            row = files["decisions"][0]["baselines"]["fixed_default"]
+            row.update(values, ran_out_of_time=ran_out_of_time)
+
+        return change
+
+    # A ready route, another failure or a word that is no yes or no cannot say so.
+    pair.rewrite(forged(True))
+    assert pair.errors() == [NO_TIME]
+    pair.rewrite(forged(True, decision=failed | {"error_code": "anything else"}))
+    assert pair.errors() == [NO_TIME]
+    pair.rewrite(forged("yes", decision=failed))
+    assert pair.errors() == [NO_TIME]
+    pair.rewrite(forged(False, decision=failed))
+    assert pair.errors() == refused_choices(PAIR[0])
+    pair.rewrite(forged(True, decision=failed))
+    assert pair.errors() == []
+    task = pair.study()["tasks"][0]
+    assert task["baselines"]["fixed_default"]["comparison"] == "not_compared"
+    assert pair.study()["marks"] == honest["marks"]
+    assert pair.study()["verdict"] == honest["verdict"]
+
+
+def test_a_lack_of_time_is_not_carried_over_to_the_next_route():
+    failed = {"status": "routing_failed", "error_code": study.NO_JUDGMENT}
+    judge = SimpleNamespace(short_of_time=True)
+    app = SimpleNamespace(route=lambda payload: failed)
+    assert study.attempt_route(app, judge, {}) == (failed, None, False)
+
+
+def test_no_task_left_without_a_selection_turns_a_mark_into_a_pass():
+    limits = {"minimum_accepted_tasks": 3, "maximum_unneeded_tasks": 1}
+    cases = [{"id": str(n), "acceptable_guidance": [["a"]]} for n in range(4)]
+    choices = [["a"], ["b"], []]  # accepted, not needed, and neither
+    for made in itertools.product(choices, repeat=4):
+        selections = {str(n): choice for n, choice in enumerate(made)}
+        before = study.study_marks(selections, cases, limits)
+        for excused in itertools.product([True, False], repeat=4):
+            fewer = {k: None if x else v for (k, v), x in zip(selections.items(), excused)}
+            for name, row in study.study_marks(fewer, cases, limits).items():
+                assert row["mark"] != "pass" or before[name]["mark"] == "pass"
+
+
+def test_the_source_digest_counts_the_locked_dependencies(tmp_path):
+    before = study.shared.source_digest(tmp_path, study.SOURCE_PATTERNS)
+    old = study.shared.source_digest(tmp_path)
+    (tmp_path / "uv.lock").write_text("version = 1\n")
+    assert study.shared.source_digest(tmp_path, study.SOURCE_PATTERNS) != before
+    # The full study's digest does not change.
+    assert study.shared.source_digest(tmp_path) == old
+
+
 @pytest.mark.parametrize("fault", ["error", "without usage"])
 def test_a_call_of_unknown_cost_stops_the_study(bench, fault):
     bench.answer = lambda case, purpose, offered: (
@@ -1079,6 +1229,7 @@ def test_a_task_that_ran_out_of_time_after_its_last_answer_is_no_contradiction(p
     def late_answer(files, times):
         first = files["decisions"][0]
         first.update(decision=None, decision_reason=study.OUT_OF_TIME, baselines={})
+        first.update(decision_ran_out_of_time=True)
 
     pair.rewrite(late_answer)
     routed = sum(row == (PAIR[0], "route") for row in pair.requests)
