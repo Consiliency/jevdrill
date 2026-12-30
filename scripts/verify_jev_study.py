@@ -10,6 +10,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -49,7 +50,10 @@ SOURCE_PATTERNS = (
 # The owner's approval. It holds the digest of the files above, so it cannot be one of them.
 APPROVAL = "evidence/EXPERIMENT/jev-study-approval.json"
 NOT_COMMITTED = "the approval file is not the one that this checkout's commit holds"
-UNREADABLE_APPROVAL = "the approval file cannot be read"
+UNREADABLE_APPROVAL = "the approval file cannot be read: " + APPROVAL
+UNUSABLE_KEY = (
+    "the study's Jev key has a blank, a line break or another character that is not printable ASCII"
+)
 NO_APPROVAL = "no approval of a Jev-only study is accepted by this tree"
 UNSIGNED = "the owner has not signed this record: study.json.sig is missing"
 NOT_REACHED = "not reached: the study stopped"
@@ -90,11 +94,23 @@ DOES_NOT_SHOW = [
 
 
 def approval_text(root=ROOT):
-    """The approval file's bytes, the same with either line ending, or None without a file."""
+    """The approval file's bytes, the same with either line ending, or None if nothing is there."""
     try:
         return (root / APPROVAL).read_bytes().replace(b"\r\n", b"\n")
     except FileNotFoundError:
         return None
+    except OSError:  # a folder in its place, for one
+        raise ValueError(UNREADABLE_APPROVAL) from None
+
+
+@contextlib.contextmanager
+def without_git_variables():
+    """Ask this checkout's Git: an inherited GIT_DIR or GIT_INDEX_FILE can name another one."""
+    held = {name: os.environ.pop(name) for name in list(os.environ) if name.startswith("GIT_")}
+    try:
+        yield
+    finally:
+        os.environ.update(held)
 
 
 def trusted_approval(root=ROOT):
@@ -106,9 +122,12 @@ def trusted_approval(root=ROOT):
     if text is None:
         return None
     try:
-        shown = subprocess.run(
-            ["git", "-C", str(root), "show", "HEAD:./" + APPROVAL], capture_output=True, check=True
-        )
+        with without_git_variables():
+            shown = subprocess.run(
+                ["git", "-C", str(root), "show", "HEAD:./" + APPROVAL],
+                capture_output=True,
+                check=True,
+            )
     except OSError, subprocess.CalledProcessError:
         raise ValueError(NOT_COMMITTED) from None
     if shown.stdout.replace(b"\r\n", b"\n") != text:
@@ -123,6 +142,19 @@ def name_approval(approval):
     """Print what the owner compares with the values they approved."""
     key = approvals.fingerprint(approval["owner_public_key"])
     print(f"The approval: {canonical_digest(approval)}\nThe approval's key: {key}", flush=True)
+
+
+def require_usable_key(credential):
+    """Refuse a key that no request can carry. Nothing of the key is ever repeated.
+
+    A call would fail on it before it is sent, and that would use up the approval.
+    """
+    key = None
+    with contextlib.suppress(Exception):  # A host's lookup fails in its own way.
+        key = credential()
+    shared.require_credential("judgment", lambda: key)
+    if not re.fullmatch("[!-~]+", key):
+        raise ValueError(UNUSABLE_KEY)
 
 
 def milliseconds(moment):
@@ -204,7 +236,8 @@ def validation_blockers(approval, protocol, root=ROOT):
         errors.append("the approval is of another protocol")
     if approval["source_digest"] != shared.source_digest(root, SOURCE_PATTERNS):
         errors.append("the approval is of another source")
-    errors.extend(shared.untracked_source_errors(root, SOURCE_PATTERNS))
+    with without_git_variables():
+        errors.extend(shared.untracked_source_errors(root, SOURCE_PATTERNS))
     for name, marks in bad_methods(protocol, approval["pass_marks"]).items():
         if verdict(marks) != "fail":
             errors.append("the pass marks do not fail a bad method: " + name)
@@ -721,7 +754,7 @@ def run_study(root=ROOT, *, credential):
     if not allowed(None):
         raise ValueError("the approval has not started or has ended")
     name_approval(approval)
-    shared.require_credential("judgment", credential)
+    require_usable_key(credential)
     directory = root / "evidence/EXPERIMENT/studies" / approval["study_id"]
     directory.mkdir(parents=True, exist_ok=False)  # Never resumed in this checkout.
     exposure = {

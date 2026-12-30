@@ -1912,8 +1912,8 @@ This plan starts no lane: each is cut on its own scope ruling.
 No edit to `specs/phase-plans-v1.md`,
 `plans/manifest.json` or `scripts/verify_route_phase.py` beyond the backlog's
 standing limits. Tests use synthetic stores and keys only. One study is
-prepared, by SL-26, and none is approved; the full study would be added by
-amendment after the owner's authority.
+prepared, by SL-26, and the owner approved one run of it on 2026-12-29; the full
+study would be added by amendment after the owner's authority.
 
 ## Spec Closeout Plan
 

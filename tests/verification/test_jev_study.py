@@ -426,7 +426,9 @@ def test_a_committed_approval_is_accepted_with_either_line_ending(tree):
     assert study.trusted_approval(tree.root) == tree.approval
 
 
-@pytest.mark.parametrize("state", ["changed", "staged", "untracked", "no checkout", "unreadable"])
+@pytest.mark.parametrize(
+    "state", ["changed", "staged", "untracked", "no checkout", "unreadable", "a folder"]
+)
 def test_an_approval_file_that_is_not_the_committed_one_is_refused(tree, state):
     error = study.NOT_COMMITTED
     if state in ("changed", "staged"):
@@ -443,7 +445,78 @@ def test_an_approval_file_that_is_not_the_committed_one_is_refused(tree, state):
         tree.file.write_text("{")
         git(tree.root, "commit", "-aqm", "unreadable", "--no-verify")
         error = study.UNREADABLE_APPROVAL
+    if state == "a folder":
+        tree.file.unlink()
+        tree.file.mkdir()
+        error = "the approval file cannot be read: evidence/EXPERIMENT/jev-study-approval.json"
     refused_first(tree.root, error)
+
+
+def another_repository(tree, folder):
+    """A second repository that holds the tree's files as they are now."""
+    shutil.copytree(tree.root, folder, ignore=shutil.ignore_patterns(".git"))
+    git(folder, "init", "-q")
+    git(folder, "add", ".")
+    git(folder, "commit", "-q", "--no-verify", "-m", "another")
+    return folder / ".git"
+
+
+def test_an_inherited_git_directory_does_not_vouch_for_a_changed_approval(
+    tree, tmp_path, monkeypatch
+):
+    committed = tree.file.read_bytes()
+    tree.approval["judgment"]["max_calls"] += 1
+    tree.file.write_text(json.dumps(tree.approval))
+    another = str(another_repository(tree, tmp_path / "another"))
+    monkeypatch.setenv("GIT_DIR", another)
+    refused_first(tree.root, study.NOT_COMMITTED)
+    # The committed file is still accepted, and the variable is left as it was.
+    tree.file.write_bytes(committed)
+    assert study.trusted_approval(tree.root) == json.loads(committed)
+    assert study.os.environ["GIT_DIR"] == another
+
+
+@pytest.mark.parametrize("name", ["GIT_DIR", "GIT_INDEX_FILE"])
+def test_an_inherited_git_variable_does_not_vouch_for_an_untracked_source(
+    tree, tmp_path, monkeypatch, name
+):
+    (tree.root / "src").mkdir()
+    (tree.root / "src/local.py").write_text("local = True\n")
+    digest = study.shared.source_digest(tree.root, study.SOURCE_PATTERNS)
+    tree.approval["source_digest"] = digest
+    tree.file.write_text(json.dumps(tree.approval))
+    another = another_repository(tree, tmp_path / "another")
+    git(tree.root, "commit", "-aqm", "another source", "--no-verify")
+    monkeypatch.setenv(name, str(another / "index" if name == "GIT_INDEX_FILE" else another))
+    refused_first(tree.root, "untracked files counted in the source digest: src/local.py")
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "Zq7x\r",
+        "Zq7x\n",
+        "Zq7x\r\n",
+        " Zq7x",
+        "Zq 7x",
+        "Zq7x\t",
+        "Zq7x\x7f",
+        "Zq7x\u200b",
+        "Zq7\u00e9x",
+    ],
+    ids=ascii,
+)
+def test_a_key_that_no_request_can_carry_does_not_use_up_the_approval(
+    tree, monkeypatch, capsys, key
+):
+    monkeypatch.setattr(study, "StudyJudge", never)
+    monkeypatch.setattr(study, "run_study", lambda **values: RUN_STUDY(tree.root, **values))
+    monkeypatch.setenv("TYPESAFE_API_KEY", key)
+    assert study.main(["--run"]) == 1
+    shown = capsys.readouterr()
+    assert shown.out.splitlines()[2:] == ["refused: " + study.UNUSABLE_KEY]
+    assert shown.err == "" and "Zq7" not in shown.out
+    assert not tree.directory.exists() and tree.requests == []
 
 
 def test_git_is_asked_only_before_the_first_call(tree, monkeypatch):
