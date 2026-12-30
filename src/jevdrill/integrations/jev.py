@@ -2,11 +2,14 @@
 
 import json
 import os
+import subprocess
+import sys
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 from time import monotonic
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from baml_bridge.errors import BamlError
@@ -17,6 +20,7 @@ from baml_sdk import ObserveDiscoveryOption_sync as ObserveDiscoveryOption
 from baml_sdk import candidate_request_shape_sync as candidate_request_shape
 from baml_sdk import development_discovery_judgment_sync as development_discovery_judgment
 from baml_sdk import development_discovery_request_shape_sync as development_discovery_request_shape
+from baml_sdk import development_judgment_decode_sync as development_judgment_decode
 from baml_sdk import development_task_judgment_sync as development_task_judgment
 from baml_sdk import development_task_request_shape_sync as development_task_request_shape
 from baml_sdk import discovery_request_shape_sync as discovery_request_shape
@@ -30,6 +34,28 @@ JEV_LATEST = "jev-latest"
 # `jev-latest` hold that name; a fixed version goes through functions that take the name.
 JEV_MODELS = frozenset({JEV_LATEST, "jev-1.16.0"})
 JEV_BASE_URL = "https://api.typesafe.ai/v1"
+JEV_US_BASE_URL = "https://api.us.typesafe.ai/v1"
+JEV_US_PRICE = Decimal("1.1")  # times the normal price, read on 2026-12-29
+JEV_ADDRESS_SETTING = "JEVDRILL_JEV_ADDRESS"
+JEV_ADDRESS_REFUSAL = JEV_ADDRESS_SETTING + " must be one of default and us"
+# One request in a process of its own. Its parent ends it at the time limit, and its timer does so
+# when the parent is gone. It follows no redirect, reads no proxy setting and checks certificates.
+# A status other than 200 is a failure, and is then all that it writes.
+JEV_HTTP = """
+import http.client,json,os,ssl,sys,threading
+data=json.load(sys.stdin)
+timer=threading.Timer(data['timeout'],os._exit,(1,)); timer.daemon=True; timer.start()
+connection=(http.client.HTTPSConnection(data['host'],data['port'],timeout=data['timeout'],context=ssl.create_default_context()) if data['secure'] else http.client.HTTPConnection(data['host'],data['port'],timeout=data['timeout']))
+try:
+    connection.request('POST',data['path'],data['body'].encode(),{'Authorization':'Bearer '+data['key'],'Content-Type':'application/json'})
+    response=connection.getresponse()
+    body=response.read(65537)
+    if response.status!=200: sys.stdout.write(str(response.status)); sys.exit(1)
+    if len(body)>65536: sys.exit(1)
+    sys.stdout.buffer.write(body)
+finally:
+    connection.close()
+"""
 JUDGMENT_PROJECTION_VERSION = "selected-execution-profile-v2"
 JUDGMENT_CANDIDATE_FIELDS = frozenset(
     {
@@ -61,6 +87,14 @@ JUDGMENT_CANDIDATE_FIELDS = frozenset(
         "expires_at",
     }
 )
+
+
+def resolve_jev_address(given: str | None = None) -> str:
+    """The operator's choice of address, `default` or `us`: an argument, the environment or both."""
+    choices = {given, os.environ.get(JEV_ADDRESS_SETTING)} - {None}
+    if len(choices) > 1 or not choices <= {"default", "us"}:
+        raise ContractError(JEV_ADDRESS_REFUSAL)
+    return "us" if "us" in choices else "default"
 
 
 # This binds the templates of `jev-latest` alone, and the route cache binds this. The calls of a
@@ -130,11 +164,128 @@ def _call_fixed(
     raise _CallFailed(kind)
 
 
+def _send_us(body: str, ends: float) -> tuple[str | None, bytes]:
+    """Send once to the US address; return the kind of a failure, or the reply."""
+    url = urlsplit(JEV_US_BASE_URL)
+    if monotonic() >= ends:
+        return "Timeout", b""
+    try:
+        process = subprocess.Popen(
+            [sys.executable, "-I", "-S", "-c", JEV_HTTP],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            env={"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")} if sys.platform == "win32" else {},
+        )
+    except OSError:
+        return "NetworkFailure", b""
+    with process:
+        left = max(0, ends - monotonic())
+        try:
+            output, _ = process.communicate(
+                json.dumps(
+                    {
+                        "host": url.hostname,
+                        "port": url.port,
+                        "secure": url.scheme == "https",
+                        "path": url.path + "/systemone",
+                        "timeout": left,
+                        "body": body,
+                        "key": os.environ["TYPESAFE_API_KEY"],
+                    }
+                ).encode(),
+                timeout=left,
+            )
+        except subprocess.TimeoutExpired:
+            return "Timeout", b""
+        finally:
+            process.kill()
+    if process.returncode == 0:
+        return None, output
+    if monotonic() >= ends:
+        return "Timeout", b""  # Its own timer was first.
+    status = int(output) if output.isdigit() else 0
+    if status == 429:
+        return "RateLimited", b""
+    refused = 300 <= status < 500 and status != 408
+    return "InvalidRequest" if refused else "NetworkFailure", b""
+
+
+def _refuse_constant(name: str) -> float:
+    """Python would read NaN and Infinity, which are not JSON."""
+    raise ValueError(name)
+
+
+def _ask_us(
+    body: str, model: str, ends: float
+) -> tuple[str | None, JevUsageObservation | None, bool]:
+    """Return the kind of a failure, the usage and the answer, as BAML's own call gives them."""
+    started = monotonic()
+    kind, output = _send_us(body, ends)
+    if kind is not None:
+        return kind, None, False
+    try:
+        reply = json.loads(output, parse_constant=_refuse_constant)
+    except ValueError, RecursionError:
+        return "InvalidResponse", None, False
+    usage = reply.get("usage") if isinstance(reply, dict) else None
+    if not isinstance(reply, dict) or not isinstance(usage, dict | None):
+        return "InvalidResponse", None, False
+    reported = {name: (usage or {}).get(name) for name in ("input_tokens", "output_tokens")}
+    counts = {
+        name: value if type(value) is int and value >= 0 else None
+        for name, value in reported.items()
+    }
+    observation = JevUsageObservation(
+        invocation_id=None,
+        input_tokens=counts["input_tokens"],
+        output_tokens=counts["output_tokens"],
+        input_invalid=reported["input_tokens"] is not None and counts["input_tokens"] is None,
+        output_invalid=reported["output_tokens"] is not None and counts["output_tokens"] is None,
+        call_input_tokens=None,
+        call_output_tokens=None,
+        duration_ms=int((monotonic() - started) * 1000),
+        first_output_ms=None,
+    )
+    try:
+        # The reply's own version is not read, as on the normal path, so the decoder gets ours.
+        answers = json.dumps({"model": model, "answers": reply.get("answers")})
+        return None, observation, development_judgment_decode(answers, model)
+    except BamlError as error:
+        return _failure_kind(error), observation, False
+
+
+def _call_us(
+    shape: Callable[[str, str, str], str],
+    task: str,
+    offered: str,
+    model: str,
+    remaining: int,
+    observe: Callable[[object], None],
+) -> bool:
+    """Ask at the US address and nowhere else. No frame that raises here holds the reply."""
+    ends = monotonic() + remaining / 1000
+    if not os.environ.get("TYPESAFE_API_KEY", "").strip():
+        raise _CallFailed("TYPESAFE_API_KEY is not set")
+    if not sys.executable:
+        raise _CallFailed("sys.executable is not set")
+    kind, observation, answer = _ask_us(shape(task, offered, model), model, ends)
+    if observation is not None:
+        observe(observation)
+    if kind is not None:
+        raise _CallFailed(kind)
+    return answer
+
+
 class _NamesVersion:
     """The version that `Application` compares with a request's: the policy's, unless a host's
     subclass sets another. What is sent and recorded always follows the policy."""
 
     policy: Mapping[str, Any] | None
+    jev_address: str | None = None
+
+    def _uses_us(self) -> bool:
+        return resolve_jev_address(self.jev_address) == "us"
 
     @property
     def model_revision(self) -> str:
@@ -152,7 +303,9 @@ class JevAdapter(_NamesVersion):
         self,
         policy: Mapping[str, Any] | None = None,
         on_event: Callable[[object], None] | None = None,
+        jev_address: str | None = None,
     ) -> None:
+        self.jev_address = jev_address
         self.policy: Mapping[str, Any] | None = (
             None if policy is None else parse_contract("JudgmentPolicy", policy).payload()
         )
@@ -215,6 +368,8 @@ class JevAdapter(_NamesVersion):
             estimate = Decimal(token_bound) * Decimal(rates["input_rate"]) + Decimal(
                 policy["max_output_tokens"]
             ) * Decimal(rates["output_rate"]) * len(candidates)
+            if self._uses_us():
+                estimate *= JEV_US_PRICE
             if estimate > Decimal(ceiling["amount"]):
                 raise ContractError("judgment spend budget exceeded")
         return policy
@@ -269,7 +424,16 @@ class JevAdapter(_NamesVersion):
             offered = json.dumps(dict(row), sort_keys=True)
             failure = None
             try:
-                if policy["model_revision"] == JEV_LATEST:
+                if self._uses_us():
+                    result = _call_us(
+                        development_task_request_shape,
+                        task,
+                        offered,
+                        policy["model_revision"],
+                        remaining,
+                        observe,
+                    )
+                elif policy["model_revision"] == JEV_LATEST:
                     result = JudgeCandidate(task, offered, remaining, on_event=observe)
                 else:
                     result = _call_fixed(
@@ -312,8 +476,12 @@ class DiscoveryJevAdapter(_NamesVersion):
     policy: Mapping[str, Any]
 
     def __init__(
-        self, policy: Mapping[str, Any], on_event: Callable[[object], None] | None = None
+        self,
+        policy: Mapping[str, Any],
+        on_event: Callable[[object], None] | None = None,
+        jev_address: str | None = None,
     ) -> None:
+        self.jev_address = jev_address
         self.policy = parse_contract("DiscoveryJudgmentPolicy", policy).payload()
         self.on_event = on_event
 
@@ -384,7 +552,9 @@ class DiscoveryJevAdapter(_NamesVersion):
             <= datetime.now(UTC)
             < datetime.fromisoformat(rates["expires_at"])
         ):
-            cost, currency = str(Decimal(tokens) * Decimal(rates["input_rate"])), rates["currency"]
+            amount = Decimal(tokens) * Decimal(rates["input_rate"])
+            cost = str(amount * JEV_US_PRICE if self._uses_us() else amount)
+            currency = rates["currency"]
         return (
             task,
             offered,
@@ -419,7 +589,16 @@ class DiscoveryJevAdapter(_NamesVersion):
                     self.on_event(event)
 
         try:
-            if self.policy["model_revision"] == JEV_LATEST:
+            if self._uses_us():
+                answer = _call_us(
+                    development_discovery_request_shape,
+                    task,
+                    offered,
+                    self.policy["model_revision"],
+                    remaining,
+                    observe,
+                )
+            elif self.policy["model_revision"] == JEV_LATEST:
                 answer = ObserveDiscoveryOption(task, offered, remaining, observe)
             else:
                 answer = _call_fixed(

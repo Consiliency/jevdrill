@@ -1,0 +1,839 @@
+"""The operator's setting for the provider's US address, against loopback stand-ins only."""
+
+import datetime
+import ipaddress
+import json
+import logging
+import os
+import socket
+import ssl
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import uuid
+from decimal import Decimal
+from http.server import BaseHTTPRequestHandler
+
+import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+
+import baml_sdk as sdk
+from jevdrill import cli
+from jevdrill.application import Application
+from jevdrill.contracts import ContractError
+from jevdrill.discovery import initial_state, next_question
+from jevdrill.integrations import jev
+from jevdrill.integrations.development import DevelopmentJudge
+from jevdrill.integrations.jev import DiscoveryJevAdapter, JevAdapter
+from jevdrill.storage import SQLiteStorage
+from tests.application.test_discovery_application import linked
+from tests.application.test_route_integration import policy
+from tests.integrations.test_jev_fixed_version import (
+    CANDIDATE,
+    ENDED,
+    FIXED,
+    HOLD,
+    KEY,
+    NAMES,
+    REPLY,
+    discover_scope,
+    reachable,
+    route_inputs,
+)
+from tests.loopback import ThreadingLoopbackHTTPServer
+
+SETTING = "JEVDRILL_JEV_ADDRESS"
+RATES = {
+    "revision": "synthetic-rates",
+    "currency": "USD",
+    "input_rate": "0.001",
+    "output_rate": "0",
+    "verified_at": "2026-01-01T00:00:00Z",
+    "expires_at": "2099-01-01T00:00:00Z",
+    "subscription_multiplier": None,
+}
+
+
+def answered(value, **more):
+    return {"model": "jev-9.9.9", "answers": {"result": value}, "usage": {"input_tokens": 7}} | more
+
+
+YES = answered({"type": "noul", "noul": 0.9})
+
+
+class StandIn:
+    """One provider address. It keeps what it was sent and gives the reply that a test sets."""
+
+    def __init__(self, context=None):
+        self.requests, self.status, self.reply, self.headers = [], 200, YES, {}
+        self.mode, self.release = "answer", threading.Event()
+        self.left = threading.Event()  # A client went away before it had its reply.
+        stand_in = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def answer(self):
+                sent = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                stand_in.requests.append((self.command, self.path, dict(self.headers), sent))
+                try:
+                    self.give(" ".join(self.headers.values()))
+                except OSError:
+                    stand_in.left.set()
+
+            def give(self, sent):
+                if stand_in.mode == "drop":
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                    return
+                if stand_in.mode == "hold":
+                    stand_in.release.wait(HOLD)
+                reply = stand_in.reply
+                if reply == "repeat":
+                    reply = json.dumps({"detail": f"{REPLY} refused {sent}"})
+                text = reply if isinstance(reply, str) else json.dumps(reply)
+                self.send_response(stand_in.status)
+                for name, value in stand_in.headers.items():
+                    self.send_header(name, value)
+                self.end_headers()
+                if stand_in.mode == "trickle":
+                    # Never silent for long, so a limit on each read alone would not end this.
+                    while not stand_in.release.wait(0.1):
+                        self.wfile.write(b" ")
+                        self.wfile.flush()
+                self.wfile.write(text.encode())
+
+            do_GET = do_POST = do_HEAD = answer
+
+        self.server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
+        if context is not None:
+            self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
+        self.url = f"http://127.0.0.1:{self.server.server_port}/v1"
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    @property
+    def bodies(self):
+        return [json.loads(sent) for _, _, _, sent in self.requests]
+
+    def close(self):
+        self.release.set()
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+
+
+@pytest.fixture
+def addresses(monkeypatch):
+    normal, us, elsewhere = StandIn(), StandIn(), StandIn()
+    monkeypatch.setenv("JEVDRILL_TEST_URL", normal.url)
+    monkeypatch.setenv("TYPESAFE_API_KEY", KEY)
+    monkeypatch.delenv(SETTING, raising=False)
+    monkeypatch.setattr(jev, "JudgeCandidate", sdk.MockObserveCandidate_sync)
+    monkeypatch.setattr(jev, "ObserveDiscoveryOption", sdk.MockObserveDiscoveryOption_sync)
+    monkeypatch.setattr(jev, "JEV_BASE_URL", normal.url)
+    monkeypatch.setattr(jev, "JEV_US_BASE_URL", us.url, raising=False)
+    yield {"default": normal, "us": us, "elsewhere": elsewhere}
+    for stand_in in (normal, us, elsewhere):
+        stand_in.close()
+
+
+@pytest.fixture
+def us(addresses, monkeypatch):
+    """The setting is on; nothing may reach any other address."""
+    monkeypatch.setenv(SETTING, "us")
+    yield addresses["us"]
+    assert not addresses["default"].requests and not addresses["elsewhere"].requests
+
+
+def judge(name, seconds=30, on_event=None, **options):
+    adapter = JevAdapter(policy() | {"model_revision": name}, on_event, **options)
+    return adapter.judge("synthetic", (CANDIDATE,), time.monotonic() + seconds)
+
+
+def observe(discovery_inputs, name, seconds=30, on_event=None, **options):
+    adapter = DiscoveryJevAdapter(
+        discovery_inputs["judgment_policy"] | {"model_revision": name}, on_event, **options
+    )
+    question = next_question(initial_state(discovery_inputs, discovery_inputs["limits"]))
+    option = question["options"][0]
+    task, offered, _ = adapter.prepare_option("objective", "context", question, option)
+    record = adapter.observe_option(
+        task,
+        offered,
+        question["question_digest"],
+        option["option_id"],
+        time.monotonic() + seconds,
+    )
+    return record
+
+
+def test_the_us_address_is_the_documented_one():
+    assert jev.JEV_US_BASE_URL == "https://api.us.typesafe.ai/v1"
+
+
+# Where requests go, and what they hold
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("operation", ["routing", "discovery"])
+def test_the_us_address_gets_the_request_that_baml_would_send(
+    addresses, discovery_inputs, monkeypatch, operation, name
+):
+    def call():
+        if operation == "routing":
+            return judge(name)
+        return observe(discovery_inputs, name)
+
+    before = call()
+    monkeypatch.setenv(SETTING, "us")
+    after = call()
+    ((command, path, headers, sent),) = addresses["default"].requests
+    ((us_command, us_path, us_headers, us_sent),) = addresses["us"].requests
+    assert (us_command, us_path) == (command, path) == ("POST", "/v1/systemone")
+    assert us_sent == sent and json.loads(sent)["model"] == name
+    lowered = {key.lower(): value for key, value in headers.items()}
+    us_lowered = {key.lower(): value for key, value in us_headers.items()}
+    assert us_lowered["content-type"] == lowered["content-type"]
+    assert us_lowered["authorization"] == "Bearer " + KEY
+    if name == FIXED:
+        assert us_lowered["authorization"] == lowered["authorization"]
+    assert {key: before[key] for key in before if key != "measurements"} == {
+        key: after[key] for key in after if key != "measurements"
+    }
+
+
+@pytest.mark.usefixtures("still_clock")
+@pytest.mark.parametrize("name", NAMES)
+def test_route_and_discover_use_the_us_address_alone(tmp_path, us, discovery_inputs, name):
+    app = Application(SQLiteStorage(tmp_path / "route.db"))
+    assert app.route(route_inputs(name))["status"] == "ready"
+    routed = len(us.requests)
+    discovery_inputs["judgment_policy"]["model_revision"] = name
+    assert app.discover(discovery_inputs)["status"] == "selected_guidance"
+    assert routed == 1 and len(us.requests) > 1
+    assert {body["model"] for body in us.bodies} == {name}
+
+
+def test_the_setting_can_be_an_argument_of_the_application(tmp_path, addresses):
+    app = Application(SQLiteStorage(tmp_path / "route.db"), jev_address="us")
+    assert app.route(route_inputs(FIXED))["status"] == "ready"
+    assert len(addresses["us"].requests) == 1 and not addresses["default"].requests
+
+
+@pytest.mark.parametrize("value", [None, "default"])
+def test_off_uses_the_normal_path_and_starts_no_process(
+    tmp_path, addresses, discovery_inputs, monkeypatch, value
+):
+    def refuse(*args, **options):
+        raise AssertionError("the sender for the US address ran")
+
+    monkeypatch.setattr(jev.subprocess, "Popen", refuse)
+    if value is not None:
+        monkeypatch.setenv(SETTING, value)
+    for name in NAMES:
+        judge(name)
+        observe(discovery_inputs, name)
+    assert len(addresses["default"].requests) == 4 and not addresses["us"].requests
+
+
+@pytest.mark.parametrize("value", ["", "US", "eu", " us", "https://api.us.typesafe.ai/v1"])
+def test_any_other_value_stops_both_commands(
+    tmp_path, addresses, discovery_inputs, monkeypatch, value
+):
+    monkeypatch.setenv(SETTING, value)
+    app = Application(SQLiteStorage(tmp_path / "route.db"))
+    calls = (
+        lambda: app.route(route_inputs(FIXED)),
+        lambda: app.discover(discovery_inputs),
+        lambda: judge(FIXED),
+        lambda: observe(discovery_inputs, FIXED),
+    )
+    for call in calls:
+        with pytest.raises(ContractError, match=SETTING):
+            call()
+    assert not any(stand_in.requests for stand_in in addresses.values())
+    # A command that asks no provider still works.
+    assert app.inspect_discovery(discover_scope(discovery_inputs), str(uuid.uuid4())) is None
+
+
+@pytest.mark.parametrize("command", ["route", "discover"])
+def test_the_command_line_names_the_setting_and_not_its_value(
+    tmp_path, addresses, discovery_inputs, monkeypatch, command
+):
+    payload = route_inputs(FIXED) if command == "route" else discovery_inputs
+    # Without a credential this process could send nothing, whatever it did with the setting.
+    environment = {key: text for key, text in os.environ.items() if key != "TYPESAFE_API_KEY"}
+
+    def run(value, document):
+        return subprocess.run(
+            [sys.executable, "-m", "jevdrill.cli", "--storage", str(tmp_path / "r.db"), command],
+            input=json.dumps(document).encode(),
+            capture_output=True,
+            env=environment | {SETTING: value},
+            timeout=30,
+            check=False,
+        )
+
+    wrong = run("VALUE-SENTINEL", payload)
+    assert wrong.returncode == 2
+    invalid = {"schema_version": "1", "status": "invalid", "code": "invalid_input"}
+    assert json.loads(wrong.stdout) == invalid
+    assert wrong.stderr.decode().splitlines() == [f"jevdrill: {jev.JEV_ADDRESS_REFUSAL}"]
+    assert SETTING in jev.JEV_ADDRESS_REFUSAL
+    # Any other refusal writes nothing there, as before.
+    other = run("us", {})
+    assert other.returncode == 2 and json.loads(other.stdout) == invalid and other.stderr == b""
+
+
+def test_the_command_line_knows_the_words_of_the_refusal():
+    assert cli.JEV_ADDRESS_REFUSAL == jev.JEV_ADDRESS_REFUSAL
+
+
+@pytest.mark.parametrize("given, named", [("us", "default"), ("default", "us")])
+def test_two_different_choices_are_refused(tmp_path, addresses, monkeypatch, given, named):
+    monkeypatch.setenv(SETTING, named)
+    app = Application(SQLiteStorage(tmp_path / "route.db"), jev_address=given)
+    with pytest.raises(ContractError, match=SETTING):
+        app.route(route_inputs(FIXED))
+    assert not any(stand_in.requests for stand_in in addresses.values())
+
+
+def test_injected_judges_are_refused_while_it_is_on(
+    tmp_path, us, discovery_inputs, discovery_observer
+):
+    class Silent:
+        def judge(self, *args):
+            raise AssertionError("an injected judge was asked")
+
+    for number, judgments in enumerate((Silent(), JevAdapter(policy()))):
+        app = Application(SQLiteStorage(tmp_path / f"{number}.db"), judgments=judgments)
+        assert app.route(route_inputs("jev-latest"))["status"] != "ready"
+    app = Application(SQLiteStorage(tmp_path / "d.db"), discovery_judgments=discovery_observer)
+    assert app.discover(discovery_inputs)["status"] == "discovery_failed"
+    assert not discovery_observer.calls and not us.requests
+
+
+def test_the_judge_of_a_study_is_refused_while_it_is_on(tmp_path, us):
+    def refuse(*args):
+        raise AssertionError("the judge of a study was asked")
+
+    study = DevelopmentJudge(
+        tmp_path / "judgments.db",
+        scope={
+            "project_id": str(uuid.uuid4()),
+            "workspace_id": str(uuid.uuid4()),
+            "producer": "public-study",
+            "operation": "route",
+        },
+        authorization_revision="synthetic",
+        max_calls=2,
+        total_spend_microusd=5506,
+        deadline_ms=int(time.time() * 1000) + 60000,
+        credential=refuse,
+        authorize=refuse,
+    )
+    app = Application(SQLiteStorage(tmp_path / "route.db"), judgments=study)
+    assert app.route(route_inputs(study.model_revision))["status"] != "ready"
+    assert not us.requests
+
+
+# Reuse
+
+
+@pytest.mark.parametrize("first, second", [("default", "us"), ("us", "default")])
+def test_a_stored_route_is_not_reused_for_the_other_address(
+    tmp_path, addresses, monkeypatch, first, second
+):
+    app = Application(SQLiteStorage(tmp_path / "route.db"))
+    monkeypatch.setenv(SETTING, first)
+    original = app.route(route_inputs(FIXED, "one"))
+    again = app.route(route_inputs(FIXED, "two"))
+    assert again["details"]["reused_decision_id"] == original["details"]["routing_decision_id"]
+    assert len(addresses[first].requests) == 1
+    monkeypatch.setenv(SETTING, second)
+    other = app.route(route_inputs(FIXED, "three"))
+    assert other["details"]["reused_decision_id"] is None
+    assert len(addresses[second].requests) == 1
+
+
+@pytest.mark.usefixtures("still_clock")
+@pytest.mark.parametrize("first, second", [("default", "us"), ("us", "default")])
+def test_a_stored_discovery_is_not_reused_for_the_other_address(
+    tmp_path, addresses, discovery_inputs, monkeypatch, first, second
+):
+    app = Application(SQLiteStorage(tmp_path / "route.db"))
+    monkeypatch.setenv(SETTING, first)
+    original = app.discover(discovery_inputs)
+    assert addresses[first].requests and app.discover(discovery_inputs) == original
+    monkeypatch.setenv(SETTING, second)
+    with pytest.raises(ContractError, match="discovery idempotency conflict"):
+        app.discover(discovery_inputs)
+    assert not addresses[second].requests
+    discovery_inputs["envelope"].update(request_id=str(uuid.uuid4()), idempotency_key="other")
+    other = app.discover(discovery_inputs)
+    assert other["details"]["discovery_id"] != original["details"]["discovery_id"]
+    assert addresses[second].requests
+
+
+@pytest.mark.usefixtures("still_clock")
+@pytest.mark.parametrize("first, second", [("default", "us"), ("us", "default")])
+def test_a_route_accepts_a_linked_discovery_of_the_other_address(
+    tmp_path, addresses, discovery_inputs, monkeypatch, first, second
+):
+    app = Application(SQLiteStorage(tmp_path / "route.db"))
+    monkeypatch.setenv(SETTING, first)
+    wrapper = linked(discovery_inputs, app.discover(discovery_inputs))
+    wrapper["route_inputs"]["judgment_policy"] = policy()
+    wrapper["route_inputs"]["inventory"]["candidates"][0]["quality_sufficient"] = None
+    monkeypatch.setenv(SETTING, second)
+    result = app.route(wrapper)
+    assert result["status"] == "ready"
+    assert result["details"]["discovery_ref"] == wrapper["discovery_ref"]
+    assert addresses[second].requests
+
+
+# The price
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_the_us_price_counts_against_a_ceiling(us, discovery_inputs, name):
+    size = len(
+        jev.development_task_request_shape(
+            "synthetic", json.dumps(CANDIDATE, sort_keys=True), name
+        ).encode()
+    )
+    normal = Decimal(size) * Decimal(RATES["input_rate"])
+
+    def check(amount, address):
+        ceiling = {"amount": str(amount), "currency": "USD"}
+        named = policy() | {"model_revision": name, "rates": RATES, "spending_ceiling": ceiling}
+        JevAdapter(named, jev_address=address).check_batch("synthetic", (CANDIDATE,))
+
+    check(normal * Decimal("1.1"), "us")
+    with pytest.raises(ContractError, match="spend budget"):
+        check(normal * Decimal("1.0999"), "us")
+
+    named = discovery_inputs["judgment_policy"] | {"model_revision": name, "rates": RATES}
+    question = next_question(initial_state(discovery_inputs, discovery_inputs["limits"]))
+    adapter = DiscoveryJevAdapter(named)
+    _, _, allowance = adapter.prepare_option(
+        "objective", "context", question, question["options"][0]
+    )
+    normal = Decimal(allowance["input_tokens"]) * Decimal(RATES["input_rate"])
+    assert Decimal(allowance["reserved_spend"]) == normal * Decimal("1.1")
+
+
+# The same answers, usage and failures as on the normal path
+
+
+def outcome(addresses, address, name, discovery_inputs):
+    events = []
+    try:
+        record = judge(name, on_event=events.append, jev_address=address)
+        routed = (record["judgments"], values(record["measurements"]))
+    except ContractError as error:
+        routed = (str(error), str(error.__cause__))
+    observed = observe(discovery_inputs, name, on_event=events.append, jev_address=address)
+    counts = [
+        event.model_dump(exclude={"invocation_id", "duration_ms", "first_output_ms"})
+        for event in events
+    ]
+    return routed, observed["judgments"], values(observed["measurements"]), counts
+
+
+def values(measurements):
+    return [row["measurement_value"] for row in measurements if "duration" not in row["metric_id"]]
+
+
+NOUL = {"type": "noul", "noul": 0.9}
+REPLIES = {
+    **{f"score {score}": answered(NOUL | {"noul": score}) for score in (0, 0.49, 0.5, 0.51, 1)},
+    "score below the range": answered(NOUL | {"noul": -0.01}),
+    "score above the range": answered(NOUL | {"noul": 1.01}),
+    "score as text": answered(NOUL | {"noul": "0.9"}),
+    "score true": answered(NOUL | {"noul": True}),
+    "score null": answered(NOUL | {"noul": None}),
+    "score a list": answered(NOUL | {"noul": [0.9]}),
+    "no score": answered({"type": "noul"}),
+    "another type": answered({"type": "choice", "noul": 0.9}),
+    "no type": answered({"noul": 0.9}),
+    "more fields": answered(NOUL | {"more": {"a": 1}}, more=[1]),
+    "answer null": answered(None),
+    "another question": {"answers": {"other": NOUL}, "usage": {"input_tokens": 7}},
+    "two questions": {"answers": {"result": NOUL, "other": NOUL}},
+    "two questions, one bad": {"answers": {"result": NOUL, "other": 1}},
+    "no answers": {"model": "m", "usage": {"input_tokens": 7}},
+    "answers null": {"answers": None, "usage": {"input_tokens": 7}},
+    "answers a list": {"answers": [NOUL], "usage": {"input_tokens": 7}},
+    "no model": {"answers": {"result": NOUL}},
+    "no usage": {"answers": {"result": NOUL}, "usage": None},
+    "empty usage": answered(NOUL, usage={}),
+    "both counts": answered(NOUL, usage={"input_tokens": 5, "output_tokens": 0}),
+    "a count below zero": answered(NOUL, usage={"input_tokens": 5, "output_tokens": -1}),
+    "a count as text": answered(NOUL, usage={"input_tokens": "5"}),
+    "a count true": answered(NOUL, usage={"input_tokens": True}),
+    "a count with a point": answered(NOUL, usage={"input_tokens": 5.5, "output_tokens": 5.0}),
+    "a very large count": answered(NOUL, usage={"input_tokens": 2**53}),
+    "usage a list": answered(NOUL, usage=[1]),
+    "usage as text": answered(NOUL, usage="5"),
+    "empty": "",
+    "not JSON": "synthetic",
+    "cut off": json.dumps(YES)[:-3],
+    "a list": "[]",
+    "null": "null",
+    "infinity": '{"answers": {"result": {"type": "noul", "noul": 1}}, "more": Infinity}',
+    "a number that is none": '{"answers": {"result": {"type": "noul", "noul": NaN}}}',
+}
+
+
+@pytest.mark.parametrize("reply", REPLIES.values(), ids=REPLIES)
+def test_a_reply_means_the_same_as_on_the_normal_path(addresses, discovery_inputs, reply):
+    for name in NAMES:
+        for stand_in in addresses.values():
+            stand_in.reply = reply
+        normal = outcome(addresses, "default", name, discovery_inputs)
+        assert outcome(addresses, "us", name, discovery_inputs) == normal
+    assert len(addresses["default"].requests) == len(addresses["us"].requests) == 4
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 408, 409, 422, 429, 500, 502, 503, 529])
+def test_a_refusal_means_the_same_as_on_the_normal_path(addresses, discovery_inputs, status):
+    for stand_in in addresses.values():
+        stand_in.status, stand_in.reply = status, "repeat"
+    normal = outcome(addresses, "default", FIXED, discovery_inputs)
+    assert normal[0][0] == "provider judgment failed"
+    assert outcome(addresses, "us", FIXED, discovery_inputs) == normal
+    # One request for each call: nothing is tried again.
+    assert len(addresses["us"].requests) == 2
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"enabled": False},
+        {"cloud_allowed": False},
+        {"max_calls": 0},
+        {"max_input_tokens": 10},
+        {"token_counter_revision": "other"},
+        {"model_revision": "jev-1.14.0"},
+        {"function_revision": "JudgeCandidate-v1"},
+        {"spending_ceiling": {"amount": "1", "currency": "USD"}},
+    ],
+)
+def test_bounds_and_authority_refuse_alike(addresses, change):
+    refusals = []
+    for address in ("default", "us"):
+        adapter = JevAdapter(policy() | change, jev_address=address)
+        with pytest.raises(ContractError) as refused:
+            adapter.judge("synthetic", (CANDIDATE,), time.monotonic() + 30)
+        refusals.append(str(refused.value))
+    assert refusals[0] == refusals[1]
+    assert not any(stand_in.requests for stand_in in addresses.values())
+
+
+# Nowhere else, one attempt, and an end
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("status", range(300, 309))
+def test_a_redirect_is_a_failure_and_sends_nothing_on(
+    us, addresses, discovery_inputs, status, name
+):
+    us.status = status
+    for target in (addresses["elsewhere"], addresses["default"], us):
+        us.requests.clear()
+        us.headers = {"Location": target.url + "/systemone"}
+        with pytest.raises(ContractError, match="^provider judgment failed$"):
+            judge(name)
+        assert observe(discovery_inputs, name)["judgments"] == {}
+        assert len(us.requests) == 2
+
+
+@pytest.mark.parametrize("mode", ["drop", "refused"])
+def test_a_failure_tries_nothing_else(tmp_path, us, discovery_inputs, monkeypatch, mode):
+    us.mode = mode
+    if mode == "refused":
+        with socket.create_server(("127.0.0.1", 0)) as closed:
+            port = closed.getsockname()[1]
+        monkeypatch.setattr(jev, "JEV_US_BASE_URL", f"http://127.0.0.1:{port}/v1")
+    app = Application(SQLiteStorage(tmp_path / "route.db"))
+    assert app.route(route_inputs(FIXED))["status"] != "ready"
+    assert len(us.requests) == (1 if mode == "drop" else 0)
+    with pytest.raises(ContractError) as failed:
+        judge(FIXED)
+    assert str(failed.value.__cause__) == "NetworkFailure"
+
+
+def test_a_proxy_of_the_environment_is_not_used(us, addresses, monkeypatch):
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.setenv(name, addresses["elsewhere"].url)
+        monkeypatch.setenv(name.lower(), addresses["elsewhere"].url)
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    judge(FIXED)
+    assert len(us.requests) == 1
+
+
+def test_a_certificate_that_is_not_trusted_ends_the_call(us, tmp_path, monkeypatch):
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1")])
+    now = datetime.datetime.now(datetime.UTC)
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - datetime.timedelta(days=1))
+        .not_valid_after(now + datetime.timedelta(days=1))
+        .add_extension(
+            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
+            critical=False,
+        )
+        .sign(key, hashes.SHA256())
+    )
+    pem = tmp_path / "stand-in.pem"
+    pem.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+        + certificate.public_bytes(serialization.Encoding.PEM)
+    )
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(pem)
+    secure = StandIn(context)
+    try:
+        port = secure.server.server_port
+        monkeypatch.setattr(jev, "JEV_US_BASE_URL", f"https://127.0.0.1:{port}/v1")
+        with pytest.raises(ContractError) as failed:
+            judge(FIXED)
+        assert str(failed.value.__cause__) == "NetworkFailure"
+        assert not secure.requests
+        # The stand-in does answer a client that trusts its certificate.
+        trusting = ssl.create_default_context(cafile=str(pem))
+        with (
+            socket.create_connection(("127.0.0.1", port), timeout=10) as plain,
+            trusting.wrap_socket(plain, server_hostname="127.0.0.1") as wrapped,
+        ):
+            wrapped.sendall(b"GET /v1/systemone HTTP/1.0\r\n\r\n")
+            assert b"200" in wrapped.recv(64)
+    finally:
+        secure.close()
+
+
+@pytest.fixture
+def processes(monkeypatch):
+    started, original = [], subprocess.Popen.__init__
+
+    def start(self, *args, **options):
+        started.append((self, repr((args, options))))
+        return original(self, *args, **options)
+
+    monkeypatch.setattr(subprocess.Popen, "__init__", start)
+    return started
+
+
+@pytest.mark.parametrize("mode", ["hold", "trickle"])
+@pytest.mark.parametrize("operation", ["routing", "discovery"])
+def test_a_time_limit_ends_the_call_and_its_process(
+    us, discovery_inputs, processes, operation, mode
+):
+    judge(FIXED)
+    us.requests.clear()
+    us.mode = mode
+    start = time.monotonic()
+    if operation == "routing":
+        with pytest.raises(ContractError) as failed:
+            judge(FIXED, seconds=2)
+        assert str(failed.value.__cause__) == "Timeout"
+    else:
+        assert observe(discovery_inputs, FIXED, seconds=2)["judgments"] == {}
+    assert time.monotonic() - start < ENDED
+    assert len(us.requests) == 1
+    assert len(processes) == 2 and all(process.poll() is not None for process, _ in processes)
+
+
+def test_the_process_ends_itself_when_its_parent_is_killed(us):
+    # The stand-in writes until its client is gone, so it sees the end of the process.
+    us.mode = "trickle"
+    program = (
+        "import sys, time\n"
+        "from jevdrill.integrations import jev\n"
+        "jev.JEV_US_BASE_URL = sys.argv[1]\n"
+        "jev._send_us('{}', time.monotonic() + 3)\n"
+    )
+    parent = subprocess.Popen([sys.executable, "-c", program, us.url])
+    try:
+        # Only its start may be slow; the 3 seconds are counted from the call.
+        deadline = time.monotonic() + HOLD
+        while not us.requests and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert len(us.requests) == 1
+    finally:
+        parent.kill()
+        parent.wait()
+    assert us.left.wait(ENDED)
+
+
+def test_the_process_ends_itself_at_the_time_limit(us):
+    us.mode = "trickle"
+    port = us.server.server_port
+    request = {"host": "127.0.0.1", "port": port, "secure": False, "path": "/v1/systemone"}
+    process = subprocess.Popen(
+        [sys.executable, "-I", "-S", "-c", jev.JEV_HTTP],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        sent = json.dumps(request | {"timeout": 2, "body": "{}", "key": KEY}).encode()
+        assert process.communicate(sent, timeout=ENDED) == (b"", b"")
+        assert process.returncode == 1 and len(us.requests) == 1
+    finally:
+        process.kill()
+        process.wait()
+
+
+@pytest.mark.parametrize("executable", [None, ""])
+def test_no_python_to_start_is_a_refusal(us, discovery_inputs, processes, monkeypatch, executable):
+    monkeypatch.setattr(jev.sys, "executable", executable)
+    with pytest.raises(ContractError, match="^provider judgment failed$") as failed:
+        judge(FIXED)
+    assert str(failed.value.__cause__) == "sys.executable is not set"
+    record = observe(discovery_inputs, FIXED)
+    assert record["judgments"] == {} and record["measurements"] == []
+    assert not processes and not us.requests
+
+
+def test_an_interrupt_ends_the_process(us, processes, monkeypatch):
+    def interrupt(self, *args, **options):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(subprocess.Popen, "communicate", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        judge(FIXED)
+    ((process, _),) = processes
+    assert process.wait(10) is not None
+
+
+def test_a_reply_is_read_up_to_a_bound(us):
+    text = json.dumps(YES)
+    us.reply = text + " " * (65536 - len(text))
+    assert judge(FIXED)["judgments"] == {"a": True}
+    us.reply += " "
+    with pytest.raises(ContractError, match="^provider judgment failed$"):
+        judge(FIXED)
+
+
+# The credential
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize(
+    "reply, mode, kind",
+    [
+        ({"status": 401, "reply": "repeat"}, "answer", "InvalidRequest"),
+        ({"status": 429, "reply": "repeat"}, "answer", "RateLimited"),
+        ({"status": 500, "reply": "repeat"}, "answer", "NetworkFailure"),
+        ({"status": 307, "reply": "repeat"}, "answer", "InvalidRequest"),
+        ({"reply": REPLY + " is not JSON"}, "answer", "InvalidResponse"),
+        ({"reply": answered({"type": "noul", "noul": REPLY})}, "answer", "DecodeError"),
+        ({"reply": REPLY}, "trickle", "Timeout"),
+    ],
+    ids=["401", "429", "500", "307", "not JSON", "wrong type", "time limit in the reply"],
+)
+def test_a_failure_names_its_kind_and_keeps_nothing_of_the_reply(
+    us, capfd, name, reply, mode, kind
+):
+    judge(name)
+    vars(us).update(reply, mode=mode)
+    events = []
+    with pytest.raises(ContractError, match="^provider judgment failed$") as failed:
+        judge(name, seconds=2 if mode == "trickle" else 30, on_event=events.append)
+    error = failed.value
+    printed = "".join(traceback.format_exception(error))
+    output = capfd.readouterr()
+    for sentinel in (REPLY, KEY):
+        assert sentinel not in printed + output.out + output.err
+        assert sentinel not in reachable(error)
+        assert sentinel not in "".join(repr(event) for event in events)
+    assert str(error.__cause__) == kind
+
+
+def test_an_error_of_the_host_keeps_nothing_of_the_reply(us):
+    us.reply = answered(NOUL, more=REPLY)
+
+    def refuse(event):
+        raise RuntimeError("host")
+
+    with pytest.raises(RuntimeError, match="^host$") as failed:
+        judge(FIXED, on_event=refuse)
+    assert REPLY not in reachable(failed.value) and KEY not in reachable(failed.value)
+
+
+@pytest.mark.usefixtures("still_clock")
+@pytest.mark.parametrize("status", [200, 401])
+def test_the_credential_reaches_no_record_file_log_or_process(
+    tmp_path, us, discovery_inputs, processes, caplog, capfd, status
+):
+    us.status = status
+    if status != 200:
+        us.reply = "repeat"
+    caplog.set_level(logging.DEBUG)
+    app = Application(SQLiteStorage(tmp_path / "route.db"))
+    value = route_inputs(FIXED)
+    value["settings_layers"] = [{"source": "request", "values": {"retain_raw_tasks": True}}]
+    responses = [app.route(value), app.discover(discovery_inputs)]
+    assert (responses[0]["status"] == "ready") is (status == 200)
+    assert len(us.requests) >= 2
+    assert all(KEY in headers["Authorization"] for _, _, headers, _ in us.requests)
+    output = capfd.readouterr()
+    assert KEY not in json.dumps(responses) + output.out + output.err + caplog.text
+    # It goes to the process by its standard input, and is in no argument or variable of it.
+    assert len(processes) == len(us.requests)
+    assert KEY not in "".join(text for _, text in processes)
+    files = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert tmp_path / "route.db" in files
+    assert not [path for path in files if KEY.encode() in path.read_bytes()]
+
+
+def test_the_credential_is_in_no_digest_and_not_kept_by_an_adapter(tmp_path, us, monkeypatch):
+    app = Application(SQLiteStorage(tmp_path / "route.db"))
+    original = app.route(route_inputs(FIXED, "one"))
+    adapter = JevAdapter(policy() | {"model_revision": FIXED})
+    adapter.judge("synthetic", (CANDIDATE,), time.monotonic() + 30)
+    assert KEY not in repr(vars(adapter))
+    monkeypatch.setenv("TYPESAFE_API_KEY", "ANOTHER-SYNTHETIC-KEY")
+    again = app.route(route_inputs(FIXED, "two"))
+    assert again["details"]["reused_decision_id"] == original["details"]["routing_decision_id"]
+    adapter.judge("synthetic", (CANDIDATE,), time.monotonic() + 30)
+    assert [KEY in headers["Authorization"] for _, _, headers, _ in us.requests] == [
+        True,
+        True,
+        False,
+    ]
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("key", [None, "", " \t", "SYNTHETIC\nKEY"])
+def test_a_missing_or_unusable_credential_sends_nothing(
+    us, discovery_inputs, monkeypatch, capfd, name, key
+):
+    if key is None:
+        monkeypatch.delenv("TYPESAFE_API_KEY")
+    else:
+        monkeypatch.setenv("TYPESAFE_API_KEY", key)
+    with pytest.raises(ContractError, match="^provider judgment failed$"):
+        judge(name)
+    record = observe(discovery_inputs, name)
+    assert record["judgments"] == {} and record["measurements"] == []
+    assert not us.requests
+    assert "SYNTHETIC" not in "".join(capfd.readouterr())

@@ -9,6 +9,7 @@ import time
 import traceback
 import uuid
 from http.server import BaseHTTPRequestHandler
+from pathlib import Path
 
 import pytest
 from baml_bridge.errors import BamlError
@@ -558,7 +559,7 @@ def test_cancelling_the_fixed_call_ends_it(provider, function):
 
 
 def reachable(error):
-    """Text of an error, its causes and the local values its tracebacks keep alive."""
+    """Text of an error, its causes and the local values that frames outside the tests keep."""
     text, seen, waiting = [], set(), [error]
     while waiting:
         item = waiting.pop()
@@ -569,7 +570,7 @@ def reachable(error):
         text += [str(item), repr(item), repr(vars(item))]
         trace = item.__traceback__
         while trace is not None:
-            if trace.tb_frame.f_globals.get("__name__") != __name__:
+            if "tests" not in Path(trace.tb_frame.f_code.co_filename).parts:
                 text.append(repr(trace.tb_frame.f_locals))
             trace = trace.tb_next
     return "\n".join(text)
