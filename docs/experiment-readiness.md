@@ -111,7 +111,7 @@ The 14, with what the verdict's `needs` gives for each, quoted:
 | `EC-EXPERIMENT-4/unsuitable-controls-expose-always-admit-and-all-default` | an owner input: a study authority, and the Q-12 and Q-13 tolerances |
 | `scope/no-retry-or-fallback/fallback` | a test that does not exist: none observes another endpoint |
 
-Nine of the 14 name an owner input, two the host integration and three a test that does not exist. Naming an input is not a request: the plan lists its owner inputs and asks for none. No study is authorized or able to run from `main`. The plan's SL-26 prepares one, of Jev's choices alone, which would cover none of these clauses.
+Nine of the 14 name an owner input, two the host integration and three a test that does not exist. Naming an input is not a request: the plan lists its owner inputs and asks for none. No study that could cover one of them is authorized or able to run from `main`. One run of a smaller study, of Jev's choices alone, was approved on 2026-12-29 (the plan's SL-26); it covers none of these clauses.
 
 Since that commit one of the 14 has been given controls: `scope/no-retry-or-fallback/fallback` is bound to two tests (by the pull request that adds this paragraph), and `coverage.json` on `main` holds 46 clauses `covered`, 13 `not_covered` and one `deferred`. Run 47320024141, made after that, lists the other 13 under `not_covered` ([Later runs](#later-runs)), and the gate stays blocked as before. A control bound to a clause is not a result.
 
