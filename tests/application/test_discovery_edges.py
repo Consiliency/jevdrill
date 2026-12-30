@@ -13,8 +13,9 @@ from tests.application.test_route_integration import inputs, policy
 
 
 def test_a_same_key_retry_during_a_running_discovery_gives_both_calls_the_committed_result(
-    tmp_path, discovery_inputs, discovery_observer
+    tmp_path, grouped_discovery_inputs, discovery_observer
 ):
+    discovery_inputs = grouped_discovery_inputs
     discovery_inputs["work_objective_text"] = "objective with no alias, so several rounds run"
     first = Application(
         SQLiteStorage(tmp_path / "route.db"), discovery_judgments=discovery_observer
