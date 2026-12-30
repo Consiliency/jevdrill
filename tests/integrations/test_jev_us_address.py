@@ -2,6 +2,7 @@
 loopback stand-ins only."""
 
 import datetime
+import hashlib
 import ipaddress
 import json
 import logging
@@ -193,6 +194,28 @@ def ask_baml(discovery_inputs, addresses, operation, name, on_event=None):
         "discovery": sdk.MockObserveDiscoveryOption_sync,
     }[operation]
     return call(task, offered, 30_000, on_event)
+
+
+@pytest.mark.usefixtures("still_clock")
+@pytest.mark.parametrize("usable", [True, False])
+def test_a_host_may_replace_the_functions_of_the_normal_address(
+    tmp_path, addresses, discovery_inputs, monkeypatch, usable
+):
+    """A host's test puts BAML's loopback functions in the place of these two names."""
+    monkeypatch.setattr(jev, "JudgeCandidate", sdk.MockObserveCandidate_sync)
+    monkeypatch.setattr(jev, "ObserveDiscoveryOption", sdk.MockObserveDiscoveryOption_sync)
+    if not usable:
+        monkeypatch.setenv("JEVDRILL_TEST_URL", "")
+    app = Application(SQLiteStorage(tmp_path / "route.db"))
+    routed = app.route(route_inputs("jev-latest"))["status"]
+    found = app.discover(discovery_inputs)["status"]
+    if usable:
+        assert (routed, found) == ("ready", "selected_guidance")
+        assert len(addresses["baml"].requests) > 1
+    else:
+        assert (routed, found) == ("routing_failed", "discovery_failed")
+        assert not addresses["baml"].requests
+    assert not addresses["default"].requests and not addresses["us"].requests
 
 
 def test_the_us_address_is_the_documented_one():
@@ -661,53 +684,125 @@ def test_a_proxy_of_the_environment_is_not_used(addresses, monkeypatch, address)
     assert len(addresses[address].requests) == 2 and not addresses["elsewhere"].requests
 
 
-def test_a_certificate_that_is_not_trusted_ends_the_call(us, tmp_path, monkeypatch):
-    key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1")])
-    now = datetime.datetime.now(datetime.UTC)
-    certificate = (
-        x509.CertificateBuilder()
-        .subject_name(name)
-        .issuer_name(name)
-        .public_key(key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now - datetime.timedelta(days=1))
-        .not_valid_after(now + datetime.timedelta(days=1))
-        .add_extension(
-            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
-            critical=False,
+@pytest.fixture
+def private_ca(tmp_path, monkeypatch):
+    """Both addresses are one stand-in, whose certificate comes from an authority of our own."""
+
+    def certify(name, issuer, public_key, key, *extensions):
+        now = datetime.datetime.now(datetime.UTC)
+        builder = (
+            x509.CertificateBuilder()
+            .subject_name(name)
+            .issuer_name(issuer)
+            .public_key(public_key)
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(days=1))
+            .not_valid_after(now + datetime.timedelta(days=1))
         )
-        .sign(key, hashes.SHA256())
+        for extension, critical in extensions:
+            builder = builder.add_extension(extension, critical)
+        return builder.sign(key, hashes.SHA256()).public_bytes(serialization.Encoding.PEM)
+
+    key, own = (ec.generate_private_key(ec.SECP256R1()) for _ in range(2))
+    issuer, name = (
+        x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, text)])
+        for text in ("synthetic authority", "127.0.0.1")
     )
-    pem = tmp_path / "stand-in.pem"
-    pem.write_bytes(
-        key.private_bytes(
+    usage = dict.fromkeys(
+        [
+            "digital_signature",
+            "content_commitment",
+            "key_encipherment",
+            "data_encipherment",
+            "key_agreement",
+            "crl_sign",
+            "encipher_only",
+            "decipher_only",
+        ],
+        False,
+    )
+    authority = certify(
+        issuer,
+        issuer,
+        key.public_key(),
+        key,
+        (x509.BasicConstraints(ca=True, path_length=None), True),
+        (x509.KeyUsage(key_cert_sign=True, **usage), True),
+        (x509.SubjectKeyIdentifier.from_public_key(key.public_key()), False),
+    )
+    certificate = certify(
+        name,
+        issuer,
+        own.public_key(),
+        key,
+        (
+            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
+            False,
+        ),
+        (x509.AuthorityKeyIdentifier.from_issuer_public_key(key.public_key()), False),
+    )
+    server = tmp_path / "server.pem"
+    server.write_bytes(
+        own.private_bytes(
             serialization.Encoding.PEM,
             serialization.PrivateFormat.PKCS8,
             serialization.NoEncryption(),
         )
-        + certificate.public_bytes(serialization.Encoding.PEM)
+        + certificate
     )
+    (tmp_path / "authority.pem").write_bytes(authority)
+    # OpenSSL finds an authority in a directory by a hash of its name, here without the outer tag.
+    digest = hashlib.sha1(issuer.public_bytes()[2:], usedforsecurity=False).digest()
+    directory = tmp_path / "authorities"
+    directory.mkdir()
+    (directory / f"{int.from_bytes(digest[:4], 'little'):08x}.0").write_bytes(authority)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(pem)
+    context.load_cert_chain(server)
     secure = StandIn(context)
-    try:
-        port = secure.server.server_port
-        monkeypatch.setattr(jev, "JEV_US_BASE_URL", f"https://127.0.0.1:{port}/v1")
-        with pytest.raises(ContractError) as failed:
-            judge(FIXED)
-        assert str(failed.value.__cause__) == "NetworkFailure"
-        assert not secure.requests
-        # The stand-in does answer a client that trusts its certificate.
-        trusting = ssl.create_default_context(cafile=str(pem))
-        with (
-            socket.create_connection(("127.0.0.1", port), timeout=10) as plain,
-            trusting.wrap_socket(plain, server_hostname="127.0.0.1") as wrapped,
-        ):
-            wrapped.sendall(b"GET /v1/systemone HTTP/1.0\r\n\r\n")
-            assert b"200" in wrapped.recv(64)
-    finally:
-        secure.close()
+    for constant in ("JEV_BASE_URL", "JEV_US_BASE_URL"):
+        monkeypatch.setattr(jev, constant, secure.url.replace("http:", "https:"))
+    for variable in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("TYPESAFE_API_KEY", KEY)
+    monkeypatch.delenv(SETTING, raising=False)
+    trusted = {"SSL_CERT_FILE": tmp_path / "authority.pem", "SSL_CERT_DIR": directory}
+    yield secure, trusted
+    secure.close()
+
+
+@pytest.mark.parametrize("address", ["default", "us"])
+def test_a_certificate_that_is_not_trusted_ends_the_call(private_ca, address):
+    secure, _ = private_ca
+    with pytest.raises(ContractError) as failed:
+        judge(FIXED, jev_address=address)
+    assert str(failed.value.__cause__) == "NetworkFailure"
+    assert not secure.requests
+
+
+@pytest.mark.parametrize("address", ["default", "us"])
+@pytest.mark.parametrize("variable", ["SSL_CERT_FILE", "SSL_CERT_DIR"])
+def test_an_authority_that_the_environment_names_is_trusted(
+    private_ca, discovery_inputs, monkeypatch, address, variable
+):
+    secure, trusted = private_ca
+    monkeypatch.setenv(variable, str(trusted[variable]))
+    for name in NAMES:
+        assert judge(name, jev_address=address)["judgments"] == {"a": True}
+        record = observe(discovery_inputs, name, jev_address=address)
+        assert list(record["judgments"].values()) == [True]
+    assert len(secure.requests) == 4
+
+
+@pytest.mark.parametrize("address", ["default", "us"])
+def test_the_process_gets_no_other_variable(addresses, processes, monkeypatch, address):
+    monkeypatch.setenv("SSL_CERT_FILE", "FILE-SENTINEL")
+    monkeypatch.setenv("SSL_CERT_DIR", "DIRECTORY-SENTINEL")
+    for variable in ("SSLKEYLOGFILE", "HTTPS_PROXY", "OPENSSL_CONF", "PYTHONPATH", "ANY_OTHER"):
+        monkeypatch.setenv(variable, "OTHER-SENTINEL")
+    judge(FIXED, jev_address=address)
+    ((_, _, environment),) = processes
+    environment.pop("SYSTEMROOT", None)  # Windows needs this one to start a program.
+    assert environment == {"SSL_CERT_FILE": "FILE-SENTINEL", "SSL_CERT_DIR": "DIRECTORY-SENTINEL"}
 
 
 @pytest.fixture
@@ -715,7 +810,7 @@ def processes(monkeypatch):
     started, original = [], subprocess.Popen.__init__
 
     def start(self, *args, **options):
-        started.append((self, repr((args, options))))
+        started.append((self, repr((args, options)), dict(options.get("env") or {})))
         return original(self, *args, **options)
 
     monkeypatch.setattr(subprocess.Popen, "__init__", start)
@@ -739,7 +834,7 @@ def test_a_time_limit_ends_the_call_and_its_process(
         assert observe(discovery_inputs, FIXED, seconds=2)["judgments"] == {}
     assert time.monotonic() - start < ENDED
     assert len(us.requests) == 1
-    assert len(processes) == 2 and all(process.poll() is not None for process, _ in processes)
+    assert len(processes) == 2 and all(process.poll() is not None for process, _, _ in processes)
 
 
 def test_the_process_ends_itself_when_its_parent_is_killed(us):
@@ -800,7 +895,7 @@ def test_an_interrupt_ends_the_process(us, processes, monkeypatch):
     monkeypatch.setattr(subprocess.Popen, "communicate", interrupt)
     with pytest.raises(KeyboardInterrupt):
         judge(FIXED)
-    ((process, _),) = processes
+    ((process, _, _),) = processes
     assert process.wait(10) is not None
 
 
@@ -879,7 +974,7 @@ def test_the_credential_reaches_no_record_file_log_or_process(
     assert KEY not in json.dumps(responses) + output.out + output.err + caplog.text
     # It goes to the process by its standard input, and is in no argument or variable of it.
     assert len(processes) == len(us.requests)
-    assert KEY not in "".join(text for _, text in processes)
+    assert KEY not in "".join(text for _, text, _ in processes)
     files = [path for path in tmp_path.rglob("*") if path.is_file()]
     assert tmp_path / "route.db" in files
     assert not [path for path in files if KEY.encode() in path.read_bytes()]

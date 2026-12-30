@@ -125,8 +125,10 @@ to a suitable resource within the limit, and by option ID that resource comes la
 limit reaches. That takes a limit that allows several questions but not all of them, and it
 is rare. With answers of about 285 ms, 8 questions take about 3 of the 5 seconds (calculated).
 
-`ObserveDiscoveryOption-v1` uses the pinned observation patch independently of
-`JudgeCandidate-v2`. Provider submission for discovery contains checked authorized objective,
+`ObserveDiscoveryOption-v1` and `JudgeCandidate-v2` are independent of each other. The adapter
+sends the requests of both itself; the generated functions build the request and decode the
+answer ([how a request is sent](route-readiness.md)). Provider submission for discovery
+contains checked authorized objective,
 context, question level/digest, option ID and compact description or explicit
 unknown. Instruction bodies, source/rights records and arbitrary catalog fields
 stay local. The durable ledger reserves each call and conservative input bound

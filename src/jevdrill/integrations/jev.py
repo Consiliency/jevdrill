@@ -34,8 +34,10 @@ JEV_US_BASE_URL = "https://api.us.typesafe.ai/v1"
 JEV_US_PRICE = Decimal("1.1")  # times the normal price, read on 2026-12-29
 JEV_ADDRESS_SETTING = "JEVDRILL_JEV_ADDRESS"
 JEV_ADDRESS_REFUSAL = JEV_ADDRESS_SETTING + " must be one of default and us"
+# Where OpenSSL looks for trusted authorities, for a network with an authority of its own.
+JEV_CERTIFICATES = ("SSL_CERT_FILE", "SSL_CERT_DIR")
 # One request in a process of its own. Its parent ends it at the time limit, and its timer does so
-# when the parent is gone. It follows no redirect, reads no proxy setting and checks certificates.
+# when the parent is gone. It follows no redirect, gets no proxy setting and checks certificates.
 # A status other than 200 is a failure, and is then all that it writes.
 JEV_HTTP = """
 import http.client,json,os,ssl,sys,threading
@@ -150,13 +152,16 @@ def _send(address: str, body: str, ends: float) -> tuple[str | None, bytes]:
     url = urlsplit(address)
     if monotonic() >= ends:
         return "Timeout", b""
+    environment = {name: os.environ[name] for name in JEV_CERTIFICATES if os.environ.get(name)}
+    if sys.platform == "win32":
+        environment["SYSTEMROOT"] = os.environ.get("SYSTEMROOT", "")
     try:
         process = subprocess.Popen(
             [sys.executable, "-I", "-S", "-c", JEV_HTTP],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            env={"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")} if sys.platform == "win32" else {},
+            env=environment,
         )
     except OSError:
         return "NetworkFailure", b""
@@ -257,6 +262,21 @@ def _call(
     if kind is not None:
         raise _CallFailed(kind)
     return answer
+
+
+# The calls of `jev-latest` at the normal address go through these two names, because the tests of
+# a host put BAML's loopback functions in their place. Without the names nothing would stop such a
+# test from sending to the provider.
+def JudgeCandidate(
+    task: str, offered: str, remaining: int, on_event: Callable[[object], None]
+) -> bool:
+    return _call(JEV_BASE_URL, _task_request, task, offered, JEV_LATEST, remaining, on_event)
+
+
+def ObserveDiscoveryOption(
+    task: str, offered: str, remaining: int, on_event: Callable[[object], None]
+) -> bool:
+    return _call(JEV_BASE_URL, _option_request, task, offered, JEV_LATEST, remaining, on_event)
 
 
 class _NamesVersion:
@@ -406,15 +426,18 @@ class JevAdapter(_NamesVersion):
             offered = json.dumps(dict(row), sort_keys=True)
             failure = None
             try:
-                result = _call(
-                    self._address(),
-                    _task_request,
-                    task,
-                    offered,
-                    policy["model_revision"],
-                    remaining,
-                    observe,
-                )
+                if policy["model_revision"] == JEV_LATEST and not self._uses_us():
+                    result = JudgeCandidate(task, offered, remaining, on_event=observe)
+                else:
+                    result = _call(
+                        self._address(),
+                        _task_request,
+                        task,
+                        offered,
+                        policy["model_revision"],
+                        remaining,
+                        observe,
+                    )
             except _CallFailed as error:
                 failure = error
             except BamlError as error:
@@ -555,15 +578,18 @@ class DiscoveryJevAdapter(_NamesVersion):
                     self.on_event(event)
 
         try:
-            answer = _call(
-                self._address(),
-                _option_request,
-                task,
-                offered,
-                self.policy["model_revision"],
-                remaining,
-                observe,
-            )
+            if self.policy["model_revision"] == JEV_LATEST and not self._uses_us():
+                answer = ObserveDiscoveryOption(task, offered, remaining, observe)
+            else:
+                answer = _call(
+                    self._address(),
+                    _option_request,
+                    task,
+                    offered,
+                    self.policy["model_revision"],
+                    remaining,
+                    observe,
+                )
         except BamlError, _CallFailed:
             answer = None
         if answer is not None and type(answer) is not bool:
