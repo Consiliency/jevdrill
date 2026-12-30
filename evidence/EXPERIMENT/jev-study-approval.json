@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "kind": "jev_only_study",
+  "study_id": "jev-choices-20261229",
+  "authorization_revision": "owner-approval-20261229",
+  "source_digest": "d54f417108d4fddc61978a83abc4337e88532ab5c764e885b638bd791677c679",
+  "protocol_digest": "b7bf60057cf3861ec285c22ba859b0f8081651c28b30d450fcf11e491c302bb6",
+  "starts_at": "2026-12-30T00:00:00Z",
+  "expires_at": "2027-01-08T00:00:00Z",
+  "judgment": {
+    "model": "jev-1.16.0",
+    "context_tokens": 65536,
+    "input_rate": "0.042",
+    "output_rate": "0",
+    "rate_revision": "typesafe-models-page-20261229",
+    "max_calls": 300,
+    "spend_microusd": 1000000
+  },
+  "candidates": {
+    "rate_revision": "openai-pricing-page-20261229",
+    "context_tokens": 272000,
+    "output_tokens": 4096,
+    "fixed_default": {
+      "model": "gpt-6.1-terra",
+      "input_rate": "1.00",
+      "output_rate": "5.00",
+      "completion_time_ms": 10000
+    },
+    "cheapest": {
+      "model": "gpt-6-luna",
+      "input_rate": "0.10",
+      "output_rate": "0.50",
+      "completion_time_ms": 30000
+    }
+  },
+  "pass_marks": {
+    "minimum_accepted_tasks": 10,
+    "maximum_unneeded_tasks": 1
+  },
+  "owner_public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKkilr54B1pW80mfJgci4AnpldHiL6UE8B8dB2qQ7SGB"
+}
