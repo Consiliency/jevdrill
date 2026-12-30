@@ -508,7 +508,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-23 — A page on what is any host's and what is JEV Drill's own (on `main`, by the pull request that adds these words; its text approved by the owner before it was pushed); Depends on: SL-22, the owner's approval; Blocks: (none); Parallel-safe: no
 - SL-24 — The readiness check's `docker info` timed in the runtime job before the proof (on `main`, by the pull request that adds these words; not yet run); Depends on: SL-10; Blocks: (none); Parallel-safe: no
 - SL-25 — A reason of its own for a readiness check whose `docker info` ran out of time (on `main`, by the pull request that adds these words; its identifier and its paragraph approved by the owner before either was on a branch); Depends on: SL-11, SL-24, the owner's approval; Blocks: (none); Parallel-safe: no
-- SL-26 — Preparation of a study of Jev's choices alone (both parts on `main`, the second, the study mode; one run of it approved by the owner on 2026-12-29); Depends on: SL-1b, the owner's decision of 2026-12-29; Blocks: (none); Parallel-safe: no
+- SL-26 — Preparation of a study of Jev's choices alone (both parts on `main`, the second, the study mode; run once, on 2026-12-30, and failed); Depends on: SL-1b, the owner's decision of 2026-12-29; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -1666,10 +1666,17 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - **The approval.** On 2026-12-29 the owner approved one run, until 2027-01-08
   (UTC), with at most 300 calls to `jev-1.16.0` and 1.00 USD, ended by one failed
   call; a repeat needs a new yes. `evidence/EXPERIMENT/jev-study-approval.json`
-  holds it, outside the source digest that it names. The script takes the file
-  only as the checkout's commit holds it. A test compares its values with the
-  owner's, and no test can run it. Once the run is recorded and checked, a
-  further pull request takes the file out.
+  held it, outside the source digest that it named. The script takes such a file
+  only as the checkout's commit holds it, and no test can run a study. The
+  approval is used up and the file is removed: `--run` and `--check` refuse
+  again.
+- **The run, and its result: failed.** On 2026-12-30 the study ran once, with
+  144 calls and none failed. Discovery selected accepted guidance for 0 of 12
+  tasks (at least 10 needed) and unneeded guidance for 12 (at most 1 allowed).
+  `docs/jev-study-result.md` says why, what it cost and what it does not show;
+  `evidence/EXPERIMENT/jev-choices-20261229/` holds the signed result alone, and
+  the calls and raw decisions are not published. This lane changes nothing in
+  how the product selects.
 - **The product's 5 seconds, and the second try.** The product alone has 5
   seconds for a discovery. Measured on 2026-12-29 with a stand-in, at 285 ms for
   each answer, about October's speed, and at 400 ms: before the direct
@@ -1697,8 +1704,11 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   reservation rule, quality marks and critical failures are not built.
 - **What a result of this study would not show:** the quality of any answer,
   since none is bought; any clause of EC-EXPERIMENT-4, each of which stays not
-  covered; or a benefit. The signature shows who vouched for the record. It
-  does not show that the provider was called, or what it answered.
+  covered; or a benefit. The signature shows that the holder of the approval's
+  key vouched for the record. For this run that is the owner's agent, which
+  created and holds the key at the owner's request and signed after the owner
+  had seen the result and agreed. It is no independent proof of who signed, that
+  the provider was called, or what it answered.
 
 ## Verification
 
@@ -1799,7 +1809,8 @@ never committed.
 - Any criterion verified or gate produced; IF-0-EXPERIMENT-1 before LEARN
   evidence exists (`specs/phase-plans-v1.md:350`).
 - Anything on the strength of the September or October records.
-- That a study is authorized or able to run. SL-26 prepares one.
+- That a study is authorized or able to run. SL-26's ran once and failed, and
+  its approval is used up.
 - Any empirical result, calibrated tolerance or model quality.
 - That the offline report or any synthetic or simulated evidence satisfies a
   criterion, the suite or the phase.
@@ -1828,7 +1839,7 @@ never committed.
 | Item | Disposition |
 | --- | --- |
 | Consiliency/jevdrill#77 | Its tests fixed by SL-1b's first lane (the pull request that changes this row) |
-| Consiliency/jevdrill#78 | Its eight items built or stated by SL-1b's second lane, and more of what that lane left by its third (the pull request that changes this row). Every study record is refused until something proves that a provider wrote its receipts; how is the owner's to choose. What is left is listed under SL-1b and waits, with no lane: it is owed before a driver that can dispatch is added, and that needs a study authority, which does not exist. SL-26 prepares a study of Jev's choices alone, with its own approval, start time, times and signature; open |
+| Consiliency/jevdrill#78 | Its eight items built or stated by SL-1b's second lane, and more of what that lane left by its third (the pull request that changes this row). Every study record is refused until something proves that a provider wrote its receipts; how is the owner's to choose. What is left is listed under SL-1b and waits, with no lane: it is owed before a driver that can dispatch is added, and that needs a study authority, which does not exist. SL-26 prepared a study of Jev's choices alone, with its own approval, start time, times and signature; it ran once, on 2026-12-30, and failed; open |
 | Consiliency/jevdrill#79, #47, #188 | Fixed by SL-1a (Consiliency/jevdrill#199); closed |
 | Consiliency/jevdrill#80 | EC-EXPERIMENT-4's controls named afresh; declared change 4 |
 | Consiliency/jevdrill#50 | Stated limit; no row rests on the flag |
@@ -1866,7 +1877,8 @@ None is asked here; each blocks what it names.
   tolerances and every EC-EXPERIMENT-4 clause stay not covered.
 - **A study authority naming every number anew.** Without it every
   EC-EXPERIMENT-4 clause stays not covered and nothing calls a provider.
-  SL-26's study needs an approval of its own, which covers no such clause.
+  SL-26's study had an approval of its own, used up on 2026-12-30, which
+  covered no such clause.
 - **A private held-out set.** Without it EC-EXPERIMENT-3's blinded evaluation
   has no evidence and no quality or benefit claim is made.
 - **A promotion authority.** Without it no policy is promoted.
@@ -1912,8 +1924,7 @@ This plan starts no lane: each is cut on its own scope ruling.
 No edit to `specs/phase-plans-v1.md`,
 `plans/manifest.json` or `scripts/verify_route_phase.py` beyond the backlog's
 standing limits. Tests use synthetic stores and keys only. One study is
-prepared, by SL-26, and the owner approved one run of it on 2026-12-29; the full
-study would be added by amendment after the owner's authority.
+prepared, by SL-26, and ran once, on 2026-12-30; the full study would be added by amendment after the owner's authority.
 
 ## Spec Closeout Plan
 

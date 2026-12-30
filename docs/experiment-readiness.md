@@ -111,7 +111,7 @@ The 14, with what the verdict's `needs` gives for each, quoted:
 | `EC-EXPERIMENT-4/unsuitable-controls-expose-always-admit-and-all-default` | an owner input: a study authority, and the Q-12 and Q-13 tolerances |
 | `scope/no-retry-or-fallback/fallback` | a test that does not exist: none observes another endpoint |
 
-Nine of the 14 name an owner input, two the host integration and three a test that does not exist. Naming an input is not a request: the plan lists its owner inputs and asks for none. No study that could cover one of them is authorized or able to run from `main`. One run of a smaller study, of Jev's choices alone, was approved on 2026-12-29 (the plan's SL-26); it covers none of these clauses.
+Nine of the 14 name an owner input, two the host integration and three a test that does not exist. Naming an input is not a request: the plan lists its owner inputs and asks for none. No study that could cover one of them is authorized or able to run from `main`. A smaller study, of Jev's choices alone (the plan's SL-26), ran once on 2026-12-30 and failed ([result](jev-study-result.md)); it covers none of these clauses.
 
 Since that commit one of the 14 has been given controls: `scope/no-retry-or-fallback/fallback` is bound to two tests (by the pull request that adds this paragraph), and `coverage.json` on `main` holds 46 clauses `covered`, 13 `not_covered` and one `deferred`. Run 47320024141, made after that, lists the other 13 under `not_covered` ([Later runs](#later-runs)), and the gate stays blocked as before. A control bound to a clause is not a result.
 
@@ -210,7 +210,7 @@ Nothing of a run is committed. The repository is public, so a run's artifacts an
 
 - That any EXPERIMENT criterion is met, or that IF-0-EXPERIMENT-1 is produced or closed.
 - Anything for the 14 clauses not covered or for the deferred clause.
-- Any empirical result, tolerance, model quality, benefit or saving. No model and no provider was called, and no study exists.
+- Any empirical result, tolerance, model quality, benefit or saving. No model and no provider was called in this run, and no study is part of it.
 - That hosted runners can run the container, beyond this one run of one image on one runner.
 - That a host's first request is answered inside the probe's 2 seconds. In this run a first start took longer (Consiliency/jevdrill#250).
 - That the image holds what the product needs beyond what the eleven checks exercised.
