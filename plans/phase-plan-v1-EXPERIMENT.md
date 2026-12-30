@@ -1663,21 +1663,22 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   nothing, and refuses a record whose choices they do not give. An approval is
   used once in a checkout; nothing stops a copy of the tree from using it again.
 - **The product's 5 seconds, and the second try.** The product alone has 5
-  seconds for a discovery. In a stand-in run on 2026-12-29, with `src/` as at
-  commit `10edb2203` and 285 ms for each answer, about October's speed, 11 of
-  the 12 tasks did not complete in them. A version that asks other questions
-  needs another time. By the owner's
-  decision of 2026-12-29 the study starts such a discovery again with the
-  answers it already has, at most five times in all, and pays for no answered
-  question twice. The marks count the last attempt's selection, and the result
+  seconds for a discovery. Measured on 2026-12-29 with a stand-in, at 285 ms for
+  each answer, about October's speed, and at 400 ms: before the direct
+  questions, with `src/` as at commit `10edb2203`, 11 of the 12 tasks did not
+  complete in them, and the study made 225 calls; after them, with `src/` as at
+  commits `855d96fc7` and `d2db1bd4d` together, all 12 completed, and the study
+  made 102 calls. By the owner's decision of 2026-12-29 the study starts a
+  discovery that runs out of time again with the answers it already has, at most
+  five times in all, and pays for no answered question twice. The marks count the last attempt's selection, and the result
   says for each task and in total whether the first 5 seconds were enough. The
   second try shows what discovery selects when it may finish. It does not show
   that the product finishes in its own time, and this lane does not change that
   time.
 - **Jev's version, and how sure it was.** By the owner's decision of 2026-12-29
-  the study uses `jev-1.16.0` alone; the approval names it.
-  By the same day's decision each stored call holds the probability that Jev
-  returned, or that it is unknown and why: one more key in the stored JSON of
+  the study uses `jev-1.16.0` alone, and an approval that names another version
+  is refused. By the same day's decision each stored call holds the probability
+  that Jev returned, or that it is unknown and why: one more key in the stored JSON of
   this study's judge alone. The check refuses an answer that does not follow
   from it (yes from 0.5 on), and the result shows the probabilities for each
   task. No mark uses them.
