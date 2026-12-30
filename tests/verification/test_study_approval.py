@@ -60,7 +60,7 @@ def synthetic_approval():
         "starts_at": "2027-01-01T00:00:00Z",
         "expires_at": "2027-01-02T00:00:00Z",
         "judgment": {
-            "model": "jev-synthetic",
+            "model": "jev-1.16.0",
             "context_tokens": 1000,
             "input_rate": "0.5",
             "output_rate": "0",
@@ -145,6 +145,7 @@ CANDIDATES = "invalid description of the two models that routing chooses between
 CHEAPEST = "the cheapest model must be another one, at no higher price"
 MARKS = "invalid pass marks"
 LOOSER = "a limit or mark is looser than the owner's of 2026-12-29"
+VERSION = "the approval names another version of Jev than the owner's jev-1.16.0"
 TIMES = "invalid start or end: both in UTC, the start first"
 REVISION = "invalid approval revision or digest"
 STUDY = "invalid study id"
@@ -165,6 +166,10 @@ STUDY = "invalid study id"
         (("expires_at",), "2027-01-02T00:00:00+02:00", TIMES),
         (("expires_at",), None, TIMES),
         (("judgment", "model"), "", JUDGMENT),
+        (("judgment", "model"), "jev-1.13.0", VERSION),
+        (("judgment", "model"), "jev-1.16.1", VERSION),
+        (("judgment", "model"), "jev-latest", VERSION),
+        (("judgment", "model"), " jev-1.16.0", VERSION),
         (("judgment", "context_tokens"), 1000.0, JUDGMENT),
         (("judgment", "context_tokens"), True, JUDGMENT),
         (("judgment", "max_calls"), 769, LOOSER),

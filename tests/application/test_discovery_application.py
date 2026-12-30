@@ -304,8 +304,9 @@ def test_production_construction_empty_catalog_without_provider(tmp_path, discov
 
 
 def test_false_initial_category_recovers_useful_alternate_branch(
-    tmp_path, discovery_inputs, discovery_observer
+    tmp_path, grouped_discovery_inputs, discovery_observer
 ):
+    discovery_inputs = grouped_discovery_inputs
     discovery_inputs["work_objective_text"] = "Need beta expertise"
     discovery_inputs["limits"]["active_branch_width"] = 1
     discovery_observer.answer = lambda task, option: (

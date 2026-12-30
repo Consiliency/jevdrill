@@ -10,6 +10,9 @@ from typing import Any
 from .catalog import catalog_digest, retrieve
 from .contracts import ContractError, canonical_digest, parse_contract
 
+# Up to this many resources are asked about directly, without questions about their groups.
+DIRECT_RESOURCES = 8
+
 
 def reference(row: Mapping[str, Any]) -> dict[str, str]:
     return {key: row[key] for key in ("resource_id", "revision", "content_hash")}
@@ -91,12 +94,30 @@ def initial_state(inputs: Mapping[str, Any], limits: Mapping[str, Any]) -> dict[
     preferred = []
     deferred = []
     sequence = 0
+    width = limits["active_branch_width"]
+    resource_ids = sorted(key for key, row in nodes.items() if row["level"] == "resource")
+    askable = [key for key in resource_ids if nodes[key]["feasible"] is True]
+    if 0 < len(askable) <= min(DIRECT_RESOURCES, limits["max_candidates"]):
+        # Named resources first. Those without a usable description come last: they are not
+        # asked about, only recorded as unresolved.
+        named = [key for key in askable if key in shortcut]
+        others = [key for key in askable if key not in shortcut]
+        questions = [
+            group[start : start + width]
+            for group in (named, others)
+            for start in range(0, len(group), width)
+        ]
+        unknown = [key for key in resource_ids if nodes[key]["feasible"] is None]
+        for option_ids in [*questions, *([unknown] if unknown else [])]:
+            preferred.append({"option_ids": option_ids, "enqueue_sequence": sequence})
+            sequence += 1
+        shortcut, roots = [], set()
     if shortcut:
         preferred.append({"option_ids": sorted(shortcut), "enqueue_sequence": sequence})
         sequence += 1
     if roots:
         ordered = sorted(roots)
-        width = 0 if shortcut else limits["active_branch_width"]
+        width = 0 if shortcut else width
         if width:
             preferred.append({"option_ids": ordered[:width], "enqueue_sequence": sequence})
             sequence += 1

@@ -99,7 +99,10 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > Consiliency/jevdrill#78, one item under "Owner inputs", the paragraph after
 > them, two items under "This plan may not claim" and one sentence of
 > "Execution Notes" were added or changed by the pull request that adds this
-> clause, read by one seat (Claude Opus 5.6).
+> clause, read by one seat (Claude Opus 5.6); the lane index's line for SL-26,
+> SL-26's item, the lines cited for the driver's two credentials and one
+> sentence after the "Owner inputs" were changed again by the pull request that
+> adds this clause, read by one seat (Claude Opus 5.6).
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -451,7 +454,7 @@ its evidence read to its last request and reads the queue once for each task
   the development runner and judge default to public endpoints
   (`integrations/development.py:136`, `:604`); the driver takes two provider
   credentials from its process environment
-  (`scripts/verify_discovery_calibration.py:1773-1774`). Each lane says how it
+  (`scripts/verify_discovery_calibration.py:1825-1826`). Each lane says how it
   keeps this true.
 - **No diagnostic mode.** The held `--software-only` mode goes (declared
   change 1).
@@ -505,7 +508,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-23 — A page on what is any host's and what is JEV Drill's own (on `main`, by the pull request that adds these words; its text approved by the owner before it was pushed); Depends on: SL-22, the owner's approval; Blocks: (none); Parallel-safe: no
 - SL-24 — The readiness check's `docker info` timed in the runtime job before the proof (on `main`, by the pull request that adds these words; not yet run); Depends on: SL-10; Blocks: (none); Parallel-safe: no
 - SL-25 — A reason of its own for a readiness check whose `docker info` ran out of time (on `main`, by the pull request that adds these words; its identifier and its paragraph approved by the owner before either was on a branch); Depends on: SL-11, SL-24, the owner's approval; Blocks: (none); Parallel-safe: no
-- SL-26 — Preparation of a study of Jev's choices alone (its first part, the approval's form, the owner's signature and the judge's own values, on `main` by the pull request that adds these words; its second part, the study mode, not yet on `main`); Depends on: SL-1b, the owner's decision of 2026-12-29; Blocks: (none); Parallel-safe: no
+- SL-26 — Preparation of a study of Jev's choices alone (both parts on `main`, the second, the study mode, by the pull request that adds these words; it accepts no approval); Depends on: SL-1b, the owner's decision of 2026-12-29; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -1632,9 +1635,8 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   the lines of `docs/roadmap-status.md` and `docs/experiment-readiness.md` on
   the study, and this plan. Of
   `scripts/verify_discovery_calibration.py`, only what both studies share.
-- **On `main`, the first of its two parts** (by the pull request that adds this
-  item): `DevelopmentJudge` takes its model, context, rate and rate revision
-  from its caller. Left out, they are the values it always had, and its profile
+- **On `main`, the first of its two parts:** `DevelopmentJudge` takes its model,
+  context, rate and rate revision from its caller. Left out, they are the values it always had, and its profile
   digest is the same. Each stored call holds when it was reserved and when its
   answer was stored: two keys in the stored JSON, no table or column. A judge
   whose calls would reserve nothing is refused.
@@ -1643,11 +1645,45 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   which is already a dependency. It refuses an approval looser than the owner's
   decision: over 3 USD, over 768 calls, a mark under 10 accepted tasks or over
   1 with unneeded guidance. The tests hold signatures that `ssh-keygen`
-  wrote with a throwaway key. Nothing on `main` uses that script yet.
-- **Not yet on `main`, the second part:** the study mode itself, its check of a
-  record, the marks and the reasons that keep every paid call back. It accepts
-  no approval either: that takes the owner's approval and a further pull
-  request.
+  wrote with a throwaway key.
+- **On `main`, the second part** (by the pull request that changes this item):
+  `scripts/verify_jev_study.py`, the study mode, its check of a record, the
+  marks and the reasons that keep every paid call back. It accepts no approval:
+  that takes the owner's approval and a further pull request, and until then it
+  refuses before it reads a credential, makes a directory or sends a request.
+  Every value that the owner approves is read from the approval. A task without
+  a selection or a ready route is recorded with its reason and the study goes
+  on; a call of unknown cost, an ended approval or a reached limit stops it. The
+  result says for each task whether the routed configuration equals each
+  applicable baseline's. `scripts/verify_discovery_calibration.py` changes only
+  in that the setup of a task and of its baselines is now three functions that
+  both studies call, and its source functions take the patterns they read; its
+  own study sends the same requests. The check of a record repeats discovery and
+  routing from Jev's stored answers with the product's clock stopped, sends
+  nothing, and refuses a record whose choices they do not give. A choice that
+  the record says is missing for lack of time, in discovery or in a route, need
+  not come back; that word turns no mark into a pass. An approval is
+  used once in a checkout; nothing stops a copy of the tree from using it again.
+- **The product's 5 seconds, and the second try.** The product alone has 5
+  seconds for a discovery. Measured on 2026-12-29 with a stand-in, at 285 ms for
+  each answer, about October's speed, and at 400 ms: before the direct
+  questions, with `src/` as at commit `10edb2203`, 11 of the 12 tasks did not
+  complete in them, and the study made 225 calls; after them, with `src/` as at
+  commits `855d96fc7` and `d2db1bd4d` together, all 12 completed, and the study
+  made 102 calls. By the owner's decision of 2026-12-29 the study starts a
+  discovery that runs out of time again with the answers it already has, at most
+  five times in all, and pays for no answered question twice. The marks count the last attempt's selection, and the result
+  says for each task and in total whether the first 5 seconds were enough. The
+  second try shows what discovery selects when it may finish. It does not show
+  that the product finishes in its own time, and this lane does not change that
+  time.
+- **Jev's version, and how sure it was.** By the owner's decision of 2026-12-29
+  the study uses `jev-1.16.0` alone, and an approval that names another version
+  is refused. By the same day's decision each stored call holds the probability
+  that Jev returned, or that it is unknown and why: one more key in the stored JSON of
+  this study's judge alone. The check refuses an answer that does not follow
+  from it (yes from 0.5 on), and the result shows the probabilities for each
+  task. No mark uses them.
 - **Left as it is:** the full study's code, which accepts no authority. The
   OpenAI names, prices and limits of October's run are still written in
   `scripts/verify_discovery_calibration.py` and in
@@ -1858,7 +1894,9 @@ are this plan's, not the owner's. The decision names nobody to take the host
 integration to a merged state: the first item above stays open.
 
 Decided by the owner on 2026-12-29: the study that SL-26 prepares, its two pass
-marks, its limit of 3 USD and its proof. That decision approves no paid call.
+marks, its limit of 3 USD, its proof, the second try of a discovery that ran
+out of time, `jev-1.16.0` as its one version of Jev, and the probability of each
+answer in its record. That decision approves no paid call.
 
 ## Execution Notes
 

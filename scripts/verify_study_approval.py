@@ -47,6 +47,7 @@ CANDIDATES = {"rate_revision", "context_tokens", "output_tokens", "fixed_default
 CANDIDATE = {"model", "input_rate", "output_rate", "completion_time_ms"}
 PASS_MARKS = {"minimum_accepted_tasks", "maximum_unneeded_tasks"}
 # What the owner decided on 2026-12-29. An approval may be stricter and not looser.
+JEV_VERSION = "jev-1.16.0"
 MOST_CALLS = 768  # also the judge's own ceiling
 MOST_MICROUSD = 3_000_000
 LEAST_ACCEPTED = 10
@@ -165,6 +166,8 @@ def approval_errors(approval):
         or not _rate(judgment["input_rate"])
     ):
         errors.append("invalid Jev model, rate or limit")
+    elif judgment["model"] != JEV_VERSION:
+        errors.append(f"the approval names another version of Jev than the owner's {JEV_VERSION}")
     elif judgment["max_calls"] > MOST_CALLS or judgment["spend_microusd"] > MOST_MICROUSD:
         errors.append(LOOSER)
     elif _rate(judgment["output_rate"]) != 0:

@@ -1,6 +1,7 @@
 """BAML judgments bound to offered candidates, explicit budgets and one deadline."""
 
 import json
+import os
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -14,7 +15,9 @@ from baml_sdk import JevUsageObservation
 from baml_sdk import ObserveCandidate_sync as JudgeCandidate
 from baml_sdk import ObserveDiscoveryOption_sync as ObserveDiscoveryOption
 from baml_sdk import candidate_request_shape_sync as candidate_request_shape
+from baml_sdk import development_discovery_judgment_sync as development_discovery_judgment
 from baml_sdk import development_discovery_request_shape_sync as development_discovery_request_shape
+from baml_sdk import development_task_judgment_sync as development_task_judgment
 from baml_sdk import development_task_request_shape_sync as development_task_request_shape
 from baml_sdk import discovery_request_shape_sync as discovery_request_shape
 
@@ -22,6 +25,11 @@ from ..contracts import ContractError, canonical_digest, jev_usage_measurements,
 
 JUDGMENT_FUNCTION_REVISION = "JudgeCandidate-v2"
 JUDGMENT_PROVIDER = "typesafeai"
+JEV_LATEST = "jev-latest"
+# The versions that a policy may name for a built-in adapter. The generated functions for
+# `jev-latest` hold that name; a fixed version goes through functions that take the name.
+JEV_MODELS = frozenset({JEV_LATEST, "jev-1.16.0"})
+JEV_BASE_URL = "https://api.typesafe.ai/v1"
 JUDGMENT_PROJECTION_VERSION = "selected-execution-profile-v2"
 JUDGMENT_CANDIDATE_FIELDS = frozenset(
     {
@@ -55,6 +63,10 @@ JUDGMENT_CANDIDATE_FIELDS = frozenset(
 )
 
 
+# This binds the templates of `jev-latest` alone, and the route cache binds this. The calls of a
+# fixed version use `development_task_judgment` and `development_discovery_judgment`, whose
+# templates are the same today. So a change to `baml_src/development.baml` now also changes the
+# product: keep its templates equal to those of `jev-latest`, or bind them here too.
 def judgment_template_binding() -> dict[str, Any]:
     return {
         "function_revision": JUDGMENT_FUNCTION_REVISION,
@@ -89,7 +101,53 @@ def _failure_kind(error: BamlError) -> str:
     return kind.__name__ if kind.__module__.partition(".")[0] == "baml_sdk" else "BamlError"
 
 
-class JevAdapter:
+def _call_fixed(
+    call: Callable[..., bool],
+    task: str,
+    offered: str,
+    model: str,
+    remaining: int,
+    observe: Callable[[object], None],
+) -> bool:
+    # BAML reads the credential itself for `jev-latest`, and takes it as an argument here. It is
+    # passed on without a local name, so that no traceback of ours keeps it.
+    if not os.environ.get("TYPESAFE_API_KEY", "").strip():
+        raise _CallFailed("TYPESAFE_API_KEY is not set")
+    try:
+        return call(
+            task,
+            offered,
+            model,
+            os.environ["TYPESAFE_API_KEY"],
+            JEV_BASE_URL,
+            remaining,
+            observe,
+        )
+    except BamlError as error:
+        kind = _failure_kind(error)
+    # Raised outside the handler: BAML's error can hold the provider's answer, which can repeat
+    # the credential, and its traceback holds the arguments.
+    raise _CallFailed(kind)
+
+
+class _NamesVersion:
+    """The version that `Application` compares with a request's: the policy's, unless a host's
+    subclass sets another. What is sent and recorded always follows the policy."""
+
+    policy: Mapping[str, Any] | None
+
+    @property
+    def model_revision(self) -> str:
+        if "model_revision" in vars(self):
+            return str(vars(self)["model_revision"])
+        return JEV_LATEST if self.policy is None else str(self.policy["model_revision"])
+
+    @model_revision.setter
+    def model_revision(self, value: str) -> None:
+        vars(self)["model_revision"] = value
+
+
+class JevAdapter(_NamesVersion):
     def __init__(
         self,
         policy: Mapping[str, Any] | None = None,
@@ -100,6 +158,13 @@ class JevAdapter:
         )
         self.on_event = on_event
 
+    @staticmethod
+    def _request_shape(task: str, row: Mapping[str, Any], model: str) -> str:
+        offered = json.dumps(dict(row), sort_keys=True)
+        if model == JEV_LATEST:
+            return candidate_request_shape(task, offered)
+        return development_task_request_shape(task, offered, model)
+
     def bounded_candidates(
         self, task: str, candidates: tuple[Mapping[str, Any], ...]
     ) -> tuple[Mapping[str, Any], ...]:
@@ -108,8 +173,7 @@ class JevAdapter:
         remaining = self.policy["max_input_tokens"]
         selected = []
         for row in candidates[: min(self.policy["max_calls"], self.policy["max_candidates"])]:
-            wire = candidate_request_shape(task, json.dumps(dict(row), sort_keys=True))
-            tokens = len(wire.encode())
+            tokens = len(self._request_shape(task, row, self.policy["model_revision"]).encode())
             if tokens <= remaining:
                 selected.append(row)
                 remaining -= tokens
@@ -125,7 +189,7 @@ class JevAdapter:
         if policy["function_revision"] != JUDGMENT_FUNCTION_REVISION:
             raise ContractError("legacy judgment policy cannot dispatch current template")
         if (
-            policy["model_revision"] != "jev-latest"
+            policy["model_revision"] not in JEV_MODELS
             or policy["token_counter_revision"] != "utf8-bytes-upper-bound-v1"
         ):
             raise ContractError("unsupported judgment model or token counter revision")
@@ -133,10 +197,7 @@ class JevAdapter:
             raise ContractError("judgment call budget exceeded")
         if len({row["candidate_id"] for row in candidates}) != len(candidates):
             raise ContractError("duplicate judgment candidate")
-        wires = [
-            candidate_request_shape(task, json.dumps(dict(row), sort_keys=True))
-            for row in candidates
-        ]
+        wires = [self._request_shape(task, row, policy["model_revision"]) for row in candidates]
         token_bound = sum(len(wire.encode()) for wire in wires)
         if token_bound > policy["max_input_tokens"]:
             raise ContractError("judgment context budget exceeded")
@@ -205,14 +266,25 @@ class JevAdapter:
             remaining = int((deadline - monotonic()) * 1000)
             if remaining <= 0:
                 raise ContractError("judgment deadline expired")
+            offered = json.dumps(dict(row), sort_keys=True)
             failure = None
             try:
-                result = JudgeCandidate(
-                    task, json.dumps(dict(row), sort_keys=True), remaining, on_event=observe
-                )
+                if policy["model_revision"] == JEV_LATEST:
+                    result = JudgeCandidate(task, offered, remaining, on_event=observe)
+                else:
+                    result = _call_fixed(
+                        development_task_judgment,
+                        task,
+                        offered,
+                        policy["model_revision"],
+                        remaining,
+                        observe,
+                    )
+            except _CallFailed as error:
+                failure = error
             except BamlError as error:
                 failure = _CallFailed(_failure_kind(error))
-            # Raised outside the handler, so that BAML's own error is not kept with it.
+            # Raised outside the handlers, so that BAML's own error is not kept with it.
             if failure is not None:
                 raise ContractError("provider judgment failed") from failure
             if type(result) is not bool:
@@ -236,7 +308,9 @@ class JevAdapter:
         return dict(document.payload())
 
 
-class DiscoveryJevAdapter:
+class DiscoveryJevAdapter(_NamesVersion):
+    policy: Mapping[str, Any]
+
     def __init__(
         self, policy: Mapping[str, Any], on_event: Callable[[object], None] | None = None
     ) -> None:
@@ -248,7 +322,7 @@ class DiscoveryJevAdapter:
         if not policy["enabled"] or not policy["cloud_allowed"]:
             raise ContractError("discovery judgment not authorized")
         if (
-            policy["model_revision"] != "jev-latest"
+            policy["model_revision"] not in JEV_MODELS
             or policy["provider"] != "typesafeai"
             or policy["token_counter_revision"] != "utf8-bytes-upper-bound-v1"
         ):
@@ -293,7 +367,12 @@ class DiscoveryJevAdapter:
             },
             sort_keys=True,
         )
-        tokens = len(discovery_request_shape(task, offered).encode())
+        wire = (
+            discovery_request_shape(task, offered)
+            if policy["model_revision"] == JEV_LATEST
+            else development_discovery_request_shape(task, offered, policy["model_revision"])
+        )
+        tokens = len(wire.encode())
         rates = policy["rates"]
         cost, currency = None, None
         if (
@@ -340,8 +419,18 @@ class DiscoveryJevAdapter:
                     self.on_event(event)
 
         try:
-            answer = ObserveDiscoveryOption(task, offered, remaining, observe)
-        except BamlError:
+            if self.policy["model_revision"] == JEV_LATEST:
+                answer = ObserveDiscoveryOption(task, offered, remaining, observe)
+            else:
+                answer = _call_fixed(
+                    development_discovery_judgment,
+                    task,
+                    offered,
+                    self.policy["model_revision"],
+                    remaining,
+                    observe,
+                )
+        except BamlError, _CallFailed:
             answer = None
         if answer is not None and type(answer) is not bool:
             raise ContractError("invalid discovery judgment scalar")
