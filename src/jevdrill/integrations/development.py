@@ -35,7 +35,11 @@ from ..contracts import ContractError, canonical_digest, jev_usage_measurements,
 from ..evaluation import grade_development_artifact
 from .archive import maintenance_lock
 from .experiments import RestrictedContainerRunner
-from .jev import JUDGMENT_FUNCTION_REVISION, development_judgment_template_binding
+from .jev import (
+    JEV_HTTP,
+    JUDGMENT_FUNCTION_REVISION,
+    development_judgment_template_binding,
+)
 
 
 @dataclass(frozen=True)
@@ -92,21 +96,6 @@ def _create_private(path: Path) -> None:
         os.close(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
     except OSError:
         pass  # SQLite reports an unusable path, as before.
-
-
-_JEV_HTTP = """
-import http.client,json,ssl,sys
-data=json.load(sys.stdin)
-connection=(http.client.HTTPSConnection(data['host'],data['port'],timeout=data['timeout'],context=ssl.create_default_context()) if data['secure'] else http.client.HTTPConnection(data['host'],data['port'],timeout=data['timeout']))
-try:
-    connection.request('POST',data['path'],data['body'].encode(),{'Authorization':'Bearer '+data['key'],'Content-Type':'application/json'})
-    response=connection.getresponse()
-    body=response.read(65537)
-    if response.status!=200 or len(body)>65536: sys.exit(1)
-    sys.stdout.buffer.write(body)
-finally:
-    connection.close()
-"""
 
 
 _JEV_URL = "https://api.typesafe.ai/v1"
@@ -386,7 +375,7 @@ class DevelopmentJudge:
         request["timeout"] = remaining
         started = monotonic()
         process = subprocess.Popen(
-            [sys.executable, "-I", "-S", "-c", _JEV_HTTP],
+            [sys.executable, "-I", "-S", "-c", JEV_HTTP],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,

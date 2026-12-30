@@ -59,6 +59,7 @@ from .integrations.jev import (
     DiscoveryJevAdapter,
     JevAdapter,
     judgment_template_binding,
+    resolve_jev_address,
 )
 from .integrations.runner_process import ProcessRunner
 from .inventory import fresh, validate_snapshot
@@ -110,8 +111,10 @@ class Application:
         policy_authority: PolicyAuthority | None = None,
         policy_evidence: PolicyEvidencePort | None = None,
         policy_task_group: Callable[[Mapping[str, Any]], str | None] | None = None,
+        jev_address: str | None = None,
     ) -> None:
         self.storage = storage
+        self.jev_address = jev_address
         self.inventory = inventory
         self.judgments = judgments
         self.discovery_judgments = discovery_judgments
@@ -123,6 +126,7 @@ class Application:
 
     def discover(self, payload: Mapping[str, Any], deadline: float | None = None) -> dict[str, Any]:
         started = monotonic()
+        address = resolve_jev_address(self.jev_address)
         inputs = parse_contract("DiscoveryInputs", payload).payload()
         if any(
             type(value) is not int
@@ -244,6 +248,8 @@ class Application:
             ),
         }
         digest = canonical_digest([canonical_digest(dict(payload)), inputs, revisions, limits])
+        if address == "us":
+            digest = canonical_digest([digest, {"jev_address": address}])
         raw_task = None
         if settings["retain_raw_tasks"]:
             raw_task = json.dumps(
@@ -294,7 +300,7 @@ class Application:
         except ContractError as error:
             required_error = str(error)
         reason = "complete"
-        adapter = self.discovery_judgments or DiscoveryJevAdapter(policy)
+        adapter = self.discovery_judgments or DiscoveryJevAdapter(policy, jev_address=address)
         if not seed["missing_context"] and required_error is None:
             while not complete(state) and (question := next_question(state)) is not None:
                 if monotonic() >= deadline - 0.1:
@@ -331,14 +337,14 @@ class Application:
                             or policy["token_counter_revision"] != "utf8-bytes-upper-bound-v1"
                             or (
                                 self.discovery_judgments is not None
-                                and policy["spending_ceiling"] is not None
+                                and (policy["spending_ceiling"] is not None or address == "us")
                             )
                         ):
                             raise ContractError("discovery judgment not authorized")
                         # The production adapter validates authority and packing even for a synthetic observer.
                         prepare_option = (
                             getattr(adapter, "prepare_option", None)
-                            or DiscoveryJevAdapter(policy).prepare_option
+                            or DiscoveryJevAdapter(policy, jev_address=address).prepare_option
                         )
                         task, offered, allowance = prepare_option(
                             inputs["work_objective_text"],
@@ -617,6 +623,7 @@ class Application:
         Time that runs out at the deadline itself raises TimeoutError.
         """
         started = monotonic()
+        address = resolve_jev_address(self.jev_address)
         self.storage.deadline = min(deadline or started + 5, started + 5)
         linked = None
         if payload.get("schema_version") == "2":
@@ -722,6 +729,8 @@ class Application:
                 ]
             )
         )
+        if address == "us":
+            cache_digest = canonical_digest([cache_digest, {"jev_address": address}])
         cached = (
             None
             if self.inventory is not None
@@ -899,7 +908,7 @@ class Application:
                         for row in offered
                         if not fixed_exclusion_reasons(request, row, row["cost"])
                     ]
-                    batch_validator = JevAdapter(policy, observe)
+                    batch_validator = JevAdapter(policy, observe, address)
                     judge = self.judgments or batch_validator
                     try:
                         if (
@@ -908,7 +917,7 @@ class Application:
                             or policy["token_counter_revision"] != "utf8-bytes-upper-bound-v1"
                             or (
                                 self.judgments is not None
-                                and policy["spending_ceiling"] is not None
+                                and (policy["spending_ceiling"] is not None or address == "us")
                             )
                         ):
                             raise ContractError("unsupported judgment profile or spending bound")
