@@ -1,4 +1,5 @@
 import copy
+import functools
 import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
@@ -19,17 +20,21 @@ def enabled_settings(scope):
     return resolve_settings([("product", {"experiment_enabled": True})])
 
 
-def seed_task(store, scope, task):
+@functools.cache
+def ready_decision():
+    """The first accepted `ready` decision of the boundary fixture. Callers copy it."""
     rows = json.loads((Path(__file__).parents[1] / "contracts/fixtures/boundary.json").read_text())
-    decision = copy.deepcopy(
-        next(
-            r["payload"]
-            for r in rows
-            if r["contract"] == "RoutingDecision"
-            and r["accepted"]
-            and r["payload"]["status"] == "ready"
-        )
+    return next(
+        r["payload"]
+        for r in rows
+        if r["contract"] == "RoutingDecision"
+        and r["accepted"]
+        and r["payload"]["status"] == "ready"
     )
+
+
+def seed_task(store, scope, task):
+    decision = copy.deepcopy(ready_decision())
     identity = str(uuid4())
     decision["details"].update(task_id=task, routing_decision_id=identity)
     bundle = {"task_id": task, "routing_decision_id": identity, "decision": decision}
