@@ -10,8 +10,9 @@ in between. A skill is not necessarily one task or one model assignment.
 2. Start with compact catalog descriptions. Select a useful question and its
    allowed choices, obtain a typed judgment, and update the search state.
 3. Narrow through domain, specialty, task and candidate descriptions. Skip levels
-   when an exact match supports it; retain alternatives when classification is
-   uncertain. Stop within explicit resource limits.
+   when an exact match supports it, and ask a small catalog about its resources
+   directly (owner decision, 2026-12-29); retain alternatives when classification
+   is uncertain. Stop within explicit resource limits.
 4. Retrieve selected, admitted guidance revisions and return usable instructions
    with evidence, uncertainty and constraints. No optional guidance is valid.
 5. Let the executive harness decompose the work and decide what to execute.

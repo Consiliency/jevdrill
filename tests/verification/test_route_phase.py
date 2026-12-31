@@ -367,6 +367,8 @@ def test_collected_identities_keep_test_class_names(tmp_path, monkeypatch):
         ("cold_not_ready", "missing or failed cold deadline measurement"),
         ("cold_zero_duration", "missing or failed cold deadline measurement"),
         ("cold_huge_integer", "missing or failed cold deadline measurement"),
+        ("cold_nan", "missing or failed cold deadline measurement"),
+        ("cold_infinity", "missing or failed cold deadline measurement"),
     ],
 )
 def test_reducer_names_each_malformed_receipt(evidence_root, mutation, error):
@@ -390,8 +392,10 @@ def test_reducer_names_each_malformed_receipt(evidence_root, mutation, error):
         cold["response_status"] = "unavailable"
     elif mutation == "cold_zero_duration":
         cold["duration_seconds"] = 0
-    else:
+    elif mutation == "cold_huge_integer":
         cold["duration_seconds"] = 10**400
+    else:
+        cold["duration_seconds"] = float("nan" if mutation == "cold_nan" else "inf")
     assert error in runner.reduce_manifests(rows, "fixture", evidence_root)
 
 

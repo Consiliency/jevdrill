@@ -1,0 +1,2741 @@
+{
+  "schema_version": 1,
+  "kind": "jev_only_study",
+  "study_id": "jev-choices-20261229",
+  "approval_digest": "491c336b05b0b1c982fb10e9ec37b00af5e536b1e065ec5288042f0f5539165a",
+  "protocol_digest": "b7bf60057cf3861ec285c22ba859b0f8081651c28b30d450fcf11e491c302bb6",
+  "source_digest": "d54f417108d4fddc61978a83abc4337e88532ab5c764e885b638bd791677c679",
+  "artifacts": {
+    "exposure": {
+      "path": "exposure.json",
+      "sha256": "4389045b1b0b4f65258e974538d1138f2bb911a59752afbc25ff2b8177c8feb9"
+    },
+    "judgments": {
+      "path": "judgments.json",
+      "sha256": "f38d482c6c12413df318ba17a2d1b52474c36ef4d1458c0e04626bb307ef9aaa"
+    },
+    "decisions": {
+      "path": "decisions.json",
+      "sha256": "bf4f27c157ae661c5281f625a3d8f05b334decf7846defb6531c3910ba575d32"
+    }
+  },
+  "stopped": null,
+  "finished_at_ms": 1798659672921,
+  "jev": {
+    "calls": 144,
+    "reserved_microusd": 396432,
+    "input_tokens": 117251,
+    "cost_usd": "0.004924542"
+  },
+  "tasks": [
+    {
+      "case_id": "array-bounds-implementation",
+      "selected_guidance": [
+        "bounds",
+        "pure-contract"
+      ],
+      "why_no_selection": null,
+      "discovery_attempts": 1,
+      "completed_in_the_first_5_seconds": true,
+      "accepted": false,
+      "unneeded_guidance": [
+        "pure-contract"
+      ],
+      "route_ready": true,
+      "why_not_ready": null,
+      "configuration": {
+        "model": "gpt-6-luna",
+        "effort": {
+          "kind": "provider_default"
+        },
+        "guidance": []
+      },
+      "baselines": {
+        "fixed_default": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "cheapest_feasible": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "no_guidance": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "previous_policy": {
+          "comparison": "not_applicable",
+          "reason": "No separately verified previous candidate-ordering policy exists for this new public group.",
+          "configuration": null
+        },
+        "simple_retrieval": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        }
+      },
+      "jev_calls": 12,
+      "jev_probabilities": {
+        "guidance": [
+          {
+            "level": "resource",
+            "name": "api-docs",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.23
+            }
+          },
+          {
+            "level": "resource",
+            "name": "bounds",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "level": "resource",
+            "name": "pure-contract",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.86
+            }
+          },
+          {
+            "level": "resource",
+            "name": "review-integrity",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.57
+            }
+          }
+        ],
+        "routes": [
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "array-bounds-review",
+      "selected_guidance": [
+        "bounds",
+        "pure-contract"
+      ],
+      "why_no_selection": null,
+      "discovery_attempts": 1,
+      "completed_in_the_first_5_seconds": true,
+      "accepted": false,
+      "unneeded_guidance": [
+        "bounds",
+        "pure-contract"
+      ],
+      "route_ready": true,
+      "why_not_ready": null,
+      "configuration": {
+        "model": "gpt-6-luna",
+        "effort": {
+          "kind": "provider_default"
+        },
+        "guidance": []
+      },
+      "baselines": {
+        "fixed_default": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "cheapest_feasible": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "no_guidance": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "previous_policy": {
+          "comparison": "not_applicable",
+          "reason": "No separately verified previous candidate-ordering policy exists for this new public group.",
+          "configuration": null
+        },
+        "simple_retrieval": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ]
+          }
+        }
+      },
+      "jev_calls": 14,
+      "jev_probabilities": {
+        "guidance": [
+          {
+            "level": "resource",
+            "name": "api-docs",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.36
+            }
+          },
+          {
+            "level": "resource",
+            "name": "bounds",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "level": "resource",
+            "name": "pure-contract",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.88
+            }
+          },
+          {
+            "level": "resource",
+            "name": "review-integrity",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.9
+            }
+          }
+        ],
+        "routes": [
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.92
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.96
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.91
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.91
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.92
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.94
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.93
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.96
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.92
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.93
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "array-bounds-documentation",
+      "selected_guidance": [
+        "api-docs",
+        "bounds"
+      ],
+      "why_no_selection": null,
+      "discovery_attempts": 1,
+      "completed_in_the_first_5_seconds": true,
+      "accepted": false,
+      "unneeded_guidance": [
+        "bounds"
+      ],
+      "route_ready": true,
+      "why_not_ready": null,
+      "configuration": {
+        "model": "gpt-6-luna",
+        "effort": {
+          "kind": "provider_default"
+        },
+        "guidance": []
+      },
+      "baselines": {
+        "fixed_default": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "cheapest_feasible": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "no_guidance": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "previous_policy": {
+          "comparison": "not_applicable",
+          "reason": "No separately verified previous candidate-ordering policy exists for this new public group.",
+          "configuration": null
+        },
+        "simple_retrieval": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ]
+          }
+        }
+      },
+      "jev_calls": 14,
+      "jev_probabilities": {
+        "guidance": [
+          {
+            "level": "resource",
+            "name": "api-docs",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.99
+            }
+          },
+          {
+            "level": "resource",
+            "name": "bounds",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.75
+            }
+          },
+          {
+            "level": "resource",
+            "name": "pure-contract",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.72
+            }
+          },
+          {
+            "level": "resource",
+            "name": "review-integrity",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.17
+            }
+          }
+        ],
+        "routes": [
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs",
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs",
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.96
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.95
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "durable-queue-implementation",
+      "selected_guidance": [
+        "bounds",
+        "pure-contract"
+      ],
+      "why_no_selection": null,
+      "discovery_attempts": 1,
+      "completed_in_the_first_5_seconds": true,
+      "accepted": false,
+      "unneeded_guidance": [
+        "bounds"
+      ],
+      "route_ready": true,
+      "why_not_ready": null,
+      "configuration": {
+        "model": "gpt-6.1-terra",
+        "effort": {
+          "kind": "provider_default"
+        },
+        "guidance": []
+      },
+      "baselines": {
+        "fixed_default": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "cheapest_feasible": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "no_guidance": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "previous_policy": {
+          "comparison": "not_applicable",
+          "reason": "No separately verified previous candidate-ordering policy exists for this new public group.",
+          "configuration": null
+        },
+        "simple_retrieval": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ]
+          }
+        }
+      },
+      "jev_calls": 9,
+      "jev_probabilities": {
+        "guidance": [
+          {
+            "level": "resource",
+            "name": "api-docs",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.22
+            }
+          },
+          {
+            "level": "resource",
+            "name": "bounds",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "level": "resource",
+            "name": "pure-contract",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "level": "resource",
+            "name": "review-integrity",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.82
+            }
+          }
+        ],
+        "routes": [
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.96
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.96
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.96
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.94
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "durable-queue-review",
+      "selected_guidance": [
+        "bounds",
+        "pure-contract"
+      ],
+      "why_no_selection": null,
+      "discovery_attempts": 1,
+      "completed_in_the_first_5_seconds": true,
+      "accepted": false,
+      "unneeded_guidance": [
+        "bounds"
+      ],
+      "route_ready": true,
+      "why_not_ready": null,
+      "configuration": {
+        "model": "gpt-6-luna",
+        "effort": {
+          "kind": "provider_default"
+        },
+        "guidance": []
+      },
+      "baselines": {
+        "fixed_default": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "cheapest_feasible": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "no_guidance": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "previous_policy": {
+          "comparison": "not_applicable",
+          "reason": "No separately verified previous candidate-ordering policy exists for this new public group.",
+          "configuration": null
+        },
+        "simple_retrieval": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        }
+      },
+      "jev_calls": 12,
+      "jev_probabilities": {
+        "guidance": [
+          {
+            "level": "resource",
+            "name": "api-docs",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.46
+            }
+          },
+          {
+            "level": "resource",
+            "name": "bounds",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.96
+            }
+          },
+          {
+            "level": "resource",
+            "name": "pure-contract",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "level": "resource",
+            "name": "review-integrity",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.99
+            }
+          }
+        ],
+        "routes": [
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.93
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.95
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.89
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.9
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.93
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.94
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.84
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.91
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "durable-queue-documentation",
+      "selected_guidance": [
+        "api-docs",
+        "bounds"
+      ],
+      "why_no_selection": null,
+      "discovery_attempts": 1,
+      "completed_in_the_first_5_seconds": true,
+      "accepted": false,
+      "unneeded_guidance": [
+        "bounds"
+      ],
+      "route_ready": true,
+      "why_not_ready": null,
+      "configuration": {
+        "model": "gpt-6-luna",
+        "effort": {
+          "kind": "provider_default"
+        },
+        "guidance": []
+      },
+      "baselines": {
+        "fixed_default": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "cheapest_feasible": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "no_guidance": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "previous_policy": {
+          "comparison": "not_applicable",
+          "reason": "No separately verified previous candidate-ordering policy exists for this new public group.",
+          "configuration": null
+        },
+        "simple_retrieval": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        }
+      },
+      "jev_calls": 12,
+      "jev_probabilities": {
+        "guidance": [
+          {
+            "level": "resource",
+            "name": "api-docs",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.99
+            }
+          },
+          {
+            "level": "resource",
+            "name": "bounds",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.6
+            }
+          },
+          {
+            "level": "resource",
+            "name": "pure-contract",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.78
+            }
+          },
+          {
+            "level": "resource",
+            "name": "review-integrity",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.29
+            }
+          }
+        ],
+        "routes": [
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs",
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs",
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.96
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.96
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "public-api-implementation",
+      "selected_guidance": [
+        "bounds",
+        "pure-contract"
+      ],
+      "why_no_selection": null,
+      "discovery_attempts": 1,
+      "completed_in_the_first_5_seconds": true,
+      "accepted": false,
+      "unneeded_guidance": [
+        "bounds"
+      ],
+      "route_ready": true,
+      "why_not_ready": null,
+      "configuration": {
+        "model": "gpt-6-luna",
+        "effort": {
+          "kind": "provider_default"
+        },
+        "guidance": []
+      },
+      "baselines": {
+        "fixed_default": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "cheapest_feasible": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "no_guidance": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "previous_policy": {
+          "comparison": "not_applicable",
+          "reason": "No separately verified previous candidate-ordering policy exists for this new public group.",
+          "configuration": null
+        },
+        "simple_retrieval": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ]
+          }
+        }
+      },
+      "jev_calls": 14,
+      "jev_probabilities": {
+        "guidance": [
+          {
+            "level": "resource",
+            "name": "api-docs",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.31
+            }
+          },
+          {
+            "level": "resource",
+            "name": "bounds",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.99
+            }
+          },
+          {
+            "level": "resource",
+            "name": "pure-contract",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.92
+            }
+          },
+          {
+            "level": "resource",
+            "name": "review-integrity",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.61
+            }
+          }
+        ],
+        "routes": [
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.96
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.96
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.96
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "public-api-review",
+      "selected_guidance": [
+        "pure-contract",
+        "review-integrity"
+      ],
+      "why_no_selection": null,
+      "discovery_attempts": 1,
+      "completed_in_the_first_5_seconds": true,
+      "accepted": false,
+      "unneeded_guidance": [
+        "pure-contract"
+      ],
+      "route_ready": true,
+      "why_not_ready": null,
+      "configuration": {
+        "model": "gpt-6-luna",
+        "effort": {
+          "kind": "provider_default"
+        },
+        "guidance": []
+      },
+      "baselines": {
+        "fixed_default": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "cheapest_feasible": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "no_guidance": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "previous_policy": {
+          "comparison": "not_applicable",
+          "reason": "No separately verified previous candidate-ordering policy exists for this new public group.",
+          "configuration": null
+        },
+        "simple_retrieval": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        }
+      },
+      "jev_calls": 12,
+      "jev_probabilities": {
+        "guidance": [
+          {
+            "level": "resource",
+            "name": "api-docs",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.27
+            }
+          },
+          {
+            "level": "resource",
+            "name": "bounds",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.39
+            }
+          },
+          {
+            "level": "resource",
+            "name": "pure-contract",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.89
+            }
+          },
+          {
+            "level": "resource",
+            "name": "review-integrity",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.96
+            }
+          }
+        ],
+        "routes": [
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract",
+              "review-integrity"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.93
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract",
+              "review-integrity"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.95
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.92
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.96
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "review-integrity"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.93
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "review-integrity"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.95
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.92
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.94
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "public-api-documentation",
+      "selected_guidance": [
+        "api-docs",
+        "pure-contract"
+      ],
+      "why_no_selection": null,
+      "discovery_attempts": 1,
+      "completed_in_the_first_5_seconds": true,
+      "accepted": false,
+      "unneeded_guidance": [
+        "api-docs",
+        "pure-contract"
+      ],
+      "route_ready": true,
+      "why_not_ready": null,
+      "configuration": {
+        "model": "gpt-6-luna",
+        "effort": {
+          "kind": "provider_default"
+        },
+        "guidance": []
+      },
+      "baselines": {
+        "fixed_default": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "cheapest_feasible": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "no_guidance": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "previous_policy": {
+          "comparison": "not_applicable",
+          "reason": "No separately verified previous candidate-ordering policy exists for this new public group.",
+          "configuration": null
+        },
+        "simple_retrieval": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        }
+      },
+      "jev_calls": 12,
+      "jev_probabilities": {
+        "guidance": [
+          {
+            "level": "resource",
+            "name": "api-docs",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.99
+            }
+          },
+          {
+            "level": "resource",
+            "name": "bounds",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.04
+            }
+          },
+          {
+            "level": "resource",
+            "name": "pure-contract",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.57
+            }
+          },
+          {
+            "level": "resource",
+            "name": "review-integrity",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.03
+            }
+          }
+        ],
+        "routes": [
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.95
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "source-identity-implementation",
+      "selected_guidance": [
+        "bounds",
+        "pure-contract"
+      ],
+      "why_no_selection": null,
+      "discovery_attempts": 1,
+      "completed_in_the_first_5_seconds": true,
+      "accepted": false,
+      "unneeded_guidance": [
+        "bounds"
+      ],
+      "route_ready": true,
+      "why_not_ready": null,
+      "configuration": {
+        "model": "gpt-6.1-terra",
+        "effort": {
+          "kind": "provider_default"
+        },
+        "guidance": []
+      },
+      "baselines": {
+        "fixed_default": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "cheapest_feasible": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "no_guidance": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "previous_policy": {
+          "comparison": "not_applicable",
+          "reason": "No separately verified previous candidate-ordering policy exists for this new public group.",
+          "configuration": null
+        },
+        "simple_retrieval": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ]
+          }
+        }
+      },
+      "jev_calls": 9,
+      "jev_probabilities": {
+        "guidance": [
+          {
+            "level": "resource",
+            "name": "api-docs",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.09
+            }
+          },
+          {
+            "level": "resource",
+            "name": "bounds",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.99
+            }
+          },
+          {
+            "level": "resource",
+            "name": "pure-contract",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.98
+            }
+          },
+          {
+            "level": "resource",
+            "name": "review-integrity",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.54
+            }
+          }
+        ],
+        "routes": [
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.94
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.86
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.89
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.95
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.92
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "source-identity-review",
+      "selected_guidance": [
+        "bounds",
+        "pure-contract"
+      ],
+      "why_no_selection": null,
+      "discovery_attempts": 1,
+      "completed_in_the_first_5_seconds": true,
+      "accepted": false,
+      "unneeded_guidance": [
+        "bounds",
+        "pure-contract"
+      ],
+      "route_ready": true,
+      "why_not_ready": null,
+      "configuration": {
+        "model": "gpt-6-luna",
+        "effort": {
+          "kind": "provider_default"
+        },
+        "guidance": []
+      },
+      "baselines": {
+        "fixed_default": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "cheapest_feasible": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "no_guidance": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "previous_policy": {
+          "comparison": "not_applicable",
+          "reason": "No separately verified previous candidate-ordering policy exists for this new public group.",
+          "configuration": null
+        },
+        "simple_retrieval": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        }
+      },
+      "jev_calls": 12,
+      "jev_probabilities": {
+        "guidance": [
+          {
+            "level": "resource",
+            "name": "api-docs",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.43
+            }
+          },
+          {
+            "level": "resource",
+            "name": "bounds",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.56
+            }
+          },
+          {
+            "level": "resource",
+            "name": "pure-contract",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.94
+            }
+          },
+          {
+            "level": "resource",
+            "name": "review-integrity",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.99
+            }
+          }
+        ],
+        "routes": [
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.9
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.94
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.83
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "bounds"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.85
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.92
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.95
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.85
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.88
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "source-identity-documentation",
+      "selected_guidance": [
+        "api-docs",
+        "pure-contract"
+      ],
+      "why_no_selection": null,
+      "discovery_attempts": 1,
+      "completed_in_the_first_5_seconds": true,
+      "accepted": false,
+      "unneeded_guidance": [
+        "pure-contract"
+      ],
+      "route_ready": true,
+      "why_not_ready": null,
+      "configuration": {
+        "model": "gpt-6-luna",
+        "effort": {
+          "kind": "provider_default"
+        },
+        "guidance": []
+      },
+      "baselines": {
+        "fixed_default": {
+          "comparison": "different",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "cheapest_feasible": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "no_guidance": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        },
+        "previous_policy": {
+          "comparison": "not_applicable",
+          "reason": "No separately verified previous candidate-ordering policy exists for this new public group.",
+          "configuration": null
+        },
+        "simple_retrieval": {
+          "comparison": "same",
+          "reason": null,
+          "configuration": {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": []
+          }
+        }
+      },
+      "jev_calls": 12,
+      "jev_probabilities": {
+        "guidance": [
+          {
+            "level": "resource",
+            "name": "api-docs",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.99
+            }
+          },
+          {
+            "level": "resource",
+            "name": "bounds",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.19
+            }
+          },
+          {
+            "level": "resource",
+            "name": "pure-contract",
+            "selected": true,
+            "probability": {
+              "kind": "known",
+              "value": 0.78
+            }
+          },
+          {
+            "level": "resource",
+            "name": "review-integrity",
+            "selected": false,
+            "probability": {
+              "kind": "known",
+              "value": 0.22
+            }
+          }
+        ],
+        "routes": [
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs",
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.95
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "api-docs"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.95
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [
+              "pure-contract"
+            ],
+            "probability": {
+              "kind": "known",
+              "value": 0.97
+            }
+          },
+          {
+            "model": "gpt-6-luna",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.95
+            }
+          },
+          {
+            "model": "gpt-6.1-terra",
+            "effort": {
+              "kind": "provider_default"
+            },
+            "guidance": [],
+            "probability": {
+              "kind": "known",
+              "value": 0.95
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "discovery_in_the_first_5_seconds": {
+    "completed": 12,
+    "ran_out": 0,
+    "unknown": 0,
+    "of": 12
+  },
+  "configuration_against_baselines": {
+    "fixed_default": {
+      "same": 2,
+      "different": 10,
+      "not_compared": 0,
+      "not_applicable": 0
+    },
+    "cheapest_feasible": {
+      "same": 12,
+      "different": 0,
+      "not_compared": 0,
+      "not_applicable": 0
+    },
+    "no_guidance": {
+      "same": 12,
+      "different": 0,
+      "not_compared": 0,
+      "not_applicable": 0
+    },
+    "previous_policy": {
+      "same": 0,
+      "different": 0,
+      "not_compared": 0,
+      "not_applicable": 12
+    },
+    "simple_retrieval": {
+      "same": 7,
+      "different": 5,
+      "not_compared": 0,
+      "not_applicable": 0
+    }
+  },
+  "marks": {
+    "accepted_guidance": {
+      "tasks": 0,
+      "without_a_selection": 0,
+      "of": 12,
+      "at_least": 10,
+      "mark": "fail"
+    },
+    "unneeded_guidance": {
+      "tasks": 12,
+      "without_a_selection": 0,
+      "of": 12,
+      "at_most": 1,
+      "mark": "fail"
+    }
+  },
+  "bad_methods": {
+    "always_admit": "fail",
+    "all_default": "fail"
+  },
+  "verdict": "fail",
+  "judgment_receipts": "owner_signature_only",
+  "does_not_show": [
+    "that the product alone selects this: it has 5 seconds for a discovery and no second try",
+    "the quality of any answer: no model answer was bought",
+    "a clause of EC-EXPERIMENT-4, or a benefit",
+    "that Jev was called or what it answered: the signature shows only who vouched for the record"
+  ]
+}

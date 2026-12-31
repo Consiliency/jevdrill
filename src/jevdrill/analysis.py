@@ -665,7 +665,7 @@ class PolicyLifecycle:
         cohort = int(canonical_digest([active["definition_digest"], task_id])[:16], 16) % 10000
         if cohort >= authority["rollout_basis_points"]:
             return {"status": "inactive"}
-        if not self.storage.use_policy(scope, active, request_id, self._timestamp()):
+        if not self.storage.use_policy(scope, active, request_id, self._timestamp(), task_id):
             return {"status": "blocked"}
         return {
             "status": "ready",

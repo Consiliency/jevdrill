@@ -121,6 +121,25 @@ marker. Verbatim word overlap cannot establish support for rejection.
   consent, context and budgets, and verified zero input and output rates.
   Leave it absent to keep such escalations unresolved.
 
+### How the scripts send a Jev request
+
+Both scripts send every Jev request the way `route` and `discover` do, and
+always to the provider's normal address.
+[How `route` and `discover` send a Jev request](route-readiness.md) has the details.
+
+- **Redirects are refused.** Only a reply with status 200 is an answer. Nothing
+  is sent to the address that a redirect names. The call counts as failed, its
+  cost stays unknown and its reservation is kept.
+- **No proxy is used.** The scripts read no proxy setting, so they cannot reach
+  the provider from a network that requires one.
+- **Each request starts one Python process** from `sys.executable`. It receives
+  the request and the credential on its standard input and ends at the time
+  limit. Do not run the scripts where `sys.executable` is not Python.
+- **A reply over 65,536 bytes is a failed call** of unknown cost. A choice among
+  255 options fits while their IDs average up to about 220 characters. So do the
+  scores for about 500 task and constraint facets with keys of 80 characters.
+  Keep larger taxonomies below that.
+
 ### Read the budget and workload together
 
 `budget.json` tracks cumulative reservations by engine within one root.
@@ -149,8 +168,14 @@ once under `reasoning_tokens`. Conflicts, incomplete totals and subscription
 costs stay unknown. Check `unknown_calls` alongside each `known_sum`.
 
 J1 and J2 bind cached predictions and calibration profiles to the BAML
-instructions, generated SDK entry points and embedded program. After a change
-to these inputs, prepare a fresh queue and recalibrate before using it.
+instructions, generated SDK entry points, embedded program and the code that
+sends the requests (`src/jevdrill/integrations/jev.py`). After a change to these
+inputs, prepare a fresh queue and recalibrate before using it.
+
+Predictions and profiles made before the scripts refused redirects are therefore
+not reused. `run` stops with a message on an earlier queue or selection and sends
+nothing. J1 `prepare` counts the earlier predictions that it finds. An earlier
+calibration profile no longer matches, so new predictions stay in `shadow`.
 
 ## Compare frozen snapshots offline
 

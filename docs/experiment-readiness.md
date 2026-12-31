@@ -51,6 +51,8 @@ The runtime job's receipt reads `"status": "passed"`. It records docker 29.4.2, 
 
 **The proof ran on an image the workflow had already started.** The job's log prints `first start of the pinned image: 2985 ms` and `second start of the pinned image: 156 ms`, and the proof ran after both. The product's readiness probe allows a container's start 2 seconds and denies the request otherwise. In the earlier run, which had no such step, the first of the 12 runtime tests was denied ([Earlier run](#earlier-run)). That a slow first start was the cause there is supported by these two times and is not shown: the probe records no reason. **This run says nothing of a host's first request,** and whether a first request should be denied after 2 seconds is open in Consiliency/jevdrill#250.
 
+**Changed since these runs.** The product now allows the container check 5 seconds, and `docker info` 5 seconds where it allowed 1 (Consiliency/jevdrill#250). Every mention of 2 seconds on this page is of the limit when the runs were made. No run has been made with the new limits.
+
 ## The verdict
 
 The reduce job uploaded the verdict as the run's `experiment-verification` artifact. Selected fields of it, quoted; the artifact holds the rest:
@@ -109,7 +111,7 @@ The 14, with what the verdict's `needs` gives for each, quoted:
 | `EC-EXPERIMENT-4/unsuitable-controls-expose-always-admit-and-all-default` | an owner input: a study authority, and the Q-12 and Q-13 tolerances |
 | `scope/no-retry-or-fallback/fallback` | a test that does not exist: none observes another endpoint |
 
-Nine of the 14 name an owner input, two the host integration and three a test that does not exist. Naming an input is not a request: the plan lists its owner inputs and asks for none. No study is proposed, authorized or able to run from `main`.
+Nine of the 14 name an owner input, two the host integration and three a test that does not exist. Naming an input is not a request: the plan lists its owner inputs and asks for none. No study that could cover one of them is authorized or able to run from `main`. A smaller study, of Jev's choices alone (the plan's SL-26), ran once on 2026-12-30 and failed ([result](jev-study-result.md)); it covers none of these clauses.
 
 Since that commit one of the 14 has been given controls: `scope/no-retry-or-fallback/fallback` is bound to two tests (by the pull request that adds this paragraph), and `coverage.json` on `main` holds 46 clauses `covered`, 13 `not_covered` and one `deferred`. Run 47320024141, made after that, lists the other 13 under `not_covered` ([Later runs](#later-runs)), and the gate stays blocked as before. A control bound to a clause is not a result.
 
@@ -208,7 +210,7 @@ Nothing of a run is committed. The repository is public, so a run's artifacts an
 
 - That any EXPERIMENT criterion is met, or that IF-0-EXPERIMENT-1 is produced or closed.
 - Anything for the 14 clauses not covered or for the deferred clause.
-- Any empirical result, tolerance, model quality, benefit or saving. No model and no provider was called, and no study exists.
+- Any empirical result, tolerance, model quality, benefit or saving. No model and no provider was called in this run, and no study is part of it.
 - That hosted runners can run the container, beyond this one run of one image on one runner.
 - That a host's first request is answered inside the probe's 2 seconds. In this run a first start took longer (Consiliency/jevdrill#250).
 - That the image holds what the product needs beyond what the eleven checks exercised.

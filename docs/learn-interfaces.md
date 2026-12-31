@@ -113,9 +113,9 @@ with a fixed set of items, every item is reached within
 When a run completes, the application passes the stored objectives of the last
 analysis to a new analysis request that enables no analysis, which applies the
 credential check to them and saves nothing. If stored text now fails that check,
-the command answers `invalid_input` although the maintenance work is done and
-committed, and each later completed run does the same until that evidence is
-replaced (Consiliency/jevdrill#58).
+the command answers `invalid_input`, with the cause `credential_like_text`,
+although the maintenance work is done and committed, and each later completed
+run does the same until that evidence is replaced (Consiliency/jevdrill#58).
 
 Active raw task/output/context content is prompted at 30 days, archived after
 seven additional days, and expires one year after successful archival with
@@ -136,6 +136,17 @@ notices. Clock rollback pauses retention. Supported stores are macOS Keychain,
 Windows Credential Locker and Linux Secret Service; no plaintext fallback or
 automatic key provisioning exists.
 
+Keep each store file in a folder of its own, with no copy of it beside it.
+Retained content is kept as files in the folder `artifacts` beside the store
+file, and their names do not say which store they belong to. Two stores in one
+folder that hold the same content, of the same kind, for the same project,
+workspace and task share one file. When one store deletes or archives that content, the file is gone for
+the other too, whose records still name it. In that other store an export of the
+project and workspace, and maintenance once the item is due for archival and the
+archive key is available, then answer `storage_failure`. A schedule generated from one of the two also replaces
+the other's for the same project and workspace. Nothing checks for a second store
+(Consiliency/jevdrill#20, Consiliency/jevdrill#298).
+
 `jevdrill recovery` consumes `RecoveryRequest`: export/backup/import require an
 explicit portable Fernet key; restore requires an archive identity and
 configured OS archive key. An export or backup is not metadata only. It carries
@@ -154,6 +165,32 @@ other task's. Import validates integrity and conflicts transactionally, merges
 permanent deletion/opt-out before restoring sources, and leaves policy
 validation stale. Recovered discovery metadata supports analysis linkage; it
 does not reconstruct planning instructions or authorize a fresh discovery
-replay. Existing tombstones remain authoritative. Import and restore write the
+replay. Existing tombstones remain authoritative. An import whose bundle carries
+the deletion of a task or an objective answers as a deletion does: while deleted
+content has not yet been erased from the store's files, because another
+connection is using the store, it fails as a storage failure with exit code 4.
+The import is committed by then, and the same request finishes the erasure. This
+also holds for a deletion that the store had applied long before. A
+bundle that carries no deletion is not held up by this. Import and restore write the
 saved text back to local storage as it was saved: it is not passed through the
 credential check, and it is written back even if raw retention is now off.
+
+After an import, `restored_count` is the number of content items in the bundle,
+less those that a deletion keeps out. It includes items the store already held.
+An item that was held both restored and archived at the export is in the bundle
+twice and counts twice. A restore that succeeds answers 1
+(Consiliency/jevdrill#25). The 30 days of an item start again at the import or
+restore that writes it. An item that the store already holds unarchived keeps its
+age (Consiliency/jevdrill#145).
+
+On Linux and macOS a store's file, its log files and its folders of kept
+material are made for the owning account only (0600 and 0700). Whenever a command
+opens a store, it takes any wider permissions away from these, also ones that you
+gave on purpose. The files inside the kept-material folders keep their mode, and the
+folder closes them to other accounts. It changes only what belongs to the account
+that runs the command. A store opened by a link to its file keeps all its modes,
+and a log file, the folder `artifacts` or a folder in it that is itself a link is
+left alone; links higher in the path are followed. It never changes the folder that the store is in. A
+store that cannot be tightened opens as before. Another account that used the
+store through the wider permissions can no longer open it. Nothing of this is
+done on Windows.

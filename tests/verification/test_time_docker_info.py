@@ -132,13 +132,13 @@ def test_both_calls_are_the_products_command_with_30_seconds(run):
     assert stand_in.calls == [call, call]
 
 
-def test_the_products_readiness_check_runs_the_same_command_with_1_second():
+def test_the_products_readiness_check_runs_the_same_command_with_5_seconds():
     # As text, and it decides nothing about the value: a lane that changes the product's command
-    # or its 1 second changes this case, the workflow's comment and the plan's words together.
+    # or its 5 seconds changes this case, the workflow's comment and the plan's words together.
     text = (ROOT / "src/jevdrill/integrations/development.py").read_text(encoding="utf-8")
     calls = re.findall(
         r"subprocess\.run\(\s*(\[[^\]]*\]),\s*capture_output=True,\s*check=False,"
-        r"\s*timeout=1,\s*\)",
+        r"\s*timeout=5,\s*\)",
         text,
     )
     assert len(calls) == 1

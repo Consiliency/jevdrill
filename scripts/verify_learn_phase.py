@@ -1454,7 +1454,7 @@ def _platform_errors(manifest, identity, root, reference, handoff):
 REQUIRED_LIMITS = {
     "EC-LEARN-2/yields-to-interactive-work": ["Consiliency/jevdrill#136"],
     "EC-LEARN-3/one-year-expiry-notices": ["Consiliency/jevdrill#139"],
-    "EC-LEARN-3/deletion-propagation": ["Consiliency/jevdrill#154", "Consiliency/jevdrill#21"],
+    "EC-LEARN-3/deletion-propagation": ["Consiliency/jevdrill#154"],
 }
 
 

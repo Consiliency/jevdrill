@@ -17,6 +17,10 @@ from typing import Any, Never
 MAX_INPUT_BYTES = 1_000_000
 MAX_OUTPUT_BYTES = 1_000_000
 
+# What the credential check of `context.py` says when it refuses a text; it never holds the text.
+CREDENTIAL_REFUSAL = "credential-like material"
+# What `integrations/jev.py` says of a wrong JEVDRILL_JEV_ADDRESS; it never holds the value.
+JEV_ADDRESS_REFUSAL = "JEVDRILL_JEV_ADDRESS must be one of default and us"
 # The refusals answered as a conflict, exit 3: a key or an identity that the store already holds
 # with other content. Any other refusal is invalid input, exit 2, whatever words it uses.
 CONFLICTS = frozenset(
@@ -138,6 +142,16 @@ def main(argv: list[str] | None = None) -> int:
             return False
         return True
 
+    def explain(line: str) -> None:
+        """One unbuffered write to file descriptor 2, so a write that fails leaves nothing for
+        interpreter exit to flush and the exit code stays. When Python has no standard error,
+        nothing is written: descriptor 2 may then be another file."""
+        if sys.stderr is not None:
+            try:
+                os.write(2, f"jevdrill: {line}\n".encode("ascii"))
+            except OSError:
+                pass
+
     def failure(error: BaseException) -> int:
         elapsed_ms = int((monotonic() - _STARTED) * 1000)
         body = {
@@ -147,19 +161,12 @@ def main(argv: list[str] | None = None) -> int:
         }
         if not answer(json.dumps(body)):
             return 4
-        # Standard error gets the class and the time only: no path, key or message text. The line
-        # is one unbuffered write to file descriptor 2, so a write that fails leaves nothing for
-        # interpreter exit to flush and the exit code stays 4. When Python has no standard error,
-        # nothing is written: descriptor 2 may then be another file. A class name that is not a
-        # plain ASCII identifier is not copied.
-        if sys.stderr is not None:
-            name = type(error).__name__
-            if not (name.isascii() and name.isidentifier()):
-                name = "OSError" if isinstance(error, OSError) else "Error"
-            try:
-                os.write(2, f"jevdrill: {name} after {elapsed_ms} ms\n".encode("ascii"))
-            except OSError:
-                pass
+        # Standard error gets the class and the time only: no path, key or message text. A class
+        # name that is not a plain ASCII identifier is not copied.
+        name = type(error).__name__
+        if not (name.isascii() and name.isidentifier()):
+            name = "OSError" if isinstance(error, OSError) else "Error"
+        explain(f"{name} after {elapsed_ms} ms")
         return 4
 
     try:
@@ -308,9 +315,15 @@ def main(argv: list[str] | None = None) -> int:
         if not answer(output):
             return 4
         return 3 if response.get("status") == "conflict" else 0
-    except ValueError, TypeError, UnicodeError, RecursionError:
+    except (ValueError, TypeError, UnicodeError, RecursionError) as error:
         body = {"schema_version": "1", "status": "invalid", "code": "invalid_input"}
-        return 2 if answer(json.dumps(body)) else 4
+        if error.args == (CREDENTIAL_REFUSAL,):
+            body["cause"] = "credential_like_text"
+        if not answer(json.dumps(body)):
+            return 4
+        if error.args == (JEV_ADDRESS_REFUSAL,):
+            explain(JEV_ADDRESS_REFUSAL)
+        return 2
     except (OSError, sqlite3.Error) as error:
         return failure(error)
     except KeyboardInterrupt:

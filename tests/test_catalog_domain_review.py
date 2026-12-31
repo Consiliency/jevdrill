@@ -422,10 +422,10 @@ class JevDomainTests(unittest.TestCase):
     def test_rejects_binding_drift_before_any_dispatch(self):
         payload = self.prepare()
         with patch.object(domain, 'CHECK_VERSION', 'J2 v1'):
-            with self.assertRaisesRegex(ValueError, 'binding'):
+            with self.assertRaises(domain.worker.NotReused):
                 self.run_jev()
         self.policy['calibration'] = 'changed'
-        with self.assertRaisesRegex(ValueError, 'binding'):
+        with self.assertRaises(domain.worker.NotReused):
             self.run_jev()
         del self.policy['calibration']
         payload['tasks'][-1]['row']['review_group'] = 'business'
@@ -436,7 +436,7 @@ class JevDomainTests(unittest.TestCase):
         del payload['selection_sha256']
         payload['selection_sha256'] = domain.worker.digest(json.dumps(payload, sort_keys=True))
         domain.worker.atomic_json(self.root / 'selection.json', payload)
-        with self.assertRaisesRegex(ValueError, 'binding'):
+        with self.assertRaises(domain.worker.NotReused):
             self.run_jev()
         self.worker.assert_not_called()
 

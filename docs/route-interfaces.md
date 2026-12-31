@@ -32,6 +32,13 @@ model identities. Every candidate binds a resolved revision, access route,
 freshness, native effort, token-counter revision, quality evidence and nullable
 rates. Unknown rates and quality remain unknown.
 
+In the resolved `Settings`, `setting_sources` names for a setting the layer
+whose value is in effect. `routing_deadline_ms` and `max_description_utf8_bytes`
+keep the smallest value given, and never go above the built-in 5,000 ms and
+2,048 bytes. When every layer asks for more, the built-in value is in effect and
+`setting_sources` has no entry for that setting, as when no layer gives it.
+When two layers give the same smallest value, the later one is named.
+
 `InspectRequest`, `DeleteRequest` and `CommandScope` validate management inputs.
 `ReplayBundle` retains the validated response, request/cache digests and optional
 `JudgmentRecord`; replay does not call a provider. Request idempotency is scoped
@@ -43,6 +50,15 @@ execution-time ceiling, separate from the routing deadline. The CLI accepts
 `--remaining-budget-ms` and starts its local timer before heavyweight imports.
 Hosts must account for spawn time and enforce the output bounds advertised in
 their inventory when they execute a selected plan.
+
+Eligible candidates are ordered by a verified learned policy's order when one
+applies, then measured evidence before other evidence, then the objective. For a
+cost objective, a candidate with a known, comparable cost goes before one
+without, and then the lower cost first. For `completion_time_ms`, the shorter
+time goes first whether or not its cost is known; between equal times a known,
+comparable cost goes first. In both cases a decision with an unknown cost, or
+costs in more than one currency, lists its candidates in `close_calls` with
+`no cheapest claim`: a plan chosen for its time is not said to be the cheapest.
 
 The inspected `phase-loop-runtime` version is 0.7.19. Its
 `capability_registry()`, `ExecutorCapabilityRecord`, `auth_ok_for()` and
@@ -70,6 +86,12 @@ default description limit is 2,048 UTF-8 bytes and settings may only reduce it.
 | `constraint_conflict` | Required guidance is missing, conflicting or cannot fit | No |
 | `discovery_failed` | Incomplete search without supported feasible guidance | No |
 
+**For now, use no optional guidance by default.** Leave `guidance_options` empty on the
+candidates that you give `route`, and the routed plan holds none. Follow that plan, not the
+list that `discover` returns. Required guidance that you set yourself is not affected. The
+reason: the one study of Jev's choices [failed](jev-study-result.md), and there is no evidence
+yet that guidance improves answers. This is advice; the code does not enforce it.
+
 `next_question` offers stable option IDs at domain, specialty, task-family and
 resource levels. `apply_answers` requires the current question digest. Category
 answers steer alternating preferred/deferred FIFO queues; false answers defer
@@ -78,8 +100,41 @@ visited IDs and finite rounds/candidates prevent repetition. Only resource
 judgments support suitability. Exact IDs and aliases can bypass taxonomy levels
 but retain admission and suitability checks. Discovery never calls `narrow`.
 
-`ObserveDiscoveryOption-v1` uses the pinned observation patch independently of
-`JudgeCandidate-v2`. Provider submission for discovery contains checked authorized objective,
+**Small catalogs are asked about their resources only** (owner decision, 2026-12-29,
+Consiliency/jevdrill#347). With 1 to 8 resources that can be asked about, `initial_state`
+queues those resources and no category. A category answer never drops a resource, it only
+changes the order, so in a finished search the category questions change nothing.
+
+- **What counts toward the 8:** a resource that is admitted, is not required guidance, and has
+  a description that is not blank and within the size limit. Each revision counts.
+- **Required and unadmitted resources** do not count and are not asked about, as in any catalog.
+- **Resources without a usable description** do not count either. They are queued after the
+  others, are never sent to the provider, and are recorded as unresolved, so the search stays
+  incomplete, as in any catalog.
+- **Order:** resources named by the objective (exact ID or alias) first, then the others, each
+  by option ID.
+- **Limits:** none is relaxed. If `max_candidates` is below the number of resources that can be
+  asked about, the categories are asked as in a larger catalog. `active_branch_width` still caps
+  the options of one question; `max_rounds`, `max_calls`, the token and spending limits and the
+  deadline still end the search.
+- **All other catalogs** (9 or more such resources, or none) are walked through the categories.
+- **Records:** the starting queues are part of the stored trace and the transition rules are
+  unchanged, so records with and without category questions both replay.
+
+This assumes that Jev answers the question about a resource the same way when no category
+question came before it. That is not tested. The resource's label and description are sent
+unchanged; the `question_digest` sent with them differs.
+
+A search that a limit or the deadline ends early usually has examined more resources than it
+would have through the categories. It can be worse in one case: the categories would have led
+to a suitable resource within the limit, and by option ID that resource comes later than the
+limit reaches. That takes a limit that allows several questions but not all of them, and it
+is rare. With answers of about 285 ms, 8 questions take about 3 of the 5 seconds (calculated).
+
+`ObserveDiscoveryOption-v1` and `JudgeCandidate-v2` are independent of each other. The adapter
+sends the requests of both itself; the generated functions build the request and decode the
+answer ([how a request is sent](route-readiness.md)). Provider submission for discovery
+contains checked authorized objective,
 context, question level/digest, option ID and compact description or explicit
 unknown. Instruction bodies, source/rights records and arbitrary catalog fields
 stay local. The durable ledger reserves each call and conservative input bound

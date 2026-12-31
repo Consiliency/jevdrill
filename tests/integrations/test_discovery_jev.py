@@ -5,10 +5,10 @@ from http.server import BaseHTTPRequestHandler
 
 import pytest
 
-import baml_sdk as sdk
 from jevdrill.application import Application
 from jevdrill.contracts import ContractError
 from jevdrill.discovery import initial_state, next_question
+from jevdrill.integrations import jev
 from jevdrill.integrations.jev import DiscoveryJevAdapter
 from jevdrill.storage import SQLiteStorage
 from tests.loopback import ThreadingLoopbackHTTPServer
@@ -44,10 +44,8 @@ def discovery_provider(monkeypatch):
     server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    monkeypatch.setenv("JEVDRILL_TEST_URL", f"http://127.0.0.1:{server.server_port}")
-    monkeypatch.setattr(
-        "jevdrill.integrations.jev.ObserveDiscoveryOption", sdk.MockObserveDiscoveryOption_sync
-    )
+    monkeypatch.setattr(jev, "JEV_BASE_URL", f"http://127.0.0.1:{server.server_port}")
+    monkeypatch.setenv("TYPESAFE_API_KEY", "synthetic-secret")
     yield observed
     server.shutdown()
     server.server_close()

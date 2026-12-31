@@ -246,18 +246,17 @@ def select_plan(
             else row["cost"].raw
         )
         comparable = estimate is not None and len(currencies) == 1
-        metric = (
-            row["completion_time_ms"]
+        unpriced = 0 if comparable else 1
+        # An unknown cost never goes before a known one, unless time is the objective (#24).
+        by_objective = (
+            (row["completion_time_ms"], unpriced)
             if objective["metric_id"] == "completion_time_ms"
-            else estimate
-            if comparable
-            else Decimal(0)
+            else (unpriced, estimate if comparable else Decimal(0))
         )
         return (
             order.get(row["candidate_id"], (len(order), ""))[0],
             0 if row["evidence_strength"] == "measured" else 1,
-            0 if comparable else 1,
-            metric,
+            *by_objective,
             not row.get("default", False),
             row["model_id"],
             row["candidate_id"],

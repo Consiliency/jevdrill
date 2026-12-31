@@ -94,7 +94,15 @@ roadmap_sha256: 8f79dc466dfba89cb6578e7ef9aad643ce4e0394a5bdada9b79582d7394a04a5
 > by three seats; SL-1b's words for Consiliency/jevdrill#78, its row of the
 > attached backlog, the lines cited in EC-EXPERIMENT-4's table and the lines
 > cited for the driver's two credentials were changed again by the pull request
-> that adds this clause, read by two seats.
+> that adds this clause, read by two seats; the lane index's line for SL-26 and
+> SL-26's item, two sentences of SL-1b's item, the row for
+> Consiliency/jevdrill#78, one item under "Owner inputs", the paragraph after
+> them, two items under "This plan may not claim" and one sentence of
+> "Execution Notes" were added or changed by the pull request that adds this
+> clause, read by one seat (Claude Opus 5.6); the lane index's line for SL-26,
+> SL-26's item, the lines cited for the driver's two credentials and one
+> sentence after the "Owner inputs" were changed again by the pull request that
+> adds this clause, read by one seat (Claude Opus 5.6).
 > This is a reviewed plan. It verifies no criterion.
 
 ## Context
@@ -107,8 +115,9 @@ not accepted as the required revision.
 
 Nothing here runs a collector, lands a held file, requests a host run, calls a provider, reads a credential, spends money, proposes or authorizes a study, opens a holdout, promotes a policy or closes a gate.
 
-The plan proposes no study. Each row is labelled by part: **1**, software on
-GitHub CI; **2**, the restricted-runtime proof, which needs a container;
+The plan proposes no study beyond the one SL-26 prepares. Each row is labelled
+by part: **1**, software on GitHub CI; **2**, the restricted-runtime proof,
+which needs a container;
 **3**, the development evaluation of EC-EXPERIMENT-4, which needs owner inputs.
 
 Length exception: every clause is mapped to code, control, falsifier and
@@ -445,7 +454,7 @@ its evidence read to its last request and reads the queue once for each task
   the development runner and judge default to public endpoints
   (`integrations/development.py:136`, `:604`); the driver takes two provider
   credentials from its process environment
-  (`scripts/verify_discovery_calibration.py:1773-1774`). Each lane says how it
+  (`scripts/verify_discovery_calibration.py:1825-1826`). Each lane says how it
   keeps this true.
 - **No diagnostic mode.** The held `--software-only` mode goes (declared
   change 1).
@@ -499,6 +508,7 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
 - SL-23 — A page on what is any host's and what is JEV Drill's own (on `main`, by the pull request that adds these words; its text approved by the owner before it was pushed); Depends on: SL-22, the owner's approval; Blocks: (none); Parallel-safe: no
 - SL-24 — The readiness check's `docker info` timed in the runtime job before the proof (on `main`, by the pull request that adds these words; not yet run); Depends on: SL-10; Blocks: (none); Parallel-safe: no
 - SL-25 — A reason of its own for a readiness check whose `docker info` ran out of time (on `main`, by the pull request that adds these words; its identifier and its paragraph approved by the owner before either was on a branch); Depends on: SL-11, SL-24, the owner's approval; Blocks: (none); Parallel-safe: no
+- SL-26 — Preparation of a study of Jev's choices alone (both parts on `main`, the second, the study mode; run once, on 2026-12-30, and failed); Depends on: SL-1b, the owner's decision of 2026-12-29; Blocks: (none); Parallel-safe: no
 
 ## Lanes
 
@@ -583,9 +593,11 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   the authority file cannot be read as JSON. Not built, and owed before a
   driver that can dispatch is added: a proof that a provider wrote the
   receipts; a refusal to spend while no record can validate; a start time in
-  the authority, so that a record made before it is refused; times on the
-  judgment calls, which carry none; the numbers named under "Delivers", which
-  are still written in code.
+  the authority, so that a record made before it is refused; the numbers named
+  under "Delivers", which are still written in code. The judgment calls have
+  carried times since SL-26; this lane's validator does not check them. For the
+  full study all of this stays owed: SL-26 prepares another study, with an
+  approval, a start time and a proof of its own.
 
 ### SL-2 — Admission and runtime controls
 
@@ -1541,7 +1553,9 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   script's own: eight run it against stand-ins, two through a real child
   process that is not docker, and one reads the product's call as text and
   holds that the script's command is the same and that the product's limit
-  is 1 second. No test runs docker.
+  is 1 second. No test runs docker. Since the change for
+  Consiliency/jevdrill#250 the product allows 5 seconds, and that case
+  holds 5.
 - **What it changes about the proof:** until this item nothing in the job
   ran `docker info` before the proof. From this item on the proof's first
   `docker info` follows the step's two. A proof that passes then says
@@ -1598,6 +1612,105 @@ means SL-4a, SL-4b, SL-4c and SL-4d.
   Nothing is said of whether 1 second is the right time. A `docker info`
   answer that is JSON but not of the shape the check reads is a matter of
   its own, Consiliency/jevdrill#200; this item does not change it.
+
+### SL-26 — Preparation of a study of Jev's choices alone
+
+- **Decided by the owner on 2026-12-29:** the next study asks for Jev's
+  choices alone, on the 12 public tasks of the discovery protocol: no model
+  answer, no OpenAI project or key, at most 3 USD. The study that also buys
+  model answers waits for a later decision. Two pass marks: discovery selects
+  accepted guidance for at least 10 of the 12 tasks, and guidance that the task
+  does not need for at most 1 of 12. Both count what discovery selected; what
+  routing sends is reported beside them without a mark. Two unsuitable methods,
+  always admit and all default, must fail the marks. The proof of the calls is
+  the owner's signature alone, and every result says so. This lane is offline
+  preparation. No paid call is made without a separate, later approval that
+  names the exact values. These words are this plan's, not the owner's.
+- **Needs:** GitHub CI alone.
+- **Owned files:** `scripts/verify_study_approval.py` and
+  `scripts/verify_jev_study.py` (new), their tests under
+  `tests/verification/`, `src/jevdrill/integrations/development.py` and
+  `jev.py` for `DevelopmentJudge` alone, `tests/experiments/test_development_judge.py`,
+  the lint line of `.github/workflows/unit.yml`, `docs/evaluation-protocol.md`,
+  the lines of `docs/roadmap-status.md` and `docs/experiment-readiness.md` on
+  the study, and this plan. Of
+  `scripts/verify_discovery_calibration.py`, only what both studies share.
+- **On `main`, the first of its two parts:** `DevelopmentJudge` takes its model,
+  context, rate and rate revision from its caller. Left out, they are the values it always had, and its profile
+  digest is the same. Each stored call holds when it was reserved and when its
+  answer was stored: two keys in the stored JSON, no table or column. A judge
+  whose calls would reserve nothing is refused.
+  `scripts/verify_study_approval.py` checks the form of an approval and an
+  Ed25519 signature as `ssh-keygen -Y sign` writes it, with `cryptography`,
+  which is already a dependency. It refuses an approval looser than the owner's
+  decision: over 3 USD, over 768 calls, a mark under 10 accepted tasks or over
+  1 with unneeded guidance. The tests hold signatures that `ssh-keygen`
+  wrote with a throwaway key.
+- **On `main`, the second part:**
+  `scripts/verify_jev_study.py`, the study mode, its check of a record, the
+  marks and the reasons that keep every paid call back. Without an approval file
+  it refuses before it reads a credential, makes a directory or sends a request.
+  Every value that the owner approves is read from the approval. A task without
+  a selection or a ready route is recorded with its reason and the study goes
+  on; a call of unknown cost, an ended approval or a reached limit stops it. The
+  result says for each task whether the routed configuration equals each
+  applicable baseline's. `scripts/verify_discovery_calibration.py` changes only
+  in that the setup of a task and of its baselines is now three functions that
+  both studies call, and its source functions take the patterns they read; its
+  own study sends the same requests. The check of a record repeats discovery and
+  routing from Jev's stored answers with the product's clock stopped, sends
+  nothing, and refuses a record whose choices they do not give. A choice that
+  the record says is missing for lack of time, in discovery or in a route, need
+  not come back; that word turns no mark into a pass. An approval is
+  used once in a checkout; nothing stops a copy of the tree from using it again.
+- **The approval.** On 2026-12-29 the owner approved one run, until 2027-01-08
+  (UTC), with at most 300 calls to `jev-1.16.0` and 1.00 USD, ended by one failed
+  call; a repeat needs a new yes. `evidence/EXPERIMENT/jev-study-approval.json`
+  held it, outside the source digest that it named. The script takes such a file
+  only as the checkout's commit holds it, and no test can run a study. The
+  approval is used up and the file is removed: `--run` and `--check` refuse
+  again.
+- **The run, and its result: failed.** On 2026-12-30 the study ran once, with
+  144 calls and none failed. Discovery selected accepted guidance for 0 of 12
+  tasks (at least 10 needed) and unneeded guidance for 12 (at most 1 allowed).
+  `docs/jev-study-result.md` says why, what it cost and what it does not show;
+  `evidence/EXPERIMENT/jev-choices-20261229/` holds the signed result alone, and
+  the calls and raw decisions are not published. Seen after the run: the key is
+  questionable in at least 4 of the 12 tasks, whose objective's text points to
+  another document. Neither the key nor the marks are changed, and the study
+  stays failed. This lane changes nothing in how the product selects.
+- **The product's 5 seconds, and the second try.** The product alone has 5
+  seconds for a discovery. Measured on 2026-12-29 with a stand-in, at 285 ms for
+  each answer, about October's speed, and at 400 ms: before the direct
+  questions, with `src/` as at commit `10edb2203`, 11 of the 12 tasks did not
+  complete in them, and the study made 225 calls; after them, with `src/` as at
+  commits `855d96fc7` and `d2db1bd4d` together, all 12 completed, and the study
+  made 102 calls. By the owner's decision of 2026-12-29 the study starts a
+  discovery that runs out of time again with the answers it already has, at most
+  five times in all, and pays for no answered question twice. The marks count the last attempt's selection, and the result
+  says for each task and in total whether the first 5 seconds were enough. The
+  second try shows what discovery selects when it may finish. It does not show
+  that the product finishes in its own time, and this lane does not change that
+  time.
+- **Jev's version, and how sure it was.** By the owner's decision of 2026-12-29
+  the study uses `jev-1.16.0` alone, and an approval that names another version
+  is refused. By the same day's decision each stored call holds the probability
+  that Jev returned, or that it is unknown and why: one more key in the stored JSON of
+  this study's judge alone. The check refuses an answer that does not follow
+  from it (yes from 0.5 on), and the result shows the probabilities for each
+  task. No mark uses them.
+- **Left as it is:** the full study's code, which accepts no authority. The
+  OpenAI names, prices and limits of October's run are still written in
+  `scripts/verify_discovery_calibration.py` and in
+  `src/jevdrill/integrations/development.py`. The provider's totals, a new
+  reservation rule, quality marks and critical failures are not built.
+- **What a result of this study would not show:** the quality of any answer,
+  since none is bought; any clause of EC-EXPERIMENT-4, each of which stays not
+  covered; or a benefit. The signature shows that the holder of the approval's
+  key vouched for the record. For this run that is the owner's agent, which
+  created and holds the key at the owner's request and signed after the owner
+  had seen the result and agreed. It is no independent proof of who signed, that
+  the provider was called, or what it answered.
 
 ## Verification
 
@@ -1698,7 +1811,8 @@ never committed.
 - Any criterion verified or gate produced; IF-0-EXPERIMENT-1 before LEARN
   evidence exists (`specs/phase-plans-v1.md:350`).
 - Anything on the strength of the September or October records.
-- That a study is authorized, proposed or able to run.
+- That a study is authorized or able to run. SL-26's ran once and failed, and
+  its approval is used up.
 - Any empirical result, calibrated tolerance or model quality.
 - That the offline report or any synthetic or simulated evidence satisfies a
   criterion, the suite or the phase.
@@ -1711,6 +1825,8 @@ never committed.
 - That the named image holds what the runner needs.
 - That a private held-out set exists.
 - That SL-1's fixes prepare a study.
+- That a result of SL-26's study covers a clause of EC-EXPERIMENT-4 or shows
+  the quality of an answer.
 - That a decline starting no run is visible to learning; that LEARN evidence
   informs later discovery or selection; that synthetic HOST receipts are more
   than software conformance.
@@ -1725,7 +1841,7 @@ never committed.
 | Item | Disposition |
 | --- | --- |
 | Consiliency/jevdrill#77 | Its tests fixed by SL-1b's first lane (the pull request that changes this row) |
-| Consiliency/jevdrill#78 | Its eight items built or stated by SL-1b's second lane, and more of what that lane left by its third (the pull request that changes this row). Every study record is refused until something proves that a provider wrote its receipts; how is the owner's to choose. What is left is listed under SL-1b and waits, with no lane: it is owed before a driver that can dispatch is added, and that needs a study authority, which does not exist; open |
+| Consiliency/jevdrill#78 | Its eight items built or stated by SL-1b's second lane, and more of what that lane left by its third (the pull request that changes this row). Every study record is refused until something proves that a provider wrote its receipts; how is the owner's to choose. What is left is listed under SL-1b and waits, with no lane: it is owed before a driver that can dispatch is added, and that needs a study authority, which does not exist. SL-26 prepared a study of Jev's choices alone, with its own approval, start time, times and signature; it ran once, on 2026-12-30, and failed; open |
 | Consiliency/jevdrill#79, #47, #188 | Fixed by SL-1a (Consiliency/jevdrill#199); closed |
 | Consiliency/jevdrill#80 | EC-EXPERIMENT-4's controls named afresh; declared change 4 |
 | Consiliency/jevdrill#50 | Stated limit; no row rests on the flag |
@@ -1763,6 +1879,8 @@ None is asked here; each blocks what it names.
   tolerances and every EC-EXPERIMENT-4 clause stay not covered.
 - **A study authority naming every number anew.** Without it every
   EC-EXPERIMENT-4 clause stays not covered and nothing calls a provider.
+  SL-26's study had an approval of its own, used up on 2026-12-30, which
+  covered no such clause.
 - **A private held-out set.** Without it EC-EXPERIMENT-3's blinded evaluation
   has no evidence and no quality or benefit claim is made.
 - **A promotion authority.** Without it no policy is promoted.
@@ -1795,6 +1913,11 @@ repository's side is ready. SL-17 to SL-23 are that preparation. These words
 are this plan's, not the owner's. The decision names nobody to take the host
 integration to a merged state: the first item above stays open.
 
+Decided by the owner on 2026-12-29: the study that SL-26 prepares, its two pass
+marks, its limit of 3 USD, its proof, the second try of a discovery that ran
+out of time, `jev-1.16.0` as its one version of Jev, and the probability of each
+answer in its record. That decision approves no paid call.
+
 ## Execution Notes
 
 Execute serially, one writer per lane; each lane's scope is fixed before it is
@@ -1802,8 +1925,8 @@ cut and reviewed as this plan was.
 This plan starts no lane: each is cut on its own scope ruling.
 No edit to `specs/phase-plans-v1.md`,
 `plans/manifest.json` or `scripts/verify_route_phase.py` beyond the backlog's
-standing limits. Tests use synthetic stores and keys only. No study is
-planned; one would be added by amendment after the owner's authority.
+standing limits. Tests use synthetic stores and keys only. One study is
+prepared, by SL-26, and ran once, on 2026-12-30; the full study would be added by amendment after the owner's authority.
 
 ## Spec Closeout Plan
 

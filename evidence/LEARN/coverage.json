@@ -246,12 +246,6 @@
           "issues": [
             "Consiliency/jevdrill#154"
           ]
-        },
-        {
-          "limit": "The restore half of Consiliency/jevdrill#21.",
-          "issues": [
-            "Consiliency/jevdrill#21"
-          ]
         }
       ]
     },
