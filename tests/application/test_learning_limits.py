@@ -891,7 +891,7 @@ def test_deleted_supporting_data_restores_no_earlier_verified_policy(tmp_path, s
     supporting tasks (100 holdout cases, then 100 regression cases, the last one recorded
     included) is deleted in turn, each in its own copy of the store, and makes it stale.
     Deletion finds the policies to mark through `policy_dependencies`, which must name
-    exactly those 200 tasks. Routing and the earlier policy read what the deletion left,
+    exactly those 200 tasks, and only its own 200 for the earlier policy. Routing and the earlier policy read what the deletion left,
     not which task went, so they are checked at both edges of the two splits only.
     """
     _, route, scope = inputs()
@@ -914,10 +914,13 @@ def test_deleted_supporting_data_restores_no_earlier_verified_policy(tmp_path, s
 
     with app.storage._connect() as c:
         dependencies = c.execute(
-            "SELECT task FROM policy_dependencies WHERE scope=? AND revision='two'",
+            "SELECT revision,task FROM policy_dependencies WHERE scope=?",
             (app.storage._task_scope(scope),),
         ).fetchall()
-    assert {task for (task,) in dependencies} == set(supporting)
+    assert set(dependencies) == {
+        *(("one", task) for task in tasks[:200]),
+        *(("two", task) for task in supporting),
+    }
 
     for position, task in enumerate(supporting):
         copied = tmp_path / "deleted"
