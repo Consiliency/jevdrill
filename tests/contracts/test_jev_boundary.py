@@ -144,12 +144,12 @@ def test_async_cancellation(provider):
     asyncio.run(run())
 
 
-def test_route_adapter_uses_baml_timeout_and_sanitized_events(provider, monkeypatch):
+def test_route_adapter_keeps_sanitized_events(provider, monkeypatch):
     from jevdrill.integrations.jev import JevAdapter
 
     url, observations = provider
-    monkeypatch.setenv("JEVDRILL_TEST_URL", url)
-    monkeypatch.setattr("jevdrill.integrations.jev.JudgeCandidate", sdk.MockJudgeCandidate_sync)
+    monkeypatch.setattr("jevdrill.integrations.jev.JEV_BASE_URL", url)
+    monkeypatch.setenv("TYPESAFE_API_KEY", "synthetic-secret")
     retained = []
     policy = {
         "enabled": True,

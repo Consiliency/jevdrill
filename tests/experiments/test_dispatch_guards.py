@@ -194,6 +194,54 @@ def test_a_start_whose_record_another_call_changed_is_not_made(setup):
     assert host.starts == 0
 
 
+def test_an_opt_out_during_readiness_stops_the_start(setup):
+    """Written after the first check of the context and before the start (#240)."""
+    service, request, _, host, _, _ = setup
+    task = service.execute(request)["record"]["task_id"]
+    prepare = host.prepare
+
+    def prepare_while_the_task_opts_out(experiment, deadline_ms):
+        answer = prepare(experiment, deadline_ms)
+        SQLiteStorage(service.storage.path).restrict_learning(request["scope"], task, False)
+        return answer
+
+    host.prepare = prepare_while_the_task_opts_out
+    result = advance(service, request)
+    assert (result["status"], result["reasons"]) == ("denied", ["experiment_context_changed"])
+    assert result["record"]["execution_status"] == "canceled"
+    assert (host.starts, host.cancels) == (0, 1)
+
+
+# --- `absent` from a runner that has not taken the start in yet (#294).
+
+
+def test_a_second_advance_during_the_start_does_not_cancel_the_run(setup):
+    service, request, _, host, _, _ = setup
+    service.execute(request)
+    overtaking = []
+    host.on_start = lambda: overtaking.append(advance(second_caller(service), request))
+    first = advance(service, request)
+    assert overtaking[0]["record"]["receipt"]["host_status"] == "absent"
+    assert overtaking[0]["record"]["execution_status"] == "running"
+    # The second call stored its receipt, so the first one's is not stored; the next poll has it.
+    assert first["reasons"] == ["experiment_concurrent_update"]
+    following = advance(service, request)
+    assert (following["status"], following["reasons"]) == ("recorded", [])
+    assert following["record"]["execution_status"] == "running"
+    assert following["record"]["receipt"]["host_status"] == "running"
+    assert (host.starts, host.cancels) == (1, 0)
+
+
+def test_a_run_that_the_runner_has_shown_and_then_lost_is_canceled_at_once(setup):
+    service, request, _, host, _, _ = setup
+    service.execute(request)
+    assert advance(service, request)["record"]["receipt"]["host_status"] == "running"
+    host.receipt = None
+    assert advance(service, request)["record"]["execution_status"] == "cancel_pending"
+    assert advance(service, request)["record"]["execution_status"] == "canceled"
+    assert host.starts == 1
+
+
 # --- A runner that fails is a refusal (#218).
 
 LOCKED = sqlite3.OperationalError("database is locked")

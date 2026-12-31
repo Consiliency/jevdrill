@@ -337,17 +337,22 @@ def test_a_run_that_never_ran_is_kept_whole_inside_its_period(development, by):
 
 
 @pytest.mark.parametrize("action", ["advance", "cancel"])
-def test_a_host_cancels_a_cleared_run_that_never_ran_as_before(development, action):
+def test_a_host_ends_a_cleared_run_that_never_ran(development, action):
+    """The runner marked it `failed` and cleaned up. Its receipt is that of a run that finished
+    with no candidate, so an `advance` collects it like one; a `cancel` cancels it."""
     service, runner, request, _, _, now, _ = development
     record = dispatch(development)
     now[0] = record["deadline_ms"] + PERIOD_MS
     service.runner = reopen(runner)
+    cleared = worker_job(runner, record)
     result = service.execute(request | {"action": action})
+    stored = service.execute(request | {"action": "inspect"})["record"]["execution_status"]
     if action == "advance":
         assert result["reasons"] == ["experiment_deadline_or_clock_invalid"]
-    assert service.execute(request | {"action": "inspect"})["record"]["execution_status"] == (
-        "canceled"
-    )
+        assert stored == "incomplete" and result["record"]["receipt"]["candidates"] == []
+        assert worker_job(runner, record) == cleared and "experiment" not in cleared
+        return
+    assert stored == "canceled"
     assert worker_job(runner, record) == {
         "record": {"dispatch_token": record["dispatch_token"]},
         "state": "canceled",

@@ -719,7 +719,10 @@ def test_documented_provider_context_cannot_be_replaced_by_request_bytes():
         replace(model, input_limit=8192).bound(1_000_000, 1_030_000)
 
 
-def test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation(development):
+@pytest.mark.parametrize("still_paused", [False, True])
+def test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reservation(
+    development, still_paused
+):
     service, runner, request, proposal, _, _, observed = development
     record = dispatch(development)
     observed["delay"] = 2  # The request is still in flight while the settings change.
@@ -748,10 +751,13 @@ def test_resolved_pause_during_actual_call_prevents_later_call_and_retains_reser
     assert [row["execution_plan_id"] for row in kept] == [first["execution_plan_id"]]
     assert kept[0]["output"] == observed["body"]["choices"][0]["message"]["content"]
     assert second["execution_plan_id"] not in json.dumps(kept)
-    # If the host next advances once the pause is over, its record says the same: incomplete.
-    # An advance during the pause cancels the run instead, and the partial observation is erased.
-    service.settings = enabled_settings
-    stored = service.execute(request | {"action": "advance"})["record"]
+    # Whether the host next advances during the pause or once it is over, its record says the
+    # same: incomplete. The partial observation, which was paid for, is kept.
+    if not still_paused:
+        service.settings = enabled_settings
+    result = service.execute(request | {"action": "advance"})
+    assert result["reasons"] == (["experiment_settings_disabled"] if still_paused else [])
+    stored = result["record"]
     assert stored["execution_status"] == "incomplete" and stored["receipt"] == receipt
     assert runner.retained_observations(stored)["observations"] == kept
     assert len(observed["requests"]) == 1

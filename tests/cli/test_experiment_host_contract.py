@@ -402,17 +402,39 @@ def test_an_admission_and_an_inspection_of_a_run_another_process_admitted(comman
     assert (host.prepares, host.starts, host.cancels) == (1, 0, 0)
 
 
-@pytest.mark.parametrize("action", ["advance", "cancel"])
+@pytest.mark.parametrize("status", ["accepted", "running", "cancel_pending"])
+def test_an_advance_of_a_run_another_process_admitted_changes_nothing(command, admitted, status):
+    """The command has neither authority nor a runner, so it leaves the run as it is (#273)."""
+    writer, host, request, _ = admitted
+    if status == "cancel_pending":
+        writer.storage.cancel_experiment_execution(
+            request["scope"], request["comparison_experiment_id"]
+        )
+    else:
+        bring_to(status, admitted)
+    job, starts = stored(writer, request), host.starts
+    assert job["record"]["execution_status"] == status
+    for _ in range(2):
+        refused = command.run("experiment-execution", request | {"action": "advance"})
+        assert refused == answer("denied", job["record"], *NO_RUNNER)
+        assert stored(writer, request) == job
+    assert (host.starts, host.cancels) == (starts, 0)
+    # The writer, which has both, goes on with the run as if the command had not been called.
+    after = writer.execute(request | {"action": "advance"})
+    assert (after["status"], after["reasons"]) == ("recorded", [])
+    ended = status == "cancel_pending"
+    assert after["record"]["execution_status"] == ("canceled" if ended else "running")
+    assert host.cancels == int(ended)
+
+
 @pytest.mark.parametrize("status", ["accepted", "running"])
-def test_an_advance_or_a_cancel_of_a_run_another_process_admitted(
-    command, admitted, status, action
-):
-    """What `main` does today, recorded as it is. The run was admitted within its deadline, on
-    the real clock, by a process that had authority and a runner; the command has neither."""
+def test_a_cancel_of_a_run_another_process_admitted(command, admitted, status):
+    """The run was admitted within its deadline, on the real clock, by a process that had
+    authority and a runner; the command has neither."""
     writer, host, request, _ = admitted
     record = bring_to(status, admitted)
     starts = host.starts
-    first = command.run("experiment-execution", request | {"action": action})
+    first = command.run("experiment-execution", request | {"action": "cancel"})
     pending = record | {
         "execution_status": "cancel_pending",
         "observed_at_ms": first["record"]["observed_at_ms"],
@@ -421,7 +443,7 @@ def test_an_advance_or_a_cancel_of_a_run_another_process_admitted(
     assert record["observed_at_ms"] <= first["record"]["observed_at_ms"] < record["deadline_ms"]
     assert command.run("experiment-execution", request) == answer("recorded", pending)
     # Sent again: the same answer, with the time it was observed and nothing else changed.
-    second = command.run("experiment-execution", request | {"action": action})
+    second = command.run("experiment-execution", request | {"action": "cancel"})
     again = pending | {"observed_at_ms": second["record"]["observed_at_ms"]}
     assert second == answer("denied", again, *NO_RUNNER)
     assert second["record"]["observed_at_ms"] >= first["record"]["observed_at_ms"]
@@ -433,8 +455,9 @@ def test_an_advance_or_a_cancel_of_a_run_another_process_admitted(
     assert ended["record"]["execution_status"] == "canceled"
     assert (host.starts, host.cancels) == (starts, 1)
     # The command on the ended run returns it as it is.
-    final = command.run("experiment-execution", request | {"action": action})
-    assert final == answer("recorded", ended["record"])
+    for action in ("advance", "cancel"):
+        final = command.run("experiment-execution", request | {"action": action})
+        assert final == answer("recorded", ended["record"])
     assert stored(writer, request)["record"] == ended["record"]
 
 
@@ -493,7 +516,8 @@ def test_a_time_budget_that_has_run_out_is_exit_4_and_nothing_is_written(command
         other = new_experiment() | {"comparison_experiment_id": str(uuid4())}
         payload = proposal_request(scope, other, task_group="other")
     else:
-        other, payload = None, request | {"action": "advance"}
+        # A cancel, because an advance from this command writes nothing in any case (#273).
+        other, payload = None, request | {"action": "cancel"}
     body, named = command.run(name, payload, before=("--remaining-budget-ms", "1"), code=4)
     assert body == STORAGE_FAILURE and named == "TimeoutError"
     assert stored(writer, request)["record"] == record
@@ -520,13 +544,14 @@ def in_this_process(monkeypatch, capfd, storage, payload):
 
 
 @pytest.mark.parametrize("status", ["accepted", "running"])
-def test_an_advance_with_another_write_between_in_this_process(
+def test_a_cancel_with_another_write_between_in_this_process(
     command, admitted, monkeypatch, capfd, status
 ):
     """Not run as a process. A stand-in makes the writer's own call come between the command's
     read of the record and its write."""
     writer, host, request, _ = admitted
     bring_to(status, admitted)
+    starts = host.starts
     update, between = SQLiteStorage.update_experiment_execution, []
 
     def interleaved(self, scope, identity, previous, following):
@@ -536,17 +561,17 @@ def test_an_advance_with_another_write_between_in_this_process(
 
     monkeypatch.setattr(SQLiteStorage, "update_experiment_execution", interleaved)
     code, body, errors = in_this_process(
-        monkeypatch, capfd, command.storage, request | {"action": "advance"}
+        monkeypatch, capfd, command.storage, request | {"action": "cancel"}
     )
     other = between[0]["record"]
-    assert other["execution_status"] == "running" and host.starts == 1
+    assert other["execution_status"] == "canceled"
     assert (code, errors) == (0, "")
     assert body == answer("denied", other, "experiment_concurrent_update")
     assert stored(writer, request)["record"] == other
-    assert host.cancels == 0
+    assert (host.starts, host.cancels) == (starts, 1)
 
 
-def test_an_advance_whose_budget_runs_out_after_the_write_in_this_process(
+def test_a_cancel_whose_budget_runs_out_after_the_write_in_this_process(
     command, admitted, monkeypatch, capfd
 ):
     """Not run as a process. A stand-in puts the command's clock a minute on once the request
@@ -562,7 +587,7 @@ def test_an_advance_whose_budget_runs_out_after_the_write_in_this_process(
     monkeypatch.setattr(Application, "execute_experiment", carried_out)
     monkeypatch.setattr(cli, "monotonic", lambda: time.monotonic() + (60 if late else 0))
     code, body, errors = in_this_process(
-        monkeypatch, capfd, command.storage, request | {"action": "advance"}
+        monkeypatch, capfd, command.storage, request | {"action": "cancel"}
     )
     assert (code, body) == (4, STORAGE_FAILURE)
     assert failure_class(errors) == "TimeoutError"

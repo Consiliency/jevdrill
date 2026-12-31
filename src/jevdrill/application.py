@@ -59,6 +59,7 @@ from .integrations.jev import (
     DiscoveryJevAdapter,
     JevAdapter,
     judgment_template_binding,
+    resolve_jev_address,
 )
 from .integrations.runner_process import ProcessRunner
 from .inventory import fresh, validate_snapshot
@@ -110,8 +111,10 @@ class Application:
         policy_authority: PolicyAuthority | None = None,
         policy_evidence: PolicyEvidencePort | None = None,
         policy_task_group: Callable[[Mapping[str, Any]], str | None] | None = None,
+        jev_address: str | None = None,
     ) -> None:
         self.storage = storage
+        self.jev_address = jev_address
         self.inventory = inventory
         self.judgments = judgments
         self.discovery_judgments = discovery_judgments
@@ -123,6 +126,7 @@ class Application:
 
     def discover(self, payload: Mapping[str, Any], deadline: float | None = None) -> dict[str, Any]:
         started = monotonic()
+        address = resolve_jev_address(self.jev_address)
         inputs = parse_contract("DiscoveryInputs", payload).payload()
         if any(
             type(value) is not int
@@ -244,6 +248,19 @@ class Application:
             ),
         }
         digest = canonical_digest([canonical_digest(dict(payload)), inputs, revisions, limits])
+        if address == "us":
+            digest = canonical_digest([digest, {"jev_address": address}])
+        raw_task = None
+        if settings["retain_raw_tasks"]:
+            raw_task = json.dumps(
+                {
+                    "objective": inputs["work_objective_text"],
+                    "context": inputs["authorized_context"],
+                    "attachments": inputs["attachment_refs"],
+                    "initial_state": state,
+                },
+                sort_keys=True,
+            ).encode()
         reservation = self.storage.reserve_discovery(
             scope,
             inputs["envelope"]["idempotency_key"],
@@ -251,27 +268,9 @@ class Application:
             inputs["work_objective_id"],
             limits,
             seed,
+            raw_task,
         )
         identity = reservation["discovery_id"]
-        if reservation["created"] and settings["retain_raw_tasks"]:
-            self.storage.stage_artifact(
-                scope,
-                identity,
-                json.dumps(
-                    {
-                        "objective": inputs["work_objective_text"],
-                        "context": inputs["authorized_context"],
-                        "attachments": inputs["attachment_refs"],
-                        "initial_state": state,
-                    },
-                    sort_keys=True,
-                ).encode(),
-                kind="raw_task",
-                retention="active",
-                encryption="none",
-                retain_raw_tasks=True,
-                discovery_id=identity,
-            )
         existing = self.storage.load_discovery(scope, identity)
         assert existing is not None
         if existing["result"] is not None:
@@ -281,7 +280,10 @@ class Application:
                 scope,
                 identity,
                 lambda recorded: self._discovery_trace(
-                    recorded, inputs["catalog"]["resources"], "interrupted"
+                    recorded,
+                    inputs["catalog"]["resources"],
+                    "interrupted",
+                    model=policy["model_revision"],
                 ),
             )
         required_error = None
@@ -298,7 +300,7 @@ class Application:
         except ContractError as error:
             required_error = str(error)
         reason = "complete"
-        adapter = self.discovery_judgments or DiscoveryJevAdapter(policy)
+        adapter = self.discovery_judgments or DiscoveryJevAdapter(policy, jev_address=address)
         if not seed["missing_context"] and required_error is None:
             while not complete(state) and (question := next_question(state)) is not None:
                 if monotonic() >= deadline - 0.1:
@@ -335,14 +337,14 @@ class Application:
                             or policy["token_counter_revision"] != "utf8-bytes-upper-bound-v1"
                             or (
                                 self.discovery_judgments is not None
-                                and policy["spending_ceiling"] is not None
+                                and (policy["spending_ceiling"] is not None or address == "us")
                             )
                         ):
                             raise ContractError("discovery judgment not authorized")
                         # The production adapter validates authority and packing even for a synthetic observer.
                         prepare_option = (
                             getattr(adapter, "prepare_option", None)
-                            or DiscoveryJevAdapter(policy).prepare_option
+                            or DiscoveryJevAdapter(policy, jev_address=address).prepare_option
                         )
                         task, offered, allowance = prepare_option(
                             inputs["work_objective_text"],
@@ -418,7 +420,11 @@ class Application:
         recorded = self.storage.load_discovery(scope, identity)
         assert recorded is not None
         trace = self._discovery_trace(
-            recorded, inputs["catalog"]["resources"], reason, required_error
+            recorded,
+            inputs["catalog"]["resources"],
+            reason,
+            required_error,
+            model=policy["model_revision"],
         )
         if len(json.dumps(trace["result"], separators=(",", ":")).encode()) > 1_000_000:
             raise OSError("discovery response too large")
@@ -432,11 +438,12 @@ class Application:
         resources: list[dict[str, Any]],
         reason: str,
         required_error: str | None = None,
+        *,
+        model: str,
     ) -> dict[str, Any]:
         seed = recorded["seed"]
         state = copy.deepcopy(seed["initial_state"])
         transitions = []
-        model = "jev-latest"
         for round_row in recorded["rounds"]:
             budget = copy.deepcopy(state["budget"])
             judgments = {}
@@ -616,6 +623,7 @@ class Application:
         Time that runs out at the deadline itself raises TimeoutError.
         """
         started = monotonic()
+        address = resolve_jev_address(self.jev_address)
         self.storage.deadline = min(deadline or started + 5, started + 5)
         linked = None
         if payload.get("schema_version") == "2":
@@ -721,6 +729,8 @@ class Application:
                 ]
             )
         )
+        if address == "us":
+            cache_digest = canonical_digest([cache_digest, {"jev_address": address}])
         cached = (
             None
             if self.inventory is not None
@@ -898,7 +908,7 @@ class Application:
                         for row in offered
                         if not fixed_exclusion_reasons(request, row, row["cost"])
                     ]
-                    batch_validator = JevAdapter(policy, observe)
+                    batch_validator = JevAdapter(policy, observe, address)
                     judge = self.judgments or batch_validator
                     try:
                         if (
@@ -907,7 +917,7 @@ class Application:
                             or policy["token_counter_revision"] != "utf8-bytes-upper-bound-v1"
                             or (
                                 self.judgments is not None
-                                and policy["spending_ceiling"] is not None
+                                and (policy["spending_ceiling"] is not None or address == "us")
                             )
                         ):
                             raise ContractError("unsupported judgment profile or spending bound")
@@ -1064,18 +1074,12 @@ class Application:
             ),
         )
         committed = self.storage.commit_decision(
-            scope, request["envelope"]["idempotency_key"], request_digest, bundle
+            scope,
+            request["envelope"]["idempotency_key"],
+            request_digest,
+            bundle,
+            request["task_representation"].encode() if settings["retain_raw_tasks"] else None,
         )
-        if settings["retain_raw_tasks"]:
-            self.storage.stage_artifact(
-                scope,
-                request["task_id"],
-                request["task_representation"].encode(),
-                kind="raw_task",
-                retention="active",
-                encryption="none",
-                retain_raw_tasks=True,
-            )
         return dict(committed["bundle"]["decision"])
 
     def _linked_inputs(self, wrapper: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -1642,7 +1646,7 @@ def run_comparison(
         if request["action"] == "show":
             if not same_file(path, path, deadline=deadline):
                 return _experiment_run_result(None, "experiment_not_found")
-            experiments = Experiments(SQLiteStorage(path, deadline))
+            experiments = Experiments(SQLiteStorage(path, deadline, upgrade=False))
         else:
             try:
                 local = _experiment_run_file(folder, deadline)

@@ -360,18 +360,18 @@ SOURCE_PATTERNS = (
 )
 
 
-def source_files(root=ROOT):
+def source_files(root=ROOT, globs=SOURCE_PATTERNS):
     return sorted(
         {
             p
-            for pattern in SOURCE_PATTERNS
+            for pattern in globs  # by default this script's own study; another names its files
             for p in root.glob(pattern)
             if "__pycache__" not in p.parts
         }
     )
 
 
-def source_digest(root=ROOT):
+def source_digest(root=ROOT, globs=SOURCE_PATTERNS):
     # The same tree gives the same digest on every platform: keys use forward slashes, and a
     # checkout's CR LF line endings count as LF.
     return canonical_digest(
@@ -379,7 +379,7 @@ def source_digest(root=ROOT):
             source_key(p.relative_to(root)): hashlib.sha256(
                 p.read_bytes().replace(b"\r\n", b"\n")
             ).hexdigest()
-            for p in source_files(root)
+            for p in source_files(root, globs)
         }
     )
 
@@ -389,7 +389,7 @@ def source_key(relative):
     return relative.as_posix()
 
 
-def untracked_source_errors(root=ROOT):
+def untracked_source_errors(root=ROOT, globs=SOURCE_PATTERNS):
     """Name the files the source digest counts and this repository's Git index does not hold.
 
     That includes ignored files and files of a repository nested in this one. The digest counts
@@ -405,7 +405,7 @@ def untracked_source_errors(root=ROOT):
     except OSError, subprocess.CalledProcessError:
         return ["untracked source files cannot be listed"]
     tracked = {os.fsdecode(name) for name in listed.stdout.split(b"\0")}
-    names = sorted({source_key(p.relative_to(root)) for p in source_files(root)} - tracked)
+    names = sorted({source_key(p.relative_to(root)) for p in source_files(root, globs)} - tracked)
     if not names:
         return []
     return ["untracked files counted in the source digest: " + ", ".join(names)]
@@ -1167,6 +1167,159 @@ def require_container(container):
             raise ValueError(f"study container unavailable: {type(error).__name__}") from None
 
 
+def study_inputs(
+    root,
+    protocol,
+    case,
+    scope,
+    candidates,
+    expires_at,
+    *,
+    judgment_model,
+    judgment_context,
+    source_version,
+    candidate_source,
+    verified_at=None,
+):
+    """One case's discovery and route requests, for the two models a study chooses between."""
+    from decimal import Decimal
+
+    discovery, route = inputs(root, protocol, case)
+    for envelope in (discovery["envelope"], route["request"]["envelope"]):
+        envelope.update(
+            project_id=scope["project_id"],
+            workspace_id=scope["workspace_id"],
+            harness_id="jevdrill",
+            execution_target_id="linux_worker",
+        )
+    for bundle in (discovery, route):
+        bundle["settings_layers"] = [
+            {
+                "source": "product",
+                "values": {
+                    "retain_raw_tasks": True,
+                    "retain_raw_outputs": True,
+                    "local_analysis_enabled": True,
+                    "experiment_enabled": True,
+                },
+            }
+        ]
+    context, output = candidates["context_tokens"], candidates["output_tokens"]
+    judgment_tokens = 32 * judgment_context
+    discovery["hard_constraints"]["context_token_limit"] = max(judgment_tokens, context)
+    discovery["limits"].update(
+        max_calls=32, max_input_tokens=judgment_tokens, output_planning_reservation=0
+    )
+    discovery["judgment_policy"].update(
+        max_calls=32,
+        max_input_tokens=judgment_tokens,
+        output_planning_reservation=0,
+        model_revision=judgment_model,
+    )
+    route["request"]["hard_constraints"].update(
+        context_token_limit=context,
+        execution_token_limits={"input_tokens": context, "output_tokens": output},
+    )
+    route["judgment_policy"] = {
+        "enabled": True,
+        "cloud_allowed": True,
+        "max_calls": 32,
+        "max_candidates": 32,
+        "max_input_tokens": judgment_tokens,
+        "max_output_tokens": 64,
+        "spending_ceiling": None,
+        "rates": None,
+        "model_revision": judgment_model,
+        "function_revision": JUDGMENT_FUNCTION_REVISION,
+        "token_counter_revision": "utf8-bytes-upper-bound-v1",
+    }
+    route["completion_time_limit_ms"] = case["study_completion_time_limit_ms"]
+    route["inventory"].update(
+        target="linux_worker", source_version=source_version, expires_at=expires_at
+    )
+    described = (candidates["cheapest"], candidates["fixed_default"])
+    for candidate, model in zip(route["inventory"]["candidates"], described, strict=True):
+        candidate.update(
+            model_id=model["model"],
+            resolved_model_revision=model["model"],
+            provider="openai",
+            access_route="baml_development",
+            local=False,
+            context_token_limit=context,
+            output_token_limit=output,
+            execution_token_limits={"input_tokens": context, "output_tokens": output},
+            source=candidate_source,
+            quality_sufficient=None,
+            completion_time_ms=model["completion_time_ms"],
+            evidence_strength="unknown",
+            evidence_refs=[],
+            verified_at=verified_at or datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            expires_at=expires_at,
+        )
+        candidate["rates"].update(
+            input_rate=format(Decimal(model["input_rate"]).scaleb(-6), "f"),
+            output_rate=format(Decimal(model["output_rate"]).scaleb(-6), "f"),
+            revision=candidates["rate_revision"],
+            expires_at=expires_at,
+        )
+    return discovery, route
+
+
+def offer_selected_guidance(discovery, route, selected):
+    """Offer routing the guidance that discovery selected, and no other."""
+    selected_ids = {resource["resource_id"] for resource in selected["details"]["guidance_refs"]}
+    for candidate in route["inventory"]["candidates"]:
+        candidate["guidance_options"] = [
+            reference(resource)
+            | {
+                "role": "optional-" + resource["resource_id"],
+                "admission": resource["admission"],
+                "authority": "public-development-explicit-admission",
+                "task_id": route["request"]["task_id"],
+                "token_count": None,
+            }
+            for resource in discovery["catalog"]["resources"]
+            if resource["resource_id"] in selected_ids
+        ]
+
+
+def baseline_inputs(protocol, case, name, discovery, route, decision):
+    """The route request of one baseline, beside the case's own ready decision."""
+    baseline = copy.deepcopy(route)
+    baseline["request"]["versions"]["context_revision"] = protocol["revision"] + ":" + name
+    baseline["request"]["envelope"].update(
+        request_id=str(uuid5(NAMESPACE_URL, case["id"] + name)),
+        idempotency_key=case["id"] + ":" + name,
+    )
+    if name == "fixed_default":
+        baseline["inventory"]["candidates"] = [baseline["inventory"]["candidates"][1]]
+    if name == "no_guidance":
+        baseline["inventory"]["candidates"] = [
+            candidate
+            for candidate in baseline["inventory"]["candidates"]
+            if candidate["model_id"] == decision["execution_plan"]["model_id"]
+        ]
+    baseline["request"]["active_guidance"] = copy.deepcopy(
+        decision["execution_plan"]["required_guidance"]
+    )
+    if name == "simple_retrieval":
+        baseline["request"]["active_guidance"] = [
+            reference(resource)
+            | {
+                "role": "retrieved-" + resource["resource_id"],
+                "admission": resource["admission"],
+                "authority": "public-development-explicit-admission",
+                "task_id": route["request"]["task_id"],
+                "token_count": None,
+            }
+            for resource in discovery["catalog"]["resources"]
+            if resource["resource_id"] in case["objective"]
+        ][:2]
+    for candidate in baseline["inventory"]["candidates"]:
+        candidate["guidance_options"] = []
+    return baseline
+
+
 def run_authorized_study(authority_path, root=ROOT, *, candidate_credential, judgment_credential):
     """Explicit future-grant driver. Never invoked by offline/native verification."""
     if trusted_authority(root) is None:
@@ -1338,89 +1491,37 @@ def run_authorized_study(authority_path, root=ROOT, *, candidate_credential, jud
             if not allowed("discover"):
                 raise ValueError("study authority/deadline no longer current")
             case_started = time.monotonic()
-            discovery, route = inputs(root, protocol, case)
-            for envelope in (discovery["envelope"], route["request"]["envelope"]):
-                envelope.update(
-                    project_id=scope["project_id"],
-                    workspace_id=scope["workspace_id"],
-                    harness_id="jevdrill",
-                    execution_target_id="linux_worker",
-                )
-            for bundle in (discovery, route):
-                bundle["settings_layers"] = [
-                    {
-                        "source": "product",
-                        "values": {
-                            "retain_raw_tasks": True,
-                            "retain_raw_outputs": True,
-                            "local_analysis_enabled": True,
-                            "experiment_enabled": True,
-                        },
-                    }
-                ]
+            discovery, route = study_inputs(
+                root,
+                protocol,
+                case,
+                scope,
+                {
+                    "rate_revision": "official-openai-20261009",
+                    "context_tokens": 1047576,
+                    "output_tokens": 512,
+                    "fixed_default": {
+                        "model": authority["candidate_revisions"][0],
+                        "input_rate": ".40",
+                        "output_rate": "1.60",
+                        "completion_time_ms": 8000,
+                    },
+                    "cheapest": {
+                        "model": authority["candidate_revisions"][1],
+                        "input_rate": ".10",
+                        "output_rate": ".40",
+                        "completion_time_ms": 30000,
+                    },
+                },
+                authority["expires_at"],
+                judgment_model="jev-1.13.0",
+                judgment_context=65536,
+                source_version="official-pinned-development-20261009",
+                candidate_source="official-pinned-development-profile-20261009",
+            )
             store.deadline = time.monotonic() + max(
                 0, (deadline_ms - int(time.time() * 1000)) / 1000
             )
-            discovery["hard_constraints"]["context_token_limit"] = 2097152
-            discovery["limits"].update(
-                max_calls=32, max_input_tokens=2097152, output_planning_reservation=0
-            )
-            discovery["judgment_policy"].update(
-                max_calls=32,
-                max_input_tokens=2097152,
-                output_planning_reservation=0,
-                model_revision="jev-1.13.0",
-            )
-            route["request"]["hard_constraints"].update(
-                context_token_limit=1047576,
-                execution_token_limits={"input_tokens": 1047576, "output_tokens": 512},
-            )
-            route["judgment_policy"] = {
-                "enabled": True,
-                "cloud_allowed": True,
-                "max_calls": 32,
-                "max_candidates": 32,
-                "max_input_tokens": 2097152,
-                "max_output_tokens": 64,
-                "spending_ceiling": None,
-                "rates": None,
-                "model_revision": "jev-1.13.0",
-                "function_revision": JUDGMENT_FUNCTION_REVISION,
-                "token_counter_revision": "utf8-bytes-upper-bound-v1",
-            }
-            route["completion_time_limit_ms"] = case["study_completion_time_limit_ms"]
-            route["inventory"].update(
-                target="linux_worker",
-                source_version="official-pinned-development-20261009",
-                expires_at=authority["expires_at"],
-            )
-            for index, candidate in enumerate(route["inventory"]["candidates"]):
-                revision = authority["candidate_revisions"][1 if index == 0 else 0]
-                candidate.update(
-                    model_id=revision,
-                    resolved_model_revision=revision,
-                    provider="openai",
-                    access_route="baml_development",
-                    local=False,
-                    context_token_limit=1047576,
-                    output_token_limit=512,
-                    execution_token_limits={"input_tokens": 1047576, "output_tokens": 512},
-                    source="official-pinned-development-profile-20261009",
-                    source_version="official-20261009",
-                    quality_sufficient=None,
-                    completion_time_ms=30000 if index == 0 else 8000,
-                    evidence_strength="unknown",
-                    evidence_refs=[],
-                    verified_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-                    expires_at=authority["expires_at"],
-                )
-                candidate.pop("source_version", None)
-                candidate["rates"].update(
-                    input_rate="0.00000010" if index == 0 else "0.00000040",
-                    output_rate="0.00000040" if index == 0 else "0.00000160",
-                    revision="official-openai-20261009",
-                    expires_at=authority["expires_at"],
-                )
             runner.guidance.update(
                 {
                     (resource["resource_id"], resource["revision"]): resource
@@ -1432,22 +1533,7 @@ def run_authorized_study(authority_path, root=ROOT, *, candidate_credential, jud
             )
             before = time.monotonic()
             selected = app.discover(discovery)
-            selected_ids = {
-                resource["resource_id"] for resource in selected["details"]["guidance_refs"]
-            }
-            for candidate in route["inventory"]["candidates"]:
-                candidate["guidance_options"] = [
-                    reference(resource)
-                    | {
-                        "role": "optional-" + resource["resource_id"],
-                        "admission": resource["admission"],
-                        "authority": "public-development-explicit-admission",
-                        "task_id": route["request"]["task_id"],
-                        "token_count": None,
-                    }
-                    for resource in discovery["catalog"]["resources"]
-                    if resource["resource_id"] in selected_ids
-                ]
+            offer_selected_guidance(discovery, route, selected)
             discovery_ms = (time.monotonic() - before) * 1000
             lineage["discoveries"][selected["details"]["discovery_id"]] = selected
             before = time.monotonic()
@@ -1475,41 +1561,7 @@ def run_authorized_study(authority_path, root=ROOT, *, candidate_credential, jud
             for name in ("fixed_default", "cheapest_feasible", "no_guidance", "simple_retrieval"):
                 if not case["baseline_applicability"][name]:
                     continue
-                baseline = copy.deepcopy(route)
-                envelope = baseline["request"]["envelope"]
-                baseline["request"]["versions"]["context_revision"] = (
-                    protocol["revision"] + ":" + name
-                )
-                envelope.update(
-                    request_id=str(uuid5(NAMESPACE_URL, case["id"] + name)),
-                    idempotency_key=case["id"] + ":" + name,
-                )
-                if name == "fixed_default":
-                    baseline["inventory"]["candidates"] = [baseline["inventory"]["candidates"][1]]
-                if name == "no_guidance":
-                    baseline["inventory"]["candidates"] = [
-                        candidate
-                        for candidate in baseline["inventory"]["candidates"]
-                        if candidate["model_id"] == decision["execution_plan"]["model_id"]
-                    ]
-                baseline["request"]["active_guidance"] = copy.deepcopy(
-                    decision["execution_plan"]["required_guidance"]
-                )
-                if name == "simple_retrieval":
-                    baseline["request"]["active_guidance"] = [
-                        reference(resource)
-                        | {
-                            "role": "retrieved-" + resource["resource_id"],
-                            "admission": resource["admission"],
-                            "authority": "public-development-explicit-admission",
-                            "task_id": route["request"]["task_id"],
-                            "token_count": None,
-                        }
-                        for resource in discovery["catalog"]["resources"]
-                        if resource["resource_id"] in case["objective"]
-                    ][:2]
-                for candidate in baseline["inventory"]["candidates"]:
-                    candidate["guidance_options"] = []
+                baseline = baseline_inputs(protocol, case, name, discovery, route, decision)
                 before_calls = set(
                     database_payloads(judge.path, "judgment_calls", "identity", "payload")
                 )

@@ -265,6 +265,51 @@ def test_an_archive_that_fails_its_readback_is_a_storage_failure(
     assert failure_class(error) == "OSError"
 
 
+@pytest.mark.parametrize("command", ["experiment", "experiment-run", "policy-lifecycle"])
+@pytest.mark.parametrize(
+    "refused",
+    [{"producer": "password: synthetic-marker"}, {"password: synthetic-marker": "x"}],
+    ids=["in_a_value", "in_a_key"],
+)
+def test_a_request_refused_by_the_credential_check_names_that_cause_alone(
+    tmp_path, command, refused
+):
+    """Consiliency/jevdrill#37: the exit code and the code stay, and one field names the cause.
+    The body is the same wherever the text stands: it names no field and repeats no text."""
+    result = invoke(tmp_path, command, {"schema_version": "1"} | refused)
+    assert (result.returncode, result.stderr) == (2, "")
+    assert json.loads(result.stdout) == INVALID | {"cause": "credential_like_text"}
+
+
+def test_a_report_with_credential_like_text_is_refused_and_not_stored(tmp_path):
+    """Consiliency/jevdrill#91, this side only: what a host's queue does with a refused report is
+    the host's. The refusal stores nothing, so the same event is new once the text is gone."""
+    rows = json.loads((ROOT / "tests/contracts/fixtures/boundary.json").read_text())
+    report = next(row["payload"] for row in rows if row["id"] == "ReportRequest-0")
+    # The command makes its store here, so that a refusal is not a first opening.
+    assert invoke(tmp_path, "notices", NOTICES).returncode == 0
+    report["event"]["payload"]["reason"] = "password: synthetic-marker"
+    result = invoke(tmp_path, "report", report)
+    assert (result.returncode, result.stderr) == (2, "")
+    assert json.loads(result.stdout) == INVALID | {"cause": "credential_like_text"}
+    files = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert files
+    assert not any(b"synthetic-marker" in path.read_bytes() for path in files)
+    report["event"]["payload"]["reason"] = "synthetic-marker"
+    accepted = invoke(tmp_path, "report", report)
+    assert json.loads(accepted.stdout)["status"] == "accepted"
+    files = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert any(b"synthetic-marker" in path.read_bytes() for path in files)
+
+
+@pytest.mark.parametrize("text", ["credential-like material", "synthetic"])
+def test_a_request_refused_for_another_reason_names_no_cause(tmp_path, text):
+    """Consiliency/jevdrill#37: also when the request itself holds the refusal's own words."""
+    result = invoke(tmp_path, "experiment-run", {"undeclared": text})
+    assert (result.returncode, result.stderr) == (2, "")
+    assert json.loads(result.stdout) == INVALID
+
+
 def test_a_request_that_contradicts_itself_is_invalid_input(tmp_path):
     """Consiliency/jevdrill#55. Both refusals say "conflict", and neither is about a key."""
     app, scope, context, _ = case(tmp_path)

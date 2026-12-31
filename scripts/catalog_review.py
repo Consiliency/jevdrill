@@ -23,6 +23,7 @@ import re
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from typing import NamedTuple
@@ -574,6 +575,7 @@ PROTOCOL_SHA = _sha({name: digest((_ROOT / name).read_text()) for name in (
     'scripts/catalog_review.py', 'scripts/catalog_jev.py', 'baml_src/catalog.baml',
     'baml_src/jev.baml', 'baml_src/ns_typesafe_patch/ns_internal/jev.baml',
     'src/baml_sdk/__init__.py', 'src/baml_sdk/_inlinedbaml.py',
+    'src/jevdrill/integrations/jev.py',
 ) if (_ROOT / name).is_file()})
 
 
@@ -581,6 +583,26 @@ J2_PROTOCOL_SHA = digest(PROTOCOL_SHA + Path(__file__).with_name('catalog_domain
 CALIBRATION_PINS = ('stage', 'group', 'model_revision', 'provider', 'taxonomy_sha256',
                     'schema_sha256', 'rubric_sha', 'beam_width', 'checks_sha256',
                     'context_sha256', 'protocol_sha256')
+
+
+class NotReused(ValueError):
+    """Its text is fixed and holds no source data, so a command may show it."""
+
+    def __init__(self):
+        super().__init__('Prepared with other inputs, another policy or an earlier version of the code '
+                         'that sends the requests. Earlier predictions are not reused. Prepare again '
+                         'before running. A domain review needs a fresh root for that.')
+
+
+def earlier_predictions(roots):
+    """Count the saved predictions that another version of the code made. None of them is reused."""
+    count = 0
+    for path in {path for root in roots for path in (root / 'predictions').glob('*.json')}:
+        try:
+            count += json.loads(path.read_text())['protocol_sha256'] not in (PROTOCOL_SHA, J2_PROTOCOL_SHA)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # Not a prediction. Preparing never read it and does not depend on it.
+    return count
 
 
 def jev_cache_key(row, taxonomy, rubric_sha, policy, *, stage='j1', group=None, checks=()):
@@ -1306,7 +1328,7 @@ def run_jev(root, policy, scope='pilot', approve_full=False, retry_errors=False,
                 continue
             binding = _binding(row, taxonomy, queue['rubric_sha'], policy, 'j1', None, ())
             if row['cache_key'] != _sha(binding):
-                raise ValueError('reprepare after input or policy drift')
+                raise NotReused
             _read_source(row)
             private = root / 'predictions' / (row['cache_key'] + '.json')
             if private.exists():
@@ -1372,9 +1394,14 @@ def main():
             if args.command == 'prepare':
                 result = prepare_jev(args.manifest, args.taxonomy, args.root, policy,
                                      args.pilot_size, args.cache_from)
+                if earlier := earlier_predictions((args.root, *args.cache_from)):
+                    print(f'{earlier} saved predictions were made by an earlier version of the code that '
+                          'sends the requests. They are not reused.', file=sys.stderr)
             else:
                 result = run_jev(args.root, policy, args.scope, args.approve_full, args.retry_errors,
                                  args.limit, args.prioritize, recover_only=args.command != 'run')
+        except NotReused as refused:
+            parser.error(str(refused))
         except Exception:
             parser.error('Jev operation failed. Check input hashes, policy, and private records.')
         print(json.dumps(result, indent=2))

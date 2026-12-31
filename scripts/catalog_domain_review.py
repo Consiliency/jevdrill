@@ -449,7 +449,7 @@ def _bound_tasks(root, payload, policy):
         rubric, rubric_sha = _rubric(group, taxonomy)
         key = _jev_key(source, taxonomy, rubric_sha, policy, group)
         if (task['rubric'], task['rubric_sha'], row['cache_key']) != (rubric, rubric_sha, key):
-            raise ValueError('Incompatible Jev review binding')
+            raise worker.NotReused
         source['cache_key'] = key
         path = root / 'results' / (key + '.json')
         if path.exists() and not (root / 'predictions' / path.name).exists():
@@ -556,6 +556,8 @@ def main(argv=None):
             else:
                 result = run(args.root, args.workers, engine='jev', policy=policy,
                              retry_errors=args.retry_errors)
+        except worker.NotReused as refused:
+            parser.exit(1, f'{refused}\n')
         except Exception:
             # An exception can contain untrusted source or provider output.
             parser.exit(1, 'Jev domain review failed. Check policy, selection and evidence.\n')

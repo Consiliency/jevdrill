@@ -1,8 +1,12 @@
+import errno
+import io
 import json
 import subprocess
 import sys
+from pathlib import Path
 from uuid import uuid4
 
+import pytest
 from cryptography.fernet import Fernet
 
 from jevdrill.integrations.archive import maintenance_lock
@@ -103,3 +107,41 @@ def test_os_key_store_failure_is_bounded_without_plaintext_fallback(monkeypatch)
     monkeypatch.setattr(subprocess, "run", unavailable)
     assert archive_key("synthetic-" + str(uuid4())) is None
     assert calls[0]["timeout"] == 2 and calls[0]["capture_output"]
+
+
+def test_a_new_lock_file_held_by_another_worker_is_busy(tmp_path):
+    """#171: the other worker holds the lock while the file is still empty.
+
+    On Windows its lock refuses this worker's first write.
+    """
+    path = tmp_path / "maintenance.lock"
+    with path.open("a+b", buffering=0) as other:
+        if sys.platform == "win32":
+            import msvcrt
+
+            msvcrt.locking(other.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with maintenance_lock(path) as acquired:
+            assert acquired is False
+        if sys.platform == "win32":  # closing alone may release the lock late
+            other.seek(0)
+            msvcrt.locking(other.fileno(), msvcrt.LK_UNLCK, 1)
+    with maintenance_lock(path) as acquired:
+        assert acquired is True
+
+
+def test_another_error_at_the_first_write_is_raised(tmp_path, monkeypatch):
+    """A full disk is not another worker: it is not answered as busy."""
+
+    class Full(io.FileIO):
+        def write(self, data):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+    path = tmp_path / "maintenance.lock"
+    monkeypatch.setattr(Path, "open", lambda path, *_, **__: Full(path, "a+"))
+    with pytest.raises(OSError) as error, maintenance_lock(path):
+        pass
+    assert error.value.errno == errno.ENOSPC

@@ -35,7 +35,11 @@ from ..contracts import ContractError, canonical_digest, jev_usage_measurements,
 from ..evaluation import grade_development_artifact
 from .archive import maintenance_lock
 from .experiments import RestrictedContainerRunner
-from .jev import JUDGMENT_FUNCTION_REVISION, development_judgment_template_binding
+from .jev import (
+    JEV_HTTP,
+    JUDGMENT_FUNCTION_REVISION,
+    development_judgment_template_binding,
+)
 
 
 @dataclass(frozen=True)
@@ -94,31 +98,63 @@ def _create_private(path: Path) -> None:
         pass  # SQLite reports an unusable path, as before.
 
 
-_JEV_HTTP = """
-import http.client,json,ssl,sys
-data=json.load(sys.stdin)
-connection=(http.client.HTTPSConnection(data['host'],data['port'],timeout=data['timeout'],context=ssl.create_default_context()) if data['secure'] else http.client.HTTPConnection(data['host'],data['port'],timeout=data['timeout']))
-try:
-    connection.request('POST',data['path'],data['body'].encode(),{'Authorization':'Bearer '+data['key'],'Content-Type':'application/json'})
-    response=connection.getresponse()
-    body=response.read(65537)
-    if response.status!=200 or len(body)>65536: sys.exit(1)
-    sys.stdout.buffer.write(body)
-finally:
-    connection.close()
-"""
+_JEV_URL = "https://api.typesafe.ai/v1"
+_JEV_MODEL = "jev-1.13.0"
+_JEV_CONTEXT = 65536
+_JEV_INPUT_RATE = "0.042"
+
+
+def judgment_reservation(context_tokens: int, input_rate: str) -> int:
+    """What one JEV call reserves, in millionths of a USD: the whole context, rounded up."""
+    return int((context_tokens * Decimal(input_rate)).to_integral_value(rounding=ROUND_CEILING))
+
+
+def judgment_revision(
+    *,
+    scope: Mapping[str, str],
+    authorization_revision: str,
+    max_calls: int,
+    total_spend_microusd: int,
+    deadline_ms: int,
+    base_url: str = _JEV_URL,
+    model: str = _JEV_MODEL,
+    context_tokens: int = _JEV_CONTEXT,
+    input_rate: str = _JEV_INPUT_RATE,
+) -> str:
+    """The digest of everything a JEV call is bound to. A changed value is another profile."""
+    return canonical_digest(
+        {
+            "scope": dict(scope),
+            "authorization_revision": authorization_revision,
+            "model": model,
+            "context": context_tokens,
+            "rate": input_rate + "/M",
+            "output_rate": "0",
+            "max_calls": max_calls,
+            "total_spend_microusd": total_spend_microusd,
+            "deadline_ms": deadline_ms,
+            "endpoint": base_url,
+            "receive_bytes": 65536,
+            "request_bytes": 8192,
+            "retries": 0,
+            **development_judgment_template_binding(model),
+        }
+    )
 
 
 class DevelopmentJudge:
     """Explicit study-only pinned JEV; no default retry, bounded receive, durable calls.
 
     The child has an absolute parent-enforced deadline and reads at most64KiB.
-    The documented provider context (conservatively65536) is always reserved;
+    The provider context (by default a conservative 65536) is always reserved;
     free output removes the spending requirement for an unavailable output cap.
+    Each stored call holds when it was reserved and when its answer was stored.
+    With `keep_probability` it also holds the provider's probability as returned, or
+    that it is unknown and why. Nothing is decided by it here.
     This trusted configured port cannot be created from a public request.
     """
 
-    model_revision = "jev-1.13.0"
+    model_revision = _JEV_MODEL
 
     def __init__(
         self,
@@ -131,8 +167,13 @@ class DevelopmentJudge:
         deadline_ms: int,
         credential: Callable[[], str],
         authorize: Callable[[Mapping[str, str]], bool],
-        base_url: str = "https://api.typesafe.ai/v1",
+        base_url: str = _JEV_URL,
         clock: Callable[[], int] | None = None,
+        model: str = _JEV_MODEL,
+        context_tokens: int = _JEV_CONTEXT,
+        input_rate: str = _JEV_INPUT_RATE,
+        rate_revision: str = "official_jev_1.13_rates_20261009",
+        keep_probability: bool = False,
     ) -> None:
         parse_contract(
             "DiscoveryScope" if scope.get("operation") == "discover" else "CommandScope", scope
@@ -166,23 +207,23 @@ class DevelopmentJudge:
         self.clock = clock or (lambda: int(time() * 1000))
         self.url, self.deadline_ms = url, deadline_ms
         self.max_calls, self.total_spend_microusd = max_calls, total_spend_microusd
-        self.revision = canonical_digest(
-            {
-                "scope": self.scope,
-                "authorization_revision": authorization_revision,
-                "model": "jev-1.13.0",
-                "context": 65536,
-                "rate": "0.042/M",
-                "output_rate": "0",
-                "max_calls": max_calls,
-                "total_spend_microusd": total_spend_microusd,
-                "deadline_ms": deadline_ms,
-                "endpoint": base_url,
-                "receive_bytes": 65536,
-                "request_bytes": 8192,
-                "retries": 0,
-                **development_judgment_template_binding(),
-            }
+        self.model_revision, self.context_tokens = model, context_tokens
+        self.input_rate, self.rate_revision = Decimal(input_rate), rate_revision
+        self.keep_probability = keep_probability
+        self.reservation = judgment_reservation(context_tokens, input_rate)
+        if self.reservation < 1:
+            # A call that reserves nothing would never reach the spending limit.
+            raise ContractError("development_judgment_limits_invalid")
+        self.revision = judgment_revision(
+            scope=self.scope,
+            authorization_revision=authorization_revision,
+            max_calls=max_calls,
+            total_spend_microusd=total_spend_microusd,
+            deadline_ms=deadline_ms,
+            base_url=base_url,
+            model=model,
+            context_tokens=context_tokens,
+            input_rate=input_rate,
         )
         path.parent.mkdir(parents=True, exist_ok=True)
         _create_private(path)
@@ -204,6 +245,13 @@ class DevelopmentJudge:
         ):
             raise ContractError("development_judgment_not_authorized")
 
+    def _save(self, payload: Mapping[str, Any]) -> None:
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute(
+                "UPDATE judgment_calls SET payload=? WHERE identity=?",
+                (json.dumps(payload, sort_keys=True), payload["identity"]),
+            )
+
     def prepare_option(
         self, objective: str, context: str, question: Mapping[str, Any], option: Mapping[str, Any]
     ) -> tuple[str, str, dict[str, Any]]:
@@ -224,15 +272,16 @@ class DevelopmentJudge:
             },
             sort_keys=True,
         )
-        if len(development_discovery_request_shape(task, offered, "jev-1.13.0").encode()) > 8192:
+        shape = development_discovery_request_shape(task, offered, self.model_revision)
+        if len(shape.encode()) > 8192:
             raise ContractError("development_judgment_request_too_large")
         return (
             task,
             offered,
             {
-                "input_tokens": 65536,
+                "input_tokens": self.context_tokens,
                 "output_tokens": 0,
-                "reserved_spend": "0.002753",
+                "reserved_spend": str(Decimal(self.reservation) / 1_000_000),
                 "currency": "USD",
             },
         )
@@ -248,7 +297,7 @@ class DevelopmentJudge:
             development_discovery_request_shape
             if purpose == "discover"
             else development_task_request_shape
-        )(task, offered, "jev-1.13.0")
+        )(task, offered, self.model_revision)
         if len(body.encode()) > 8192:
             raise ContractError("development_judgment_request_too_large")
         identity = canonical_digest({"purpose": purpose, "task": task, "offered": offered})
@@ -256,11 +305,13 @@ class DevelopmentJudge:
             "identity": identity,
             "configuration_digest": self.revision,
             "request_digest": canonical_digest(json.loads(body)),
-            "model": "jev-1.13.0",
+            "model": self.model_revision,
             "state": "uncertain",
             "response": None,
-            "reserved_microusd": 2753,
+            "reserved_microusd": self.reservation,
         }
+        if self.keep_probability:
+            payload["probability"] = {"kind": "unknown", "reason": "call_not_completed"}
         # A completed answer is returned without reading the credential; a bad credential is
         # refused before anything is reserved. The transaction below stays the authority.
         with closing(sqlite3.connect(self.path, timeout=1)) as db:
@@ -300,11 +351,12 @@ class DevelopmentJudge:
                 ):
                     return bool(recorded["response"]["answer"]), list(recorded["measurements"])
                 raise ContractError("development_judgment_reservation_denied")
-            if count >= self.max_calls or reserved + 2753 > self.total_spend_microusd:
+            if count >= self.max_calls or reserved + self.reservation > self.total_spend_microusd:
                 raise ContractError("development_judgment_reservation_denied")
+            payload["admitted_at_ms"] = self.clock()
             db.execute(
                 "INSERT INTO judgment_calls VALUES(?,?,?)",
-                (identity, 2753, json.dumps(payload, sort_keys=True)),
+                (identity, self.reservation, json.dumps(payload, sort_keys=True)),
             )
         self._allowed(purpose)
         request = {
@@ -323,7 +375,7 @@ class DevelopmentJudge:
         request["timeout"] = remaining
         started = monotonic()
         process = subprocess.Popen(
-            [sys.executable, "-I", "-S", "-c", _JEV_HTTP],
+            [sys.executable, "-I", "-S", "-c", JEV_HTTP],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -339,7 +391,7 @@ class DevelopmentJudge:
             answers = response.get("answers") if isinstance(response, dict) else None
             if (
                 not isinstance(answers, dict)
-                or response.get("model") != "jev-1.13.0"
+                or response.get("model") != self.model_revision
                 or set(answers) != {"result"}
                 or not isinstance(answers["result"], dict)
             ):
@@ -350,14 +402,21 @@ class DevelopmentJudge:
                 or not math.isfinite(probability)
                 or not 0 <= probability <= 1
             ):
+                if self.keep_probability:
+                    reason = "not_reported" if probability is None else "malformed"
+                    payload["probability"] = {"kind": "unknown", "reason": reason}
+                    self._save(payload)
                 raise ContractError("development_judgment_probability_invalid")
-            answer = development_judgment_decode(output.decode(), "jev-1.13.0")
+            answer = development_judgment_decode(output.decode(), self.model_revision)
             usage = response.get("usage") or {}
             counts = {name: usage.get(name) for name in ("input_tokens", "output_tokens")}
             if any(
                 value is not None
                 and (
-                    type(value) is not int or value < 0 or name == "input_tokens" and value > 65536
+                    type(value) is not int
+                    or value < 0
+                    or name == "input_tokens"
+                    and value > self.context_tokens
                 )
                 for name, value in counts.items()
             ):
@@ -380,13 +439,13 @@ class DevelopmentJudge:
                     "metric_version": "1",
                     "measurement_value": {
                         "kind": "known",
-                        "value": float(Decimal(counts["input_tokens"]) * Decimal("0.000000042")),
+                        "value": float(counts["input_tokens"] * self.input_rate / 1_000_000),
                         "unit": "USD",
                     }
                     if counts["input_tokens"] is not None
                     else {"kind": "unknown", "reason": "not_reported"},
                     "source": "provider",
-                    "method": "official_jev_1.13_rates_20261009",
+                    "method": self.rate_revision,
                     "scope": "call",
                     "counting_semantics": "disjoint",
                     "parent_metric_id": None,
@@ -395,14 +454,13 @@ class DevelopmentJudge:
             self._allowed(purpose)
             payload.update(
                 state="completed",
+                completed_at_ms=self.clock(),
                 response={"model": response["model"], "answer": answer, "usage": counts},
                 measurements=measurements,
             )
-            with closing(sqlite3.connect(self.path)) as db, db:
-                db.execute(
-                    "UPDATE judgment_calls SET payload=? WHERE identity=?",
-                    (json.dumps(payload, sort_keys=True), identity),
-                )
+            if self.keep_probability:
+                payload["probability"] = {"kind": "known", "value": probability}
+            self._save(payload)
             return bool(answer), measurements
         except OSError, ValueError, BamlError, subprocess.TimeoutExpired:
             raise ContractError("development_judgment_incomplete") from None
@@ -421,7 +479,7 @@ class DevelopmentJudge:
                 {
                     "schema_version": "1",
                     "function_revision": "ObserveDiscoveryOption-v1",
-                    "model_revision": "jev-1.13.0",
+                    "model_revision": self.model_revision,
                     "question_digest": question_digest,
                     "judgments": {option_id: answer},
                     "measurements": measurements,
@@ -445,7 +503,7 @@ class DevelopmentJudge:
                 {
                     "schema_version": "1",
                     "function_revision": JUDGMENT_FUNCTION_REVISION,
-                    "model_revision": "jev-1.13.0",
+                    "model_revision": self.model_revision,
                     "candidate_digest": canonical_digest(list(candidates)),
                     "judgments": results,
                     "measurements": measurements,
@@ -807,7 +865,7 @@ class DevelopmentRunner:
                 ["docker", "info", "--format", "{{json .}}"],
                 capture_output=True,
                 check=False,
-                timeout=1,
+                timeout=5,
             )
         except subprocess.TimeoutExpired:
             raise ContractError("development_runtime_check_timed_out") from None
@@ -826,7 +884,7 @@ class DevelopmentRunner:
         if cpus < 2 or memory < 2 * 1024**3:
             raise ContractError("development_resources_unavailable")
         probe = self.container.evaluate(
-            "function solve(x) { return x; }", [[1]], monotonic() + 2, run_id=str(uuid4())
+            "function solve(x) { return x; }", [[1]], monotonic() + 5, run_id=str(uuid4())
         )
         if probe.get("status") == "timeout" and (
             "inputs_unchanged" not in probe or probe.get("answers") == [1]
