@@ -86,6 +86,12 @@ default description limit is 2,048 UTF-8 bytes and settings may only reduce it.
 | `constraint_conflict` | Required guidance is missing, conflicting or cannot fit | No |
 | `discovery_failed` | Incomplete search without supported feasible guidance | No |
 
+**For now, use no optional guidance by default.** Leave `guidance_options` empty on the
+candidates that you give `route`, and the routed plan holds none. Follow that plan, not the
+list that `discover` returns. Required guidance that you set yourself is not affected. The
+reason: the one study of Jev's choices [failed](jev-study-result.md), and there is no evidence
+yet that guidance improves answers. This is advice; the code does not enforce it.
+
 `next_question` offers stable option IDs at domain, specialty, task-family and
 resource levels. `apply_answers` requires the current question digest. Category
 answers steer alternating preferred/deferred FIFO queues; false answers defer
