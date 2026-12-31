@@ -14,6 +14,7 @@ import pytest
 
 import baml_sdk as sdk
 from baml_sdk import _inlinedbaml
+from jevdrill.integrations import jev as product
 from tests.loopback import LoopbackHTTPServer
 
 ROOT = Path(__file__).parents[2]
@@ -109,7 +110,7 @@ def test_option_cap_includes_sentinels():
 )
 def test_policy_denial_precedes_dispatch(changes, monkeypatch):
     dispatch = Mock()
-    monkeypatch.setattr(sdk, "ObserveCatalog_sync", dispatch)
+    monkeypatch.setattr(product, "ask_jev", dispatch)
     result = jev.judge(REQUEST, POLICY | changes, time.monotonic() + 1)
     assert result.status == "blocked" and not result.attempted and result.usage is None
     dispatch.assert_not_called()
@@ -128,7 +129,7 @@ def test_local_only_and_expired_deadline_need_no_render_or_lookup(monkeypatch):
     render.assert_not_called()
 
 
-@pytest.mark.parametrize("module", [sdk, _inlinedbaml])
+@pytest.mark.parametrize("module", [sdk, _inlinedbaml, product])
 def test_mismatched_sdk_is_blocked_before_render_or_dispatch(monkeypatch, tmp_path, module):
     other = tmp_path / "different.py"
     other.write_text("# different SDK revision")
@@ -222,6 +223,8 @@ def provider(monkeypatch):
     observed = {
         "requests": [],
         "delay": 0,
+        "status": 200,
+        "location": None,
         "body": {
             "model": MODEL,
             "answers": {
@@ -248,23 +251,19 @@ def provider(monkeypatch):
             observed["requests"].append((self.path, body, long))
             time.sleep(observed["delay"])
             try:
-                self.send_response(200)
+                self.send_response(observed["status"])
                 self.send_header("Content-Type", "application/json")
                 self.send_header("X-Private", "header-sentinel")
+                if observed["location"] is not None:
+                    self.send_header("Location", observed["location"])
                 self.end_headers()
                 self.wfile.write(json.dumps(observed["body"]).encode())
             except ConnectionError:
                 pass
 
-    actual = sdk.ObserveCatalog_sync
-
-    def loopback(*args):
-        assert args[-1] is False
-        return actual(*args[:-1], True)
-
     with LoopbackHTTPServer(("127.0.0.1", 0), Handler) as server:
-        monkeypatch.setenv("JEVDRILL_TEST_URL", f"http://127.0.0.1:{server.server_port}")
-        monkeypatch.setattr(sdk, "ObserveCatalog_sync", loopback)
+        monkeypatch.setattr(product, "JEV_BASE_URL", f"http://127.0.0.1:{server.server_port}")
+        monkeypatch.setenv("TYPESAFE_API_KEY", "key-sentinel")
         thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
         thread.start()
         try:
@@ -274,7 +273,126 @@ def provider(monkeypatch):
             thread.join()
 
 
-def _call(provider, capfd, policy=POLICY, deadline=2, request=REQUEST):
+@pytest.fixture
+def elsewhere(provider):
+    """Another server, which would answer whatever a redirect brings to it."""
+    received = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def answer(self):
+            received.append((self.command, dict(self.headers)))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps(provider["body"]).encode())
+
+        do_GET = do_POST = answer
+
+    with LoopbackHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}/systemone", received
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+@pytest.mark.parametrize("status", range(300, 309))
+def test_a_redirect_is_a_failed_call_and_sends_nothing_on(provider, elsewhere, capfd, status):
+    provider["location"], received = elsewhere
+    provider["status"] = status
+    result = _call(provider, capfd)
+    assert (result.status, result.reason) == ("failed", "provider_failure")
+    assert result.attempted and result.usage is None and result.reserved_spend
+    assert not result.choices and not result.nouls and not received
+    provider.update(status=200, location=None)
+    provider["requests"].clear()
+    assert _call(provider, capfd).status == "ok" and not received
+
+
+def _generated(*args):
+    return sdk.ObserveCatalog_sync(*args, True)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {},
+        {"status": 500},
+        {"usage": None},
+        {"usage": "text"},
+        {"usage": {"input_tokens": -1, "output_tokens": True}},
+        {"usage": {"input_tokens": 1.0, "output_tokens": "5"}},
+        {"usage": {"input_tokens": 2**70, "output_tokens": 0}},
+        {"model": "jev-1.13.0"},
+        {"model": None},
+        {"answers": []},
+        {"answers": None},
+        {"noul": 1},
+        {"noul": True},
+        {"noul": "0.5"},
+        {"noul": None},
+        {"noul": 0.5, "choice": 3},
+        {"noul": 0.5, "probabilities": {}},
+        {"noul": 0.5, "type": None},
+        {"noul": 0.5, "unknown": [1]},
+    ],
+)
+def test_a_reply_is_read_as_the_generated_client_reads_it(monkeypatch, provider, capfd, change):
+    monkeypatch.setenv("JEVDRILL_TEST_URL", product.JEV_BASE_URL)
+    if "noul" in change:
+        provider["body"]["answers"][NOUL.key].update(change)
+    elif "status" in change:
+        provider.update(change)
+    else:
+        provider["body"].update(change)
+    results = []
+    for transport in (_generated, None):
+        policy = POLICY | {
+            "allow_long_context": True,
+            "max_state_question_tokens": 50,
+            "long_context_max_input_tokens": 80_000,
+            "long_context_max_state_question_tokens": 80_000,
+        }
+        result = asdict(jev.judge(REQUEST, policy, time.monotonic() + 20, transport=transport))
+        for name in ("duration_ms", "first_output_ms"):
+            (result["usage"] or {}).pop(name, None)
+        results.append(result)
+    assert results[0] == results[1]
+    first, second = provider["requests"]
+    assert first == second
+
+
+def test_a_missing_credential_is_a_failed_call_that_sends_nothing(provider, monkeypatch):
+    monkeypatch.delenv("TYPESAFE_API_KEY")
+    result = jev.judge(REQUEST, POLICY, time.monotonic() + 20)
+    assert (result.status, result.reason) == ("failed", "provider_failure")
+    assert result.attempted and not provider["requests"]
+
+
+def test_the_most_options_fit_in_a_reply(provider, capfd):
+    names = [f"{'specialty-name.' * 4}{i:03}" for i in range(255)]
+    question = jev.Question("root", "pick", tuple((name, "x") for name in names))
+    # The longest text that a score between 0 and 1 commonly takes.
+    scores = dict.fromkeys(names, 0.0) | {names[0]: 1 - 254e-17, names[1]: 1.2345678901234567e-15}
+    provider["body"]["answers"] = {
+        "root": {"type": "choice", "choice": names[0], "probabilities": scores}
+    }
+    result = _call(provider, capfd, request=jev.build_request(STATE, [question]))
+    assert result.status == "ok" and len(result.ranked["root"]) == 255
+
+
+def test_a_reply_over_the_limit_is_a_failed_call(provider, capfd):
+    provider["body"]["extra"] = "x" * 65_536
+    result = _call(provider, capfd)
+    assert (result.status, result.reason) == ("failed", "provider_failure")
+    assert result.attempted and result.usage is None
+
+
+def _call(provider, capfd, policy=POLICY, deadline=20, request=REQUEST):
     result = jev.judge(request, policy, time.monotonic() + deadline)
     assert len(provider["requests"]) == 1
     assert "sentinel" not in json.dumps(asdict(result)) + str(capfd.readouterr())
@@ -380,8 +498,8 @@ def test_noul_only_has_no_rank_requirement(provider, capfd):
 
 
 def test_timeout_never_retries_or_leaks(provider, capfd):
-    provider["delay"] = 0.35
-    result = _call(provider, capfd, deadline=0.1)
+    provider["delay"] = 3
+    result = _call(provider, capfd, deadline=2)
     assert result.status == "failed" and result.attempted and result.usage is None
 
 

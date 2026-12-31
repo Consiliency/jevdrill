@@ -1,7 +1,6 @@
 """Exercise real catalog stages and generated BAML against a synthetic loopback model."""
 
 import json
-import os
 import threading
 from decimal import Decimal
 from hashlib import sha256
@@ -64,15 +63,15 @@ def answer(key, question, model, overrides):
 @pytest.fixture
 def model(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "scripts"))
-    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    monkeypatch.setenv("TYPESAFE_API_KEY", "synthetic")
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
         for key in (name, name.lower()):
             monkeypatch.setenv(key, "http://127.0.0.1:1")
     for key in ("NO_PROXY", "no_proxy"):
         monkeypatch.setenv(key, "127.0.0.1")
 
-    import baml_sdk as sdk
     import catalog_domain_review as domain
+    from jevdrill.integrations import jev
 
     def forbid_sol(*args, **kwargs):
         pytest.fail("unauthorized Sol preflight or dispatch")
@@ -80,7 +79,7 @@ def model(tmp_path, monkeypatch):
     monkeypatch.setattr(domain.worker, "preflight", forbid_sol)
     monkeypatch.setattr(domain.worker, "review_batch", forbid_sol)
     model = SimpleNamespace(
-        requests=[], scores={}, scenarios={}, omit=None, domain=domain, root=tmp_path,
+        requests=[], scores={}, scenarios={}, omit=None, redirect=None, domain=domain, root=tmp_path,
         choices={"kind": "advisor", "admission": "needs_evaluation", "root": "computing",
                  "specialty:computing": "computing.design"},
     )
@@ -101,22 +100,15 @@ def model(tmp_path, monkeypatch):
             answers = {key: answer(key, q, model, overrides) for key, q in body["questions"].items()
                        if key != model.omit}
             response = dict(model=MODEL, answers=answers, usage={"input_tokens": INPUT_TOKENS})
-            self.send_response(200)
+            self.send_response(200 if model.redirect is None else 307)
+            if model.redirect is not None:
+                self.send_header("Location", model.redirect)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(json.dumps(response).encode())
 
-    observe = sdk.ObserveCatalog_sync
     with LoopbackHTTPServer(("127.0.0.1", 0), Handler) as server:
-        url = f"http://127.0.0.1:{server.server_port}"
-        monkeypatch.setenv("JEVDRILL_TEST_URL", url)
-
-        def loopback(*args):
-            if args[-1] is not False or os.environ.get("JEVDRILL_TEST_URL") != url:
-                pytest.fail("unexpected catalog transport")
-            return observe(*args[:-1], True)
-
-        monkeypatch.setattr(sdk, "ObserveCatalog_sync", loopback)
+        monkeypatch.setattr(jev, "JEV_BASE_URL", f"http://127.0.0.1:{server.server_port}")
         thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
         thread.start()
         try:
@@ -323,6 +315,37 @@ def test_failed_classification_preserves_checks_and_only_retries_missing_work(mo
     assert "computing.correctness" in review["rationale"]
     assert "computing.verification" not in review["rationale"]
     assert review["evidence"][0]["source_excerpt"] == TEXT.splitlines()[1]
+
+
+def test_a_redirect_counts_as_one_failed_call_of_unknown_cost(model, j2_policy):
+    from jevdrill.integrations import jev
+
+    # Its own address, so following the redirect would show as another request.
+    model.redirect = jev.JEV_BASE_URL + "/systemone"
+    report = model.domain.run(model.root, engine="jev", policy=j2_policy)
+    record = one(model.root, "predictions")
+    assert report["errors"] == 1 and not report["results"]
+    assert len(model.requests) == len(record["calls"]) == 1
+    call, = record["calls"]
+    assert call["attempted"] and call["usage"] is None and call["reserved_spend"]
+    # The reservation made before the request is kept.
+    assert read(model.root / "budget.json") == model.requests[0].ledger
+    assert model.requests[0].ledger["jev"] == {"calls": 1, "reserved_spend": call["reserved_spend"]}
+
+
+def test_a_selection_from_before_a_changed_sender_is_refused_with_its_reason(
+    tmp_path, model, j2_policy, monkeypatch, capsys
+):
+    policy = tmp_path / "policy.json"
+    model.domain.worker.atomic_json(policy, j2_policy)
+    monkeypatch.setattr(model.domain.worker, "J2_PROTOCOL_SHA", "changed")
+    with pytest.raises(SystemExit) as stopped:
+        model.domain.main(["run", "--engine", "jev", "--root", str(model.root),
+                           "--policy", str(policy)])
+    assert stopped.value.code == 1
+    message = capsys.readouterr().err
+    assert "Earlier predictions are not reused." in message and "needs a fresh root" in message
+    assert not model.requests
 
 
 def test_disclosure_and_fallback_need_separate_permission(model, j2_policy):

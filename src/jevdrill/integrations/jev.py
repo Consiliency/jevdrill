@@ -45,7 +45,7 @@ data=json.load(sys.stdin)
 timer=threading.Timer(data['timeout'],os._exit,(1,)); timer.daemon=True; timer.start()
 connection=(http.client.HTTPSConnection(data['host'],data['port'],timeout=data['timeout'],context=ssl.create_default_context()) if data['secure'] else http.client.HTTPConnection(data['host'],data['port'],timeout=data['timeout']))
 try:
-    connection.request('POST',data['path'],data['body'].encode(),{'Authorization':'Bearer '+data['key'],'Content-Type':'application/json'})
+    connection.request('POST',data['path'],data['body'].encode(),{'Authorization':'Bearer '+data['key'],'Content-Type':'application/json',**data.get('headers',{})})
     response=connection.getresponse()
     body=response.read(65537)
     if response.status!=200: sys.stdout.write(str(response.status)); sys.exit(1)
@@ -147,7 +147,9 @@ def _option_request(task: str, offered: str, model: str) -> str:
     return development_discovery_request_shape(task, offered, model)
 
 
-def _send(address: str, body: str, ends: float) -> tuple[str | None, bytes]:
+def _send(
+    address: str, body: str, ends: float, headers: Mapping[str, str]
+) -> tuple[str | None, bytes]:
     """Send once to this address; return the kind of a failure, or the reply."""
     url = urlsplit(address)
     if monotonic() >= ends:
@@ -178,6 +180,7 @@ def _send(address: str, body: str, ends: float) -> tuple[str | None, bytes]:
                         "timeout": left,
                         "body": body,
                         "key": os.environ["TYPESAFE_API_KEY"],
+                        "headers": dict(headers),
                     }
                 ).encode(),
                 timeout=left,
@@ -202,21 +205,28 @@ def _refuse_constant(name: str) -> float:
     raise ValueError(name)
 
 
-def _ask(
-    address: str, body: str, model: str, ends: float
-) -> tuple[str | None, JevUsageObservation | None, bool]:
-    """Return the kind of a failure, the usage and the answer, as BAML's own call gives them."""
+def ask_jev(
+    address: str, body: str, ends: float, headers: Mapping[str, str]
+) -> tuple[str | None, dict[str, Any] | None, JevUsageObservation | None]:
+    """Send one request; return the kind of a failure, or the reply and its usage.
+
+    The adapters and the catalog scripts all send through this. It raises nothing that would
+    keep the reply or the credential."""
+    if not os.environ.get("TYPESAFE_API_KEY", "").strip():
+        return "TYPESAFE_API_KEY is not set", None, None
+    if not sys.executable:
+        return "sys.executable is not set", None, None
     started = monotonic()
-    kind, output = _send(address, body, ends)
+    kind, output = _send(address, body, ends, headers)
     if kind is not None:
-        return kind, None, False
+        return kind, None, None
     try:
         reply = json.loads(output, parse_constant=_refuse_constant)
     except ValueError, RecursionError:
-        return "InvalidResponse", None, False
+        return "InvalidResponse", None, None
     usage = reply.get("usage") if isinstance(reply, dict) else None
     if not isinstance(reply, dict) or not isinstance(usage, dict | None):
-        return "InvalidResponse", None, False
+        return "InvalidResponse", None, None
     reported = {name: (usage or {}).get(name) for name in ("input_tokens", "output_tokens")}
     counts = {
         name: value if type(value) is int and value >= 0 else None
@@ -233,6 +243,16 @@ def _ask(
         duration_ms=int((monotonic() - started) * 1000),
         first_output_ms=None,
     )
+    return None, reply, observation
+
+
+def _ask(
+    address: str, body: str, model: str, ends: float
+) -> tuple[str | None, JevUsageObservation | None, bool]:
+    """Return the kind of a failure, the usage and the answer, as BAML's own call gives them."""
+    kind, reply, observation = ask_jev(address, body, ends, {})
+    if reply is None:
+        return kind, None, False
     try:
         # The reply's own version is not read, so the decoder gets ours.
         answers = json.dumps({"model": model, "answers": reply.get("answers")})
@@ -252,10 +272,6 @@ def _call(
 ) -> bool:
     """Ask at this address and nowhere else. No frame that raises here holds the reply."""
     ends = monotonic() + remaining / 1000
-    if not os.environ.get("TYPESAFE_API_KEY", "").strip():
-        raise _CallFailed("TYPESAFE_API_KEY is not set")
-    if not sys.executable:
-        raise _CallFailed("sys.executable is not set")
     kind, observation, answer = _ask(address, shape(task, offered, model), model, ends)
     if observation is not None:
         observe(observation)
