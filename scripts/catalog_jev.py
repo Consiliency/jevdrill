@@ -19,10 +19,12 @@ from time import monotonic
 from typing import Literal, cast
 
 from baml_bridge.errors import BamlError
+from pydantic import TypeAdapter
 
 import baml_sdk as sdk
 from baml_sdk import _inlinedbaml
 from baml_sdk.vendor.typesafeai.internal import ChoiceOption
+from jevdrill.integrations import jev as product
 from jevdrill.telemetry import retain_jev_call
 
 # https://docs.typesafe.ai/models, verified 2026-12-18. Check both limits
@@ -35,6 +37,9 @@ _INSTRUCTIONS = (
 # The API specifies an approximate sum. Allow small rounding error without
 # renormalizing probabilities or hiding a nonzero margin.
 _SUM_TOLERANCE = 1e-5
+# The generated client sends long context as this header and as nothing else.
+_LONG_CONTEXT = {"typesafe-danger-zone-long-context": "true"}
+_ANSWERS = TypeAdapter(dict[str, sdk.CatalogAnswer])
 type Policy = Mapping[str, object]
 type Transport = Callable[
     [str, list[sdk.CatalogQuestion], str, bool, int, Callable[[object], None]],
@@ -169,11 +174,17 @@ def preview(request: Request, policy: Policy | None) -> Judgment:
     if type(calls) is not int or calls <= 0:
         return replace(blocked, reason="call_budget")
     # The cache and calibration pins cover the checkout, including the embedded program.
-    checkout = Path(__file__).resolve().parents[1] / "src" / "baml_sdk"
+    # They also cover the product's sender, so the one in use must be the checkout's.
+    checkout = Path(__file__).resolve().parents[1] / "src"
     try:
-        if not filecmp.cmp(
-            sdk.__file__, checkout / "__init__.py", shallow=False
-        ) or not filecmp.cmp(_inlinedbaml.__file__, checkout / "_inlinedbaml.py", shallow=False):
+        if not all(
+            filecmp.cmp(cast(str, module.__file__), checkout / name, shallow=False)
+            for module, name in (
+                (sdk, "baml_sdk/__init__.py"),
+                (_inlinedbaml, "baml_sdk/_inlinedbaml.py"),
+                (product, "jevdrill/integrations/jev.py"),
+            )
+        ):
             return replace(blocked, reason="sdk_mismatch")
     except OSError:
         return replace(blocked, reason="sdk_mismatch")
@@ -277,6 +288,29 @@ def _decode(request: Request, answers: dict[str, sdk.CatalogAnswer], result: Jud
     return replace(result, choices=choices, nouls=nouls, ranked=ranked)
 
 
+def _ask(
+    state: str,
+    questions: list[sdk.CatalogQuestion],
+    model: str,
+    long_context: bool,
+    timeout: int,
+    observe: Callable[[object], None],
+) -> dict[str, sdk.CatalogAnswer]:
+    """Send through the product's sender, and read the reply as `ObserveCatalog` reads it."""
+    ends = monotonic() + timeout / 1000
+    body = sdk.catalog_request_shape_sync(state, questions, model, long_context)
+    kind, reply, usage = product.ask_jev(
+        product.JEV_BASE_URL, body, ends, _LONG_CONTEXT if long_context else {}
+    )
+    if reply is None:
+        raise ValueError(kind)
+    observe(usage)
+    if reply.get("model") != model:
+        raise ValueError("model mismatch")
+    # Strict, so that no text or boolean becomes a score.
+    return _ANSWERS.validate_json(json.dumps(reply.get("answers")), strict=True)
+
+
 def judge(
     request: Request, policy: Policy | None, deadline: float, *, transport: Transport | None = None
 ) -> Judgment:
@@ -308,16 +342,11 @@ def judge(
         return expired
     result = replace(result, attempted=True)
     try:
-        if transport is None:
-            answers = sdk.ObserveCatalog_sync(
-                request.state, questions, model, result.long_context, timeout, observe, False
-            )
-        else:
-            answers = transport(
-                request.state, questions, model, result.long_context, timeout, observe
-            )
+        answers = (transport or _ask)(
+            request.state, questions, model, result.long_context, timeout, observe
+        )
     except Exception:  # noqa: BLE001
-        # Bridge exceptions can include source text, response bodies or headers.
+        # These exceptions can include source text, response bodies or headers.
         reason = "invalid_response" if usage else "provider_failure"
         if monotonic() >= deadline:
             reason = "deadline"

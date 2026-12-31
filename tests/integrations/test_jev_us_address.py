@@ -843,7 +843,7 @@ def test_the_process_ends_itself_when_its_parent_is_killed(us):
     program = (
         "import sys, time\n"
         "from jevdrill.integrations import jev\n"
-        "jev._send(sys.argv[1], '{}', time.monotonic() + 3)\n"
+        "jev._send(sys.argv[1], '{}', time.monotonic() + 3, {})\n"
     )
     parent = subprocess.Popen([sys.executable, "-c", program, us.url])
     try:

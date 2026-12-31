@@ -213,7 +213,8 @@ class ReviewTests(unittest.TestCase):
 
     def test_transport_drift_invalidates_both_protocols(self):
         read = Path.read_text
-        for name in ('baml_src/catalog.baml', 'src/baml_sdk/__init__.py', 'src/baml_sdk/_inlinedbaml.py'):
+        for name in ('baml_src/catalog.baml', 'src/baml_sdk/__init__.py', 'src/baml_sdk/_inlinedbaml.py',
+                     'src/jevdrill/integrations/jev.py'):
             target = Path(m.__file__).resolve().parents[1] / name
             def changed(path, *args, **kwargs):
                 return read(path, *args, **kwargs) + (' changed' if path == target else '')
@@ -792,6 +793,33 @@ class JevTests(unittest.TestCase):
                     m.main()
         self.assertEqual(json.loads(output.call_args.args[0])['statuses'], {'blocked': 1})
         self.preflight.assert_not_called()
+
+    def test_predictions_from_before_a_changed_sender_are_reported_and_not_reused(self):
+        with patch.object(m, 'PROTOCOL_SHA', 'earlier'):
+            self.prepare()
+            self.execute()
+        sent = len(self.boundary.sent)
+        self.assertTrue(sent)
+        policy = self.base / 'policy.json'
+        m.atomic_json(policy, self.policy)
+        args = ['--engine', 'jev', '--root', str(self.root), '--policy', str(policy),
+                '--manifest', str(self.manifest), '--taxonomy', str(self.tax_path)]
+
+        def command(name):
+            with (patch('sys.argv', ['catalog_review.py', name, *args]), patch('builtins.print') as output,
+                  patch('sys.stderr', new_callable=io.StringIO) as stderr):
+                try:
+                    m.main()
+                except SystemExit as stopped:
+                    self.assertEqual(stopped.code, 2)
+            return stderr.getvalue() + ''.join(str(call.args[0]) for call in output.call_args_list)
+
+        self.assertIn('Earlier predictions are not reused. Prepare again', command('run'))
+        self.assertEqual(len(self.boundary.sent), sent)
+        self.assertIn('1 saved predictions were made by an earlier version', command('prepare'))
+        self.execute()
+        self.assertEqual(len(self.boundary.sent), 2 * sent)
+        self.assertEqual(len(list((self.root / 'predictions').glob('*.json'))), 2)
 
     def test_malformed_and_timeout_are_private(self):
         def timeout(answer):
